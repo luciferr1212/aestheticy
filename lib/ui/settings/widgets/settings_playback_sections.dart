@@ -279,6 +279,19 @@ class SettingsPlaybackSection extends StatelessWidget {
         ),
         const Divider(color: AppColors.borderSubtle, height: 24),
         SettingsRow(
+          title: context.t('settings.showIntro'),
+          description: context.t('settings.showIntroHint'),
+          control: Switch(
+            key: const Key('settings_show_intro_switch'),
+            value: settings.showIntro,
+            activeThumbColor: AppColors.accent,
+            onChanged: (val) {
+              settingsStore.update((s) => s.copyWith(showIntro: val));
+            },
+          ),
+        ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+        SettingsRow(
           title: context.t('settings.smoothTransitions'),
           description: context.t('settings.smoothTransitionsHint'),
           control: SettingsSegmentedControl<String>(

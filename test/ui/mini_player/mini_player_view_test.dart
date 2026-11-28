@@ -521,6 +521,7 @@ void main() {
             settingsStore: settingsStore,
             windowService: fakeWindow,
             miniPlayerController: miniController,
+            introEnabled: false,
           ),
         );
         await tester.pump();
@@ -571,6 +572,7 @@ void main() {
             settingsStore: settingsStore,
             windowService: fakeWindow,
             miniPlayerController: miniController,
+            introEnabled: false,
           ),
         );
         await tester.pump();
@@ -731,6 +733,7 @@ void main() {
             windowService: fakeWindow,
             miniPlayerController: miniController,
             shutdownCoordinator: shutdownTray,
+            introEnabled: false,
           ),
         );
         await tester.pump();
@@ -769,6 +772,7 @@ void main() {
             windowService: fakeWindow,
             miniPlayerController: miniController,
             shutdownCoordinator: shutdownQuit,
+            introEnabled: false,
           ),
         );
         await tester.pump();
@@ -819,6 +823,7 @@ void main() {
             windowService: fakeWindowFallback,
             miniPlayerController: miniControllerFallback,
             shutdownCoordinator: shutdownFallback,
+            introEnabled: false,
           ),
         );
         await tester.pump();

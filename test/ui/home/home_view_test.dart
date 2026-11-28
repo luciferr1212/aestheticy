@@ -631,5 +631,78 @@ void main() {
         await ro.close();
       },
     );
+
+    testWidgets(
+      'Home has no Wrapped button in en or ar, while Stats still opens Wrapped',
+      timeout: const Timeout(Duration(seconds: 30)),
+      (tester) async {
+        tester.view.physicalSize = const Size(1400, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await seedHistory();
+        await dataCache.refresh();
+
+        await tester.pumpWidget(
+          wrapShell(
+            language: 'en',
+            clock: () => DateTime(2026, 11, 28, 10, 0),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HomeView), findsOneWidget);
+        expect(find.byKey(const Key('home_wrapped_button')), findsNothing);
+        expect(find.text('Wrapped'), findsNothing);
+
+        // Verify Arabic Home also has no Wrapped button
+        settingsStore.update((s) => s.copyWith(language: 'ar'));
+        await settingsStore.flush();
+        await tester.pumpWidget(
+          wrapShell(
+            language: 'ar',
+            clock: () => DateTime(2026, 11, 28, 10, 0),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HomeView), findsOneWidget);
+        expect(find.byKey(const Key('home_wrapped_button')), findsNothing);
+        expect(find.text('ملخصك'), findsNothing);
+
+        // Switch back to EN and verify Stats still opens Wrapped (header + weekly recap)
+        settingsStore.update((s) => s.copyWith(language: 'en'));
+        await settingsStore.flush();
+        await tester.pumpWidget(
+          wrapShell(
+            language: 'en',
+            clock: () => DateTime(2026, 11, 28, 10, 0),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('sidebar_stats')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('view_stats')), findsOneWidget);
+        expect(find.byKey(const Key('stats_wrapped_button')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('stats_wrapped_button')));
+        await tester.pumpAndSettle();
+        expect(navigator.current, AppDestination.wrapped);
+        expect(find.byKey(const Key('wrapped_header_title')), findsOneWidget);
+
+        navigator.openStats();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('stats_weekly_recap_button')));
+        await tester.pumpAndSettle();
+        expect(navigator.current, AppDestination.wrapped);
+        expect(find.text('Weekly recap'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   });
 }

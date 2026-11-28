@@ -39,6 +39,7 @@ import 'package:aestheticy/ui/audio_panels/eq_scope.dart';
 import 'package:aestheticy/ui/audio_panels/eq_store.dart';
 import 'package:aestheticy/ui/gallery/design_gallery_screen.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
+import 'package:aestheticy/ui/intro/intro_overlay.dart';
 import 'package:aestheticy/ui/l10n/locale_controller.dart';
 import 'package:aestheticy/ui/library/library_data_cache.dart';
 import 'package:aestheticy/ui/mini_player/mini_player_controller.dart';
@@ -86,6 +87,9 @@ class AestheticyApp extends StatefulWidget {
   final VoidCallback? onOpenBackupsFolder;
   final Future<void> Function(String path)? onOpenFolder;
 
+  /// Optional override for the launch intro (`null` follows `AppSettings.showIntro`).
+  final bool? introEnabled;
+
   /// Creates an [AestheticyApp].
   const AestheticyApp({
     super.key,
@@ -119,10 +123,15 @@ class AestheticyApp extends StatefulWidget {
     this.onOpenLogsFolder,
     this.onOpenBackupsFolder,
     this.onOpenFolder,
+    this.introEnabled,
   });
 
   /// Creates an [AestheticyApp] populated from a bootstrapped [AppServices] container.
-  factory AestheticyApp.fromServices(AppServices services, {Key? key}) {
+  factory AestheticyApp.fromServices(
+    AppServices services, {
+    Key? key,
+    bool? introEnabled,
+  }) {
     return AestheticyApp(
       key: key,
       engine: services.engine,
@@ -152,6 +161,7 @@ class AestheticyApp extends StatefulWidget {
       onOpenLogsFolder: services.onOpenLogsFolder,
       onOpenBackupsFolder: services.onOpenBackupsFolder,
       onOpenFolder: services.onOpenFolder,
+      introEnabled: introEnabled,
     );
   }
 
@@ -190,6 +200,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
   late final LibraryDataCache _dataCache;
   late final StartupIdentityReconciler _startupIdentityReconciler;
   bool _disposed = false;
+  bool _showIntro = false;
   late final VolumeHudController _volumeHudController;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -269,6 +280,10 @@ class _AestheticyAppState extends State<AestheticyApp> {
               widget.windowService ?? PlatformServices.createWindowService(),
           settingsStore: _settingsStore,
         );
+    final introAllowed =
+        widget.introEnabled ?? _settingsStore.settings.showIntro;
+    _showIntro = introAllowed && !_miniPlayerController.isMini;
+    _miniPlayerController.addListener(_onMiniPlayerModeChanged);
 
     _shutdownCoordinator = widget.shutdownCoordinator ??
         AppShutdownCoordinator(
@@ -338,9 +353,16 @@ class _AestheticyAppState extends State<AestheticyApp> {
     _playbackController.fadeProfile = _settingsStore.settings.fadeProfile;
   }
 
+  void _onMiniPlayerModeChanged() {
+    if (_miniPlayerController.isMini && _showIntro) {
+      _showIntro = false;
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _miniPlayerController.removeListener(_onMiniPlayerModeChanged);
     _dataCache.dispose();
     _settingsStore.removeListener(_syncPlaybackTransitionSetting);
     if (_createdLyricsControllerLocally) {
@@ -478,28 +500,44 @@ class _AestheticyAppState extends State<AestheticyApp> {
                         onCloseRequested:
                             _windowLifecycle.handleMiniCloseRequested,
                       )
-                    : AppShell(
-                        engine: effectiveEngine,
-                        controller: effectiveController,
-                        repository: effectiveRepo,
-                        scanService: effectiveScanService,
-                        dataCache: _dataCache,
-                        settingsStore: _settingsStore,
-                        navigator: _navigator,
-                        sessionStore: _sessionStore,
-                        directoryPicker: widget.directoryPicker,
-                        audioSettingsApplier: _audioSettingsApplier,
-                        artistNameStore: _artistNameStore,
-                        eqController: _eqController,
-                        userCollections: _userCollections,
-                        lyricsController: _lyricsController,
-                        windowService: widget.windowService,
-                        miniPlayerController: _miniPlayerController,
-                        trayWindowController: _trayWindowController,
-                        startupReport: widget.startupReport,
-                        onOpenLogsFolder: widget.onOpenLogsFolder,
-                        onOpenBackupsFolder: widget.onOpenBackupsFolder,
-                        onOpenFolder: widget.onOpenFolder,
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AppShell(
+                            engine: effectiveEngine,
+                            controller: effectiveController,
+                            repository: effectiveRepo,
+                            scanService: effectiveScanService,
+                            dataCache: _dataCache,
+                            settingsStore: _settingsStore,
+                            navigator: _navigator,
+                            sessionStore: _sessionStore,
+                            directoryPicker: widget.directoryPicker,
+                            audioSettingsApplier: _audioSettingsApplier,
+                            artistNameStore: _artistNameStore,
+                            eqController: _eqController,
+                            userCollections: _userCollections,
+                            lyricsController: _lyricsController,
+                            windowService: widget.windowService,
+                            miniPlayerController: _miniPlayerController,
+                            trayWindowController: _trayWindowController,
+                            startupReport: widget.startupReport,
+                            onOpenLogsFolder: widget.onOpenLogsFolder,
+                            onOpenBackupsFolder: widget.onOpenBackupsFolder,
+                            onOpenFolder: widget.onOpenFolder,
+                          ),
+                          if (_showIntro)
+                            IntroOverlay(
+                              key: const Key('intro_overlay'),
+                              userName: _settingsStore.settings.userName,
+                              reduceMotion:
+                                  _settingsStore.settings.reduceMotion,
+                              onFinished: () {
+                                if (!mounted || !_showIntro) return;
+                                setState(() => _showIntro = false);
+                              },
+                            ),
+                        ],
                       ),
               ),
             ),

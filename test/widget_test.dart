@@ -6,7 +6,7 @@ void main() {
   testWidgets('App shell shows app name and credit', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const AestheticyApp());
+    await tester.pumpWidget(const AestheticyApp(introEnabled: false));
     await tester.pumpAndSettle();
 
     // Verify the app name is displayed in the sidebar brand header.

@@ -1027,6 +1027,7 @@ void main() {
           controller: ctrl,
           settingsStore: store,
           artistNameStore: artistNameStore,
+          introEnabled: false,
         ),
       );
       await tester.pump();

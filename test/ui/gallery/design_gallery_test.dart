@@ -15,7 +15,7 @@ void main() {
     testWidgets('Ctrl+Shift+G shortcut opens the DesignGalleryScreen', (
       tester,
     ) async {
-      await tester.pumpWidget(const AestheticyApp());
+      await tester.pumpWidget(const AestheticyApp(introEnabled: false));
       await tester.pumpAndSettle();
 
       // Gallery is not initially open

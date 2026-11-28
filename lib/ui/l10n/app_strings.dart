@@ -746,7 +746,6 @@ abstract final class AppStrings {
     'stats.date.dayMonthYear': '{day} {month} {year}',
     'stats.wrappedButton': 'Wrapped',
     'stats.weeklyRecapButton': 'Weekly recap',
-    'home.wrappedButton': 'Wrapped',
     'wrapped.title': 'Wrapped',
     'wrapped.weeklyTitle': 'Weekly recap',
     'wrapped.mode.monthly': 'Monthly',
@@ -824,6 +823,10 @@ abstract final class AppStrings {
     'wrapped.month.full.10': 'October',
     'wrapped.month.full.11': 'November',
     'wrapped.month.full.12': 'December',
+    'intro.welcomeTo': 'Welcome to',
+    'settings.showIntro': 'Welcome animation',
+    'settings.showIntroHint':
+        'Play the handwritten welcome intro once when the app opens.',
   };
 
   /// Modern Standard Arabic (العربية الفصحى) dictionary.
@@ -1503,7 +1506,6 @@ abstract final class AppStrings {
     'stats.date.dayMonthYear': '{day} {month} {year}',
     'stats.wrappedButton': 'ملخص الاستماع',
     'stats.weeklyRecapButton': 'ملخص الأسبوع',
-    'home.wrappedButton': 'ملخصك',
     'wrapped.title': 'ملخص الاستماع',
     'wrapped.weeklyTitle': 'ملخص الأسبوع',
     'wrapped.mode.monthly': 'شهري',
@@ -1581,6 +1583,10 @@ abstract final class AppStrings {
     'wrapped.month.full.10': 'أكتوبر',
     'wrapped.month.full.11': 'نوفمبر',
     'wrapped.month.full.12': 'ديسمبر',
+    'intro.welcomeTo': 'أهلاً بك في',
+    'settings.showIntro': 'الترحيب عند التشغيل',
+    'settings.showIntroHint':
+        'عرض ترحيب خطّي هادئ مرة واحدة عند فتح التطبيق.',
   };
 
   /// Resolves [key] for [language].

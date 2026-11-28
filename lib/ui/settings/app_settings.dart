@@ -77,6 +77,9 @@ class AppSettings {
   /// Whether floating decorative glass shapes appear in full-screen view.
   final bool fullScreenGlassShapes;
 
+  /// Whether to show the welcome intro animation once on app launch.
+  final bool showIntro;
+
   /// Whether Arabic-Indic digits (٠-٩) replace Western digits when language is 'ar'.
   final bool arabicNumerals;
 
@@ -200,6 +203,7 @@ class AppSettings {
     this.artistDetailTrackSortReversed = false,
     this.albumsArtistChipsOrder = const [],
     this.fullScreenGlassShapes = true,
+    this.showIntro = true,
     this.arabicNumerals = false,
     this.textScale = 'normal',
     this.uiFont = 'system',
@@ -296,6 +300,7 @@ class AppSettings {
     bool? artistDetailTrackSortReversed,
     List<String>? albumsArtistChipsOrder,
     bool? fullScreenGlassShapes,
+    bool? showIntro,
     bool? arabicNumerals,
     String? textScale,
     String? uiFont,
@@ -365,6 +370,7 @@ class AppSettings {
           albumsArtistChipsOrder ?? this.albumsArtistChipsOrder,
       fullScreenGlassShapes:
           fullScreenGlassShapes ?? this.fullScreenGlassShapes,
+      showIntro: showIntro ?? this.showIntro,
       arabicNumerals: arabicNumerals ?? this.arabicNumerals,
       textScale: textScale ?? this.textScale,
       uiFont: uiFont ?? this.uiFont,
@@ -429,6 +435,7 @@ class AppSettings {
       'artistDetailTrackSortReversed': artistDetailTrackSortReversed,
       'albumsArtistChipsOrder': albumsArtistChipsOrder,
       'fullScreenGlassShapes': fullScreenGlassShapes,
+      'showIntro': showIntro,
       'arabicNumerals': arabicNumerals,
       'textScale': textScale,
       'uiFont': uiFont,
@@ -612,6 +619,9 @@ class AppSettings {
     final fullScreenGlassShapes =
         rawGlassShapes is bool ? rawGlassShapes : true;
 
+    final rawShowIntro = json['showIntro'];
+    final showIntro = rawShowIntro is bool ? rawShowIntro : true;
+
     final rawArabicNumerals = json['arabicNumerals'];
     final arabicNumerals =
         rawArabicNumerals is bool ? rawArabicNumerals : false;
@@ -782,6 +792,7 @@ class AppSettings {
       artistDetailTrackSortReversed: artistDetailTrackSortReversed,
       albumsArtistChipsOrder: albumsArtistChipsOrder,
       fullScreenGlassShapes: fullScreenGlassShapes,
+      showIntro: showIntro,
       arabicNumerals: arabicNumerals,
       textScale: textScale,
       uiFont: uiFont,
@@ -842,6 +853,7 @@ class AppSettings {
               other.artistDetailTrackSortReversed &&
           listEquals(albumsArtistChipsOrder, other.albumsArtistChipsOrder) &&
           fullScreenGlassShapes == other.fullScreenGlassShapes &&
+          showIntro == other.showIntro &&
           arabicNumerals == other.arabicNumerals &&
           textScale == other.textScale &&
           uiFont == other.uiFont &&
@@ -896,6 +908,7 @@ class AppSettings {
         artistDetailTrackSortReversed,
         Object.hashAll(albumsArtistChipsOrder),
         fullScreenGlassShapes,
+        showIntro,
         arabicNumerals,
         textScale,
         uiFont,

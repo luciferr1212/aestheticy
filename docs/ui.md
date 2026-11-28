@@ -30,6 +30,15 @@ lib/ui/
 │   └── widgets/
 │       ├── home_hero_card.dart       # Now Playing / Resume last session / calm idle hero
 │       └── home_media_row.dart       # Lazy horizontal album/track shelves (CoverCache)
+├── intro/
+│   ├── hershey_script_font.dart      # Generated Hershey Script Simplex single-stroke data (read-only)
+│   ├── hershey_text_layout.dart      # Pure-Dart stroke layout & uniform Catmull-Rom smoothing
+│   ├── intro_layout.dart             # Pure-Dart hero/welcome/user layout math (LTR + RTL mirror)
+│   ├── intro_overlay.dart            # Once-per-launch intro overlay (pen + ShaderMask fallback)
+│   ├── intro_pen_painter.dart        # CustomPainter stroking cached paths with pen tip (no blur)
+│   ├── intro_pen_path.dart           # Cached ui.Path & PathMetric builder with pen-lift pauses
+│   ├── intro_texts.dart              # Hero/budget constants and 24-char user line resolver
+│   └── intro_timeline.dart           # Pure-Dart 3.8s normal & 1.6s reduceMotion timelines
 ├── glass/
 │   ├── glass_blur_budget.dart        # Global budget enforcer (max 6 concurrent blurs)
 │   ├── glass_button.dart             # GlassIconButton & GlassPillButton
@@ -901,9 +910,23 @@ Phase 4, Prompt 3 introduces a native desktop Mini Player mode and real Windows 
 - **Thresholds & Selectable Months:** Monthly Wrapped unlocks at 20 counted plays (`minMonthlyCountedPlays`); months with fewer plays show a calm "Not enough listening yet" card with counted-play progress (`availableMonths()` includes only months containing data).
 
 ### 37.2 Matte Pager Flow & Offscreen 1080x1350 PNG Share (`lib/ui/wrapped/*`, `wrapped_image_exporter.dart`)
-- **Entry Points & Navigation:** `AppDestination.wrapped` opens cleanly from `StatsView` (monthly Wrapped button and the `StatsActivityHeatmap` "Weekly recap" button) as well as `HomeView`.
+- **Entry Points & Navigation:** `AppDestination.wrapped` opens cleanly from `StatsView` (monthly Wrapped button `stats_wrapped_button` and the `StatsActivityHeatmap` "Weekly recap" button `stats_weekly_recap_button`). `HomeView` stays focused on greeting, hero card, "Continue listening", and the daily rotating row (FX1a removed the Home Wrapped button).
 - **8-Card Matte Flow:** Swipe/arrow pager supporting Left/Right keyboard navigation (mirrored cleanly in RTL), month selector limited to months with history, `CoverCache` artwork, `arabicNumerals` formatting, and `reduceMotion`-aware page transitions.
 - **Shareable 1080x1350 PNG:** Renders `WrappedPosterCard` offscreen via `RenderRepaintBoundary.toImage` using the bundled `Roboto` asset font (`pubspec.yaml`) + platform Arabic fallbacks, cover-palette matte background, and `"Aestheticy by mido"` footer. Directory selection strictly uses `FilePicker.getDirectoryPath` (never `saveFile`), enforces `.png`-only extension (`aestheticy-wrapped-<yyyy-MM>.png` or `aestheticy-week-<yyyy-Www>.png`), prompts before overwriting an existing `.png`, writes atomically via temp sibling + flush + rename (`WrappedImageExporter`, allowlisted in `no_user_file_writes_test.dart`), shows an `"Open folder"` SnackBar action via `PlatformServices.openFolder`, and routes errors through `ErrorPresenter`.
+
+---
+
+## 38. Phase 4, FX1b — Handwritten Welcome Intro (`lib/ui/intro/*`)
+
+### 38.1 Pure-Dart Pen Engine (`hershey_text_layout.dart`, `intro_timeline.dart`, `intro_layout.dart`)
+- **Hershey Script Simplex Layout:** `HersheyTextLayout` lays out ASCII 32–126 strings against the owner-provided `kHersheyScriptSimplex` table (`advance("Aestheticy") == 117`, `kHersheyCapLine = -12`, `kHersheyBaseLine = 9`, `kHersheyBottomLine = 21`) and converts strokes with 3+ points into cubic Beziers using uniform Catmull-Rom smoothing (`c1 = p1 + (p2 - p0) / 6`, `c2 = p2 - (p3 - p1) / 6`, duplicated endpoints; exact start/end points preserved).
+- **Timeline (`IntroTimeline`):** Normal 3.8 s timeline (`0.0–0.35 s` background fade-in, `0.35–1.15 s` `"Welcome to"`, `1.0–2.5 s` `"Aestheticy"`, `2.3–3.1 s` user line, hold to `3.4 s`, `3.4–3.8 s` fade-out and `1.0 -> 1.02` scale) using `easeInOutSine` on written length. `reduceMotion` uses a 1.6 s fade-only timeline (`400 ms` fade-in together, `900 ms` hold, `300 ms` fade-out, scale `1.0`).
+- **Layout Math (`IntroLayoutMath`):** `heroWidth = clamp(windowWidth * 0.62, 520, 1200)`, `welcomeScale = heroScale * 0.39`, `userScale = heroScale * 0.51`, 1% horizontal inset, 2.5% vertical gap clearing the `"y"` descender, centering the 3-text union box (never only the hero). Horizontally mirrored in Arabic RTL (Arabic welcome top-right, user bottom-left) while keeping `"Aestheticy"` LTR Latin.
+
+### 38.2 Overlay, Painter, Fallback & Settings (`intro_overlay.dart`, `intro_pen_painter.dart`, `intro_pen_path.dart`)
+- **Cached Progressive Painter:** `IntroPenPath` builds `ui.Path`, `ui.PathMetric`, and pen-tip lookup samples once per text/scale; `IntroPenTextPainter` strokes with round caps/joins (`0.8 * scale` hero, `0.65 * scale` secondary), 3% per-stroke pen-lift pauses capped at 25% total, and a two-circle pen tip (filled `0.5x` stroke width + 12% alpha outer circle, zero blur).
+- **Non-Drawable Unicode Fallback:** Strings with characters outside ASCII 32–126 (e.g., Arabic `"أهلاً بك في"`, emoji, combining marks) render in the app's normal font matched to the optical width budget and reveal via a soft `ShaderMask` gradient wipe (RTL for RTL scripts, plain fade under `reduceMotion`), with zero blur.
+- **Integration & Settings:** Mounted once per launch in a `Stack` above `AppShell` in `AestheticyApp` (main window only, never in `MiniPlayerView`, never delaying bootstrap). Click, `Escape`, or `Enter` skips with a 200 ms fade without consuming `Space` or media keys. Controlled by `AppSettings.showIntro` (default `true`, toggle in Settings Playback section) and `AestheticyApp.introEnabled` test override.
 
 
 

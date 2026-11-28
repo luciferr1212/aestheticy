@@ -224,7 +224,7 @@ void main() {
     }
 
     testWidgets(
-      'navigates from Home and Stats weekly section, pages all 8 cards via buttons & keyboard in EN',
+      'navigates from Stats header and weekly section, pages all 8 cards via buttons & keyboard in EN',
       timeout: const Timeout(Duration(seconds: 30)),
       (tester) async {
         tester.view.physicalSize = const Size(1400, 900);
@@ -238,8 +238,10 @@ void main() {
         await tester.pumpWidget(wrapShell());
         await tester.pumpAndSettle();
 
-        // Open Wrapped directly from Home
-        await tester.tap(find.byKey(const Key('home_wrapped_button')));
+        // Navigate to Stats and open Wrapped from Stats header button
+        await tester.tap(find.byKey(const Key('sidebar_stats')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('stats_wrapped_button')));
         await tester.pumpAndSettle();
         expect(navigator.current, AppDestination.wrapped);
         expect(find.byKey(const Key('wrapped_card_0')), findsOneWidget);
