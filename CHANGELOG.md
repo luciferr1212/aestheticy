@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Changed
+- **FX2:** `QueueContent` (shared by the docked side panel and full `QueueView`) now collapses entries before `currentIndex` by default behind a session-scoped `"Earlier in the queue (N)"` toggle (`queue_earlier_toggle`) with transform/opacity expand animation (respecting `reduceMotion`), preserves real queue indices for play/reorder/delete/Alt+Up/Down/clear-upcoming while excluding hidden rows from Up/Down/`Ctrl+A`/`Shift` selection, keeps scroll position stable on track changes, and replaces `queue.itemCount` with plural-safe upcoming count keys (`queue.upcomingCount`, `queue.noUpcoming`, plus `queue.totalInQueue` tooltip when expanded) in EN and AR.
 - **FX1a:** Removed `home_wrapped_button` (`home.wrappedButton` EN/AR string and `navigator.openWrapped` action) from `HomeView` to keep the Home screen uncluttered; Wrapped and Weekly Recap remain reachable from `StatsView` (`stats_wrapped_button` and `stats_weekly_recap_button`).
 - `AppDestination.home` is now the first sidebar item (`sidebar_home`) and default start destination when the library has configured folders (`WelcomeView` remains active when no folders exist).
 - Docked Queue/Lyrics side panel now computes responsive width via `SidePanelController.panelWidthFor(windowWidth)` (`(windowWidth * 0.22).clamp(280.0, 320.0)`) instead of a fixed `360 px` width, with `LibraryViewControls`, `QueueContent`, and unsynced lyrics notices tightened for clean 280 px LTR/RTL rendering at Large text scale.

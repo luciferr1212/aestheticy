@@ -114,9 +114,15 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pump();
 
-      expect(find.text('track_0'), findsOneWidget);
+      // Earlier row is collapsed by default; expand it to inspect dimmed history row
+      expect(find.byKey(const Key('queue_earlier_toggle')), findsOneWidget);
+      expect(find.text('track_0'), findsNothing);
       expect(find.text('track_1'), findsOneWidget);
       expect(find.text('track_2'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('queue_earlier_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('track_0'), findsOneWidget);
 
       // Current track has playing indicator
       expect(find.byKey(const Key('queue_playing_indicator')), findsOneWidget);
@@ -162,12 +168,14 @@ void main() {
       await tester.pump();
       expect(queue.currentIndex, 0);
 
-      // Tap on track_2 jumps to it
+      // Tap on track_2 jumps to it (earlier tracks collapse under toggle)
       await tester.tap(find.text('track_2'));
       await tester.pumpAndSettle();
       expect(queue.currentIndex, 2);
 
-      // Double-click on track_0 jumps to it
+      // Expand earlier section, then double-click on track_0 jumps to it
+      await tester.tap(find.byKey(const Key('queue_earlier_toggle')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('track_0'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(find.text('track_0'));
@@ -231,7 +239,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(queue.items.map((s) => s.extras?['title']), ['track_2', 'track_0', 'track_1']);
 
-      // 3. Move down on track_2 (now at index 0)
+      // 3. Expand earlier section (track_2 moved above current track_0), then Move down on track_2 (now at index 0)
+      await tester.tap(find.byKey(const Key('queue_earlier_toggle')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('queue_row_menu_0')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('queue_menu_move_down')));
@@ -579,7 +589,9 @@ void main() {
 
       final initialEntries = List<QueueEntry>.from(spyQueue.entries);
 
-      // 1. Delete entry above current (#0 dup_a) -> #1 mid_b keeps playing without reopen
+      // 1. Expand earlier section, then delete entry above current (#0 dup_a) -> #1 mid_b keeps playing without reopen
+      await tester.tap(find.byKey(const Key('queue_earlier_toggle')));
+      await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pumpAndSettle();
 

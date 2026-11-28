@@ -145,6 +145,10 @@ void main() {
       expect(entries[0].id, isNot(entries[1].id));
       expect(entries[1].id, isNot(entries[2].id));
 
+      // Expand earlier section so all 3 duplicate rows are visible
+      await tester.tap(find.byKey(const Key('queue_earlier_toggle')));
+      await tester.pumpAndSettle();
+
       // Each row has its unique key
       expect(find.byKey(ValueKey('queue_row_${entries[0].id}')), findsOneWidget);
       expect(find.byKey(ValueKey('queue_row_${entries[1].id}')), findsOneWidget);

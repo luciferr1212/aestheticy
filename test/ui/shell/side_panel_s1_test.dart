@@ -456,7 +456,7 @@ void main() {
           findsOneWidget,
         );
 
-        // 1. Play from queue (tap row 2)
+        // 1. Play from queue (tap row 2 -> earlier rows collapse under toggle)
         await tester.tap(
           find.descendant(
             of: queueContentFinder,
@@ -466,6 +466,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(queue.currentIndex, equals(2));
         expect(engine.openedSource?.uri, equals('C:\\Music\\Gamma.mp3'));
+
+        // Expand earlier section to interact with earlier rows
+        await tester.tap(find.byKey(const Key('queue_earlier_toggle')));
+        await tester.pumpAndSettle();
 
         // 2. Remove row 1 via compact remove button
         await tester.tap(find.byKey(const Key('queue_row_remove_1')));

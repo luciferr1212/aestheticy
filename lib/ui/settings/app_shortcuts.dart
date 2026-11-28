@@ -435,6 +435,11 @@ bool isDeleteKey(KeyEvent event) {
   return event.logicalKey == LogicalKeyboardKey.delete;
 }
 
+/// Checks whether a [KeyEvent] represents the A key (e.g. Ctrl+A select all).
+bool isSelectAllKey(KeyEvent event) {
+  return event.logicalKey == LogicalKeyboardKey.keyA;
+}
+
 /// Checks whether an Alt modifier key is pressed.
 bool isAltModifierPressed() {
   return HardwareKeyboard.instance.isAltPressed ||

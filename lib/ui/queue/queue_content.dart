@@ -13,6 +13,7 @@ import '../settings/app_shortcuts.dart';
 import '../settings/settings_store.dart';
 import '../shell/app_navigator.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'widgets/queue_row.dart';
 
@@ -56,9 +57,16 @@ class QueueContent extends StatefulWidget {
   State<QueueContent> createState() => _QueueContentState();
 }
 
-class _QueueContentState extends State<QueueContent> {
+class _QueueContentState extends State<QueueContent>
+    with SingleTickerProviderStateMixin {
+  /// Session-only expanded/collapsed state keyed by the active controller so
+  /// SidePanel and QueueView share it within a session without persisting it.
+  static final Expando<bool> _sessionEarlierExpanded =
+      Expando<bool>('queueEarlierExpanded');
+
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
+  late final AnimationController _earlierAnimController;
 
   StreamSubscription<void>? _queueSub;
   StreamSubscription<AudioSource?>? _currentSub;
@@ -66,7 +74,12 @@ class _QueueContentState extends State<QueueContent> {
   int? _selectedEntryId;
   int? _selectionAnchorEntryId;
   final Set<int> _selectedEntryIds = <int>{};
-  bool _userScrolled = false;
+
+  bool get _showEarlier => _sessionEarlierExpanded[widget.controller] ?? false;
+
+  set _showEarlier(bool value) {
+    _sessionEarlierExpanded[widget.controller] = value;
+  }
 
   int get _resolvedSelectedIndex {
     final id = _selectedEntryId;
@@ -74,9 +87,49 @@ class _QueueContentState extends State<QueueContent> {
     return widget.controller.queue.indexOfEntryId(id);
   }
 
+  int _visibleStartIndex(List<QueueEntry> entries, int currentIndex) {
+    if (entries.isEmpty || currentIndex <= 0 || _showEarlier) return 0;
+    return currentIndex < entries.length ? currentIndex : 0;
+  }
+
+  void _pruneHiddenSelection() {
+    final entries = widget.controller.queue.entries;
+    final currentIndex = widget.controller.queue.currentIndex;
+    final minIdx = _visibleStartIndex(entries, currentIndex);
+    final visibleIds = <int>{
+      for (var i = minIdx; i < entries.length; i++) entries[i].id,
+    };
+
+    _selectedEntryIds.removeWhere((id) => !visibleIds.contains(id));
+    if (_selectedEntryId != null && !visibleIds.contains(_selectedEntryId)) {
+      _selectedEntryId =
+          _selectedEntryIds.isNotEmpty ? _selectedEntryIds.first : null;
+    }
+    if (_selectedEntryIds.isEmpty) {
+      final fallbackCur = widget.controller.queue.currentEntry?.id;
+      if (fallbackCur != null && visibleIds.contains(fallbackCur)) {
+        _selectedEntryId = fallbackCur;
+        _selectedEntryIds.add(fallbackCur);
+      } else if (minIdx < entries.length) {
+        _selectedEntryId = entries[minIdx].id;
+        _selectedEntryIds.add(entries[minIdx].id);
+      }
+    }
+    if (_selectionAnchorEntryId != null &&
+        !visibleIds.contains(_selectionAnchorEntryId)) {
+      _selectionAnchorEntryId = _selectedEntryId;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _earlierAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+      value: _showEarlier ? 1.0 : 0.0,
+    );
+
     final initialId = widget.controller.queue.currentEntry?.id;
     _selectedEntryId = initialId;
     _selectionAnchorEntryId = initialId;
@@ -86,42 +139,19 @@ class _QueueContentState extends State<QueueContent> {
 
     _queueSub = widget.controller.queueChangeStream.listen((_) {
       if (!mounted) return;
-      final existingIds =
-          widget.controller.queue.entries.map((e) => e.id).toSet();
-      setState(() {
-        _selectedEntryIds.removeWhere((id) => !existingIds.contains(id));
-        if (_selectedEntryId != null && !existingIds.contains(_selectedEntryId)) {
-          _selectedEntryId =
-              _selectedEntryIds.isNotEmpty ? _selectedEntryIds.first : null;
-        }
-        if (_selectedEntryIds.isEmpty) {
-          final fallbackCur = widget.controller.queue.currentEntry?.id;
-          if (fallbackCur != null && existingIds.contains(fallbackCur)) {
-            _selectedEntryId = fallbackCur;
-            _selectedEntryIds.add(fallbackCur);
-          }
-        }
-        if (_selectionAnchorEntryId != null &&
-            !existingIds.contains(_selectionAnchorEntryId)) {
-          _selectionAnchorEntryId = _selectedEntryId;
-        }
-      });
+      setState(_pruneHiddenSelection);
     });
 
     _currentSub = widget.controller.currentStream.listen((_) {
       if (!mounted) return;
-      setState(() {});
-      final cur = widget.controller.queue.currentIndex;
-      if (!_userScrolled && cur >= 0) {
-        _scrollToIndex(cur, smooth: !widget.settingsStore.settings.reduceMotion);
-      }
+      setState(_pruneHiddenSelection);
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final cur = widget.controller.queue.currentIndex;
-      if (cur >= 0) {
-        _scrollToIndex(cur, smooth: false);
+      if (_showEarlier && cur > 0) {
+        _scrollToQueueIndex(cur, smooth: false);
       }
     });
   }
@@ -130,16 +160,46 @@ class _QueueContentState extends State<QueueContent> {
   void dispose() {
     _queueSub?.cancel();
     _currentSub?.cancel();
+    _earlierAnimController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  void _scrollToIndex(int index, {required bool smooth}) {
-    if (!_scrollController.hasClients || index < 0) return;
+  void _toggleEarlier() {
+    final next = !_showEarlier;
+    final reduceMotion = widget.settingsStore.settings.reduceMotion;
+    setState(() {
+      _showEarlier = next;
+      if (!next) {
+        _pruneHiddenSelection();
+      }
+    });
+    if (next) {
+      if (reduceMotion) {
+        _earlierAnimController.value = 1.0;
+      } else {
+        unawaited(_earlierAnimController.forward(from: 0.0));
+      }
+    } else {
+      _earlierAnimController.value = 0.0;
+    }
+  }
+
+  void _scrollToQueueIndex(int queueIndex, {required bool smooth}) {
+    if (!_scrollController.hasClients || queueIndex < 0) return;
+    final entries = widget.controller.queue.entries;
+    final minIdx = _visibleStartIndex(
+      entries,
+      widget.controller.queue.currentIndex,
+    );
+    final visibleIndex = (queueIndex - minIdx).clamp(0, entries.length);
     const itemExtent = 56.0;
     final maxScroll = _scrollController.position.maxScrollExtent;
-    final targetOffset = (index * itemExtent - 120.0).clamp(0.0, maxScroll);
+    final targetOffset = (visibleIndex * itemExtent - 120.0).clamp(
+      0.0,
+      maxScroll,
+    );
     if (smooth && !widget.settingsStore.settings.reduceMotion) {
       _scrollController.animateTo(
         targetOffset,
@@ -165,20 +225,44 @@ class _QueueContentState extends State<QueueContent> {
     if (isTextFieldFocused) return KeyEventResult.ignored;
 
     final entries = widget.controller.queue.entries;
+    final curIdx = widget.controller.queue.currentIndex;
+    final minVisibleIdx = _visibleStartIndex(entries, curIdx);
+    final isAlt = isAltModifierPressed();
+    final isCtrl = isCtrlModifierPressed();
+    final isShift = isShiftModifierPressed();
+
+    // Ctrl+A selects all currently visible rows (never hidden earlier rows)
+    if (isCtrl && !isAlt && isSelectAllKey(event)) {
+      if (minVisibleIdx >= entries.length) return KeyEventResult.ignored;
+      setState(() {
+        _selectedEntryIds
+          ..clear()
+          ..addAll([
+            for (var i = minVisibleIdx; i < entries.length; i++) entries[i].id,
+          ]);
+        _selectionAnchorEntryId = entries[minVisibleIdx].id;
+        _selectedEntryId = entries.last.id;
+      });
+      return KeyEventResult.handled;
+    }
 
     if (isDeleteKey(event)) {
-      final targetIds = _selectedEntryIds.isNotEmpty
+      final visibleIds = <int>{
+        for (var i = minVisibleIdx; i < entries.length; i++) entries[i].id,
+      };
+      final rawTargets = _selectedEntryIds.isNotEmpty
           ? _selectedEntryIds.toSet()
           : (_selectedEntryId != null ? <int>{_selectedEntryId!} : <int>{});
+      final targetIds = rawTargets.where(visibleIds.contains).toSet();
       if (targetIds.isNotEmpty) {
         var earliestRemovedIdx = -1;
-        for (var i = 0; i < entries.length; i++) {
+        for (var i = minVisibleIdx; i < entries.length; i++) {
           if (targetIds.contains(entries[i].id)) {
             earliestRemovedIdx = i;
             break;
           }
         }
-        if (earliestRemovedIdx >= 0) {
+        if (earliestRemovedIdx >= minVisibleIdx) {
           int? nextSelectedId;
           for (var i = earliestRemovedIdx; i < entries.length; i++) {
             if (!targetIds.contains(entries[i].id)) {
@@ -187,7 +271,7 @@ class _QueueContentState extends State<QueueContent> {
             }
           }
           if (nextSelectedId == null) {
-            for (var i = earliestRemovedIdx - 1; i >= 0; i--) {
+            for (var i = earliestRemovedIdx - 1; i >= minVisibleIdx; i--) {
               if (!targetIds.contains(entries[i].id)) {
                 nextSelectedId = entries[i].id;
                 break;
@@ -209,28 +293,24 @@ class _QueueContentState extends State<QueueContent> {
     }
 
     // Alt+Up and Alt+Down shortcuts to move selected upcoming row
-    final isAlt = isAltModifierPressed();
-    final isShift = isShiftModifierPressed();
     final selectedIdx = _resolvedSelectedIndex;
 
     if (isAlt && isArrowUpKey(event)) {
-      final curIdx = widget.controller.queue.currentIndex;
       if (selectedIdx > curIdx + 1 && selectedIdx < entries.length) {
         final to = selectedIdx - 1;
         widget.controller.moveInQueue(selectedIdx, to);
         return KeyEventResult.handled;
       }
     } else if (isAlt && isArrowDownKey(event)) {
-      final curIdx = widget.controller.queue.currentIndex;
       if (selectedIdx > curIdx && selectedIdx < entries.length - 1) {
         final to = selectedIdx + 1;
         widget.controller.moveInQueue(selectedIdx, to);
         return KeyEventResult.handled;
       }
     } else if (!isAlt && isArrowDownKey(event)) {
-      if (entries.isEmpty) return KeyEventResult.ignored;
-      final nextIdx = selectedIdx < 0
-          ? 0
+      if (minVisibleIdx >= entries.length) return KeyEventResult.ignored;
+      final nextIdx = selectedIdx < minVisibleIdx
+          ? minVisibleIdx
           : (selectedIdx < entries.length - 1 ? selectedIdx + 1 : selectedIdx);
       if (selectedIdx < entries.length - 1) {
         final nextEntry = entries[nextIdx];
@@ -239,12 +319,17 @@ class _QueueContentState extends State<QueueContent> {
           if (isShift && _selectionAnchorEntryId != null) {
             final anchorIdx =
                 widget.controller.queue.indexOfEntryId(_selectionAnchorEntryId!);
-            if (anchorIdx >= 0) {
+            if (anchorIdx >= minVisibleIdx) {
               final lo = anchorIdx < nextIdx ? anchorIdx : nextIdx;
               final hi = anchorIdx > nextIdx ? anchorIdx : nextIdx;
               _selectedEntryIds
                 ..clear()
                 ..addAll([for (var i = lo; i <= hi; i++) entries[i].id]);
+            } else {
+              _selectionAnchorEntryId = nextEntry.id;
+              _selectedEntryIds
+                ..clear()
+                ..add(nextEntry.id);
             }
           } else {
             _selectionAnchorEntryId = nextEntry.id;
@@ -253,52 +338,68 @@ class _QueueContentState extends State<QueueContent> {
               ..add(nextEntry.id);
           }
         });
-        _scrollToIndex(nextIdx, smooth: true);
+        _scrollToQueueIndex(nextIdx, smooth: true);
         return KeyEventResult.handled;
       }
     } else if (!isAlt && isArrowUpKey(event)) {
-      if (entries.isEmpty) return KeyEventResult.ignored;
-      final prevIdx = selectedIdx < 0
+      if (minVisibleIdx >= entries.length) return KeyEventResult.ignored;
+      if (selectedIdx == minVisibleIdx) {
+        // Already at the first visible row; never step into hidden earlier rows.
+        return KeyEventResult.handled;
+      }
+      final prevIdx = selectedIdx < minVisibleIdx
           ? entries.length - 1
-          : (selectedIdx > 0 ? selectedIdx - 1 : 0);
-      if (selectedIdx > 0 || selectedIdx < 0) {
-        final prevEntry = entries[prevIdx];
-        setState(() {
-          _selectedEntryId = prevEntry.id;
-          if (isShift && _selectionAnchorEntryId != null) {
-            final anchorIdx =
-                widget.controller.queue.indexOfEntryId(_selectionAnchorEntryId!);
-            if (anchorIdx >= 0) {
-              final lo = anchorIdx < prevIdx ? anchorIdx : prevIdx;
-              final hi = anchorIdx > prevIdx ? anchorIdx : prevIdx;
-              _selectedEntryIds
-                ..clear()
-                ..addAll([for (var i = lo; i <= hi; i++) entries[i].id]);
-            }
+          : (selectedIdx > minVisibleIdx ? selectedIdx - 1 : minVisibleIdx);
+      final prevEntry = entries[prevIdx];
+      setState(() {
+        _selectedEntryId = prevEntry.id;
+        if (isShift && _selectionAnchorEntryId != null) {
+          final anchorIdx =
+              widget.controller.queue.indexOfEntryId(_selectionAnchorEntryId!);
+          if (anchorIdx >= minVisibleIdx) {
+            final lo = anchorIdx < prevIdx ? anchorIdx : prevIdx;
+            final hi = anchorIdx > prevIdx ? anchorIdx : prevIdx;
+            _selectedEntryIds
+              ..clear()
+              ..addAll([for (var i = lo; i <= hi; i++) entries[i].id]);
           } else {
             _selectionAnchorEntryId = prevEntry.id;
             _selectedEntryIds
               ..clear()
               ..add(prevEntry.id);
           }
-        });
-        _scrollToIndex(prevIdx, smooth: true);
-        return KeyEventResult.handled;
-      }
+        } else {
+          _selectionAnchorEntryId = prevEntry.id;
+          _selectedEntryIds
+            ..clear()
+            ..add(prevEntry.id);
+        }
+      });
+      _scrollToQueueIndex(prevIdx, smooth: true);
+      return KeyEventResult.handled;
     }
 
     return KeyEventResult.ignored;
   }
 
-  void _handleRowSelection(QueueEntry entry, int index, List<QueueEntry> entries) {
+  void _handleRowSelection(
+    QueueEntry entry,
+    int index,
+    List<QueueEntry> entries,
+  ) {
     final isCtrl = isCtrlModifierPressed();
     final isShift = isShiftModifierPressed();
+    final minVisibleIdx = _visibleStartIndex(
+      entries,
+      widget.controller.queue.currentIndex,
+    );
+    if (index < minVisibleIdx) return;
 
     setState(() {
       if (isShift && _selectionAnchorEntryId != null) {
         final anchorIdx =
             widget.controller.queue.indexOfEntryId(_selectionAnchorEntryId!);
-        if (anchorIdx >= 0) {
+        if (anchorIdx >= minVisibleIdx) {
           final lo = anchorIdx < index ? anchorIdx : index;
           final hi = anchorIdx > index ? anchorIdx : index;
           _selectedEntryIds
@@ -357,12 +458,83 @@ class _QueueContentState extends State<QueueContent> {
     );
   }
 
+  Widget _buildEarlierHeader(BuildContext context, int earlierCount) {
+    final reduceMotion = widget.settingsStore.settings.reduceMotion;
+    final label = context.t(
+      'queue.earlierInQueue',
+      args: {'count': context.formatCountLocalized(earlierCount)},
+    );
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(bottom: 4),
+      child: Semantics(
+        button: true,
+        toggled: _showEarlier,
+        label: label,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('queue_earlier_toggle'),
+            onTap: _toggleEarlier,
+            borderRadius: BorderRadius.circular(AppSpacing.r10),
+            hoverColor: AppColors.fillControl,
+            child: Container(
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: widget.compact ? 8 : 10,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.fillGlass,
+                borderRadius: BorderRadius.circular(AppSpacing.r10),
+                border: Border.all(color: AppColors.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  AnimatedRotation(
+                    turns: _showEarlier ? 0.5 : 0.0,
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: const Icon(
+                      Icons.expand_more,
+                      size: 16,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final entries = widget.controller.queue.entries;
     final currentIndex = widget.controller.queue.currentIndex;
     final currentEntry = widget.controller.queue.currentEntry;
-    final hasUpcoming = currentIndex >= 0 && currentIndex < entries.length - 1;
+    final earlierCount = currentIndex > 0 ? currentIndex : 0;
+    final upcomingCount = currentIndex >= 0
+        ? (entries.length - currentIndex - 1).clamp(0, entries.length)
+        : entries.length;
+    final hasUpcoming = upcomingCount > 0;
+    final visibleStart = _visibleStartIndex(entries, currentIndex);
+    final visibleCount = entries.length - visibleStart;
+    final reduceMotion = widget.settingsStore.settings.reduceMotion;
 
     // Identify upcoming groups for section headers
     var hasUpcomingUserQueued = false;
@@ -384,6 +556,36 @@ class _QueueContentState extends State<QueueContent> {
 
     final showUpcomingHeaders = hasUpcomingUserQueued && hasUpcomingContext;
 
+    Widget? compactCountWidget;
+    if (widget.compact && entries.isNotEmpty) {
+      final countLabel = hasUpcoming
+          ? context.t(
+              'queue.upcomingCount',
+              args: {'count': context.formatCountLocalized(upcomingCount)},
+            )
+          : context.t('queue.noUpcoming');
+      Widget text = Text(
+        countLabel,
+        key: const Key('side_panel_queue_count'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTypography.caption.copyWith(
+          color: AppColors.textSecondary,
+        ),
+      );
+      if (_showEarlier && earlierCount > 0) {
+        text = Tooltip(
+          key: const Key('side_panel_queue_total_tooltip'),
+          message: context.t(
+            'queue.totalInQueue',
+            args: {'count': context.formatCountLocalized(entries.length)},
+          ),
+          child: text,
+        );
+      }
+      compactCountWidget = text;
+    }
+
     return Focus(
       focusNode: _focusNode,
       autofocus: widget.autofocus,
@@ -391,7 +593,7 @@ class _QueueContentState extends State<QueueContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.compact && entries.isNotEmpty)
+          if (compactCountWidget != null)
             Padding(
               padding: const EdgeInsetsDirectional.only(
                 start: 12,
@@ -400,21 +602,7 @@ class _QueueContentState extends State<QueueContent> {
               ),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      context.t(
-                        'queue.itemCount',
-                        args: {
-                          'count': context.formatCountLocalized(entries.length),
-                        },
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
+                  Expanded(child: compactCountWidget),
                   if (hasUpcoming) ...[
                     const SizedBox(width: 8),
                     Flexible(
@@ -433,108 +621,129 @@ class _QueueContentState extends State<QueueContent> {
           Expanded(
             child: entries.isEmpty
                 ? _buildEmptyState(context)
-                : NotificationListener<ScrollUpdateNotification>(
-                    onNotification: (notif) {
-                      if (notif.dragDetails != null) {
-                        _userScrolled = true;
-                      }
-                      return false;
+                : ReorderableListView.builder(
+                    scrollController: _scrollController,
+                    padding: widget.padding ??
+                        (widget.compact
+                            ? const EdgeInsets.symmetric(horizontal: 6)
+                            : null),
+                    header: earlierCount > 0
+                        ? _buildEarlierHeader(context, earlierCount)
+                        : null,
+                    buildDefaultDragHandles: false,
+                    proxyDecorator: _buildProxyDecorator,
+                    onReorderItem: (oldVisibleIndex, newVisibleIndex) {
+                      widget.controller.moveInQueue(
+                        visibleStart + oldVisibleIndex,
+                        visibleStart + newVisibleIndex,
+                      );
                     },
-                    child: ReorderableListView.builder(
-                      scrollController: _scrollController,
-                      padding: widget.padding ??
-                          (widget.compact
-                              ? const EdgeInsets.symmetric(horizontal: 6)
-                              : null),
-                      buildDefaultDragHandles: false,
-                      proxyDecorator: _buildProxyDecorator,
-                      onReorderItem: (oldIndex, newIndex) {
-                        widget.controller.moveInQueue(oldIndex, newIndex);
-                      },
-                      itemCount: entries.length,
-                      itemBuilder: (context, index) {
-                        final entry = entries[index];
-                        final showUserHeader = showUpcomingHeaders &&
-                            index == firstUpcomingUserQueuedIndex;
-                        final showContextHeader = showUpcomingHeaders &&
-                            index == firstUpcomingContextIndex;
+                    itemCount: visibleCount,
+                    itemBuilder: (context, visibleIndex) {
+                      final queueIndex = visibleStart + visibleIndex;
+                      final entry = entries[queueIndex];
+                      final isEarlierRow =
+                          currentIndex >= 0 && queueIndex < currentIndex;
+                      final showUserHeader = showUpcomingHeaders &&
+                          queueIndex == firstUpcomingUserQueuedIndex;
+                      final showContextHeader = showUpcomingHeaders &&
+                          queueIndex == firstUpcomingContextIndex;
 
-                        String? headerLabel;
-                        Key? headerKey;
-                        if (showUserHeader) {
-                          headerLabel = context.t('queue.nextInQueue');
-                          headerKey = const Key('queue_section_next_in_queue');
-                        } else if (showContextHeader) {
-                          final album = currentEntry?.source.extras?['album'];
-                          if (album != null && album.trim().isNotEmpty) {
-                            headerLabel = context.t(
-                              'queue.nextFromContext',
-                              args: {'context': album.trim()},
-                            );
-                          } else {
-                            headerLabel = context.t('queue.upNext');
-                          }
-                          headerKey =
-                              const Key('queue_section_next_from_context');
+                      String? headerLabel;
+                      Key? headerKey;
+                      if (showUserHeader) {
+                        headerLabel = context.t('queue.nextInQueue');
+                        headerKey = const Key('queue_section_next_in_queue');
+                      } else if (showContextHeader) {
+                        final album = currentEntry?.source.extras?['album'];
+                        if (album != null && album.trim().isNotEmpty) {
+                          headerLabel = context.t(
+                            'queue.nextFromContext',
+                            args: {'context': album.trim()},
+                          );
+                        } else {
+                          headerLabel = context.t('queue.upNext');
                         }
+                        headerKey =
+                            const Key('queue_section_next_from_context');
+                      }
 
-                        final rowWidget = QueueRow(
-                          key: ValueKey('queue_row_${entry.id}'),
-                          index: index,
-                          entry: entry,
-                          currentIndex: currentIndex,
-                          currentEntry: currentEntry,
-                          isSelected: _selectedEntryIds.contains(entry.id),
-                          compact: widget.compact,
-                          controller: widget.controller,
-                          navigator: widget.navigator,
-                          userCollections: widget.userCollections,
-                          totalCount: entries.length,
-                          onSelect: ({bool playIfPlain = false}) {
-                            final isModified =
-                                isCtrlModifierPressed() || isShiftModifierPressed();
-                            _handleRowSelection(entry, index, entries);
-                            _focusNode.requestFocus();
-                            if (playIfPlain && !isModified) {
-                              widget.controller.playTrack(index);
-                            }
+                      final rowWidget = QueueRow(
+                        key: ValueKey('queue_row_${entry.id}'),
+                        index: queueIndex,
+                        dragIndex: visibleIndex,
+                        entry: entry,
+                        currentIndex: currentIndex,
+                        currentEntry: currentEntry,
+                        isSelected: _selectedEntryIds.contains(entry.id),
+                        compact: widget.compact,
+                        controller: widget.controller,
+                        navigator: widget.navigator,
+                        userCollections: widget.userCollections,
+                        totalCount: entries.length,
+                        onSelect: ({bool playIfPlain = false}) {
+                          final isModified = isCtrlModifierPressed() ||
+                              isShiftModifierPressed();
+                          _handleRowSelection(entry, queueIndex, entries);
+                          _focusNode.requestFocus();
+                          if (playIfPlain && !isModified) {
+                            widget.controller.playTrack(queueIndex);
+                          }
+                        },
+                      );
+
+                      if (isEarlierRow && !reduceMotion) {
+                        return AnimatedBuilder(
+                          key: ValueKey('queue_earlier_anim_${entry.id}'),
+                          animation: _earlierAnimController,
+                          child: rowWidget,
+                          builder: (context, child) {
+                            final t = Curves.easeOutCubic
+                                .transform(_earlierAnimController.value);
+                            return Opacity(
+                              opacity: t,
+                              child: Transform.translate(
+                                offset: Offset(0, -6.0 * (1.0 - t)),
+                                child: child,
+                              ),
+                            );
                           },
                         );
+                      }
 
-                        if (headerLabel != null) {
-                          return Container(
-                            key: ValueKey('queue_row_container_${entry.id}'),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    start: 8,
-                                    top: 14,
-                                    bottom: 6,
-                                    end: 8,
-                                  ),
-                                  child: Text(
-                                    headerLabel,
-                                    key: headerKey,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.caption.copyWith(
-                                      color: AppColors.textSecondary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                      if (headerLabel != null) {
+                        return Container(
+                          key: ValueKey('queue_row_container_${entry.id}'),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  start: 8,
+                                  top: 14,
+                                  bottom: 6,
+                                  end: 8,
+                                ),
+                                child: Text(
+                                  headerLabel,
+                                  key: headerKey,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.caption.copyWith(
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                rowWidget,
-                              ],
-                            ),
-                          );
-                        }
+                              ),
+                              rowWidget,
+                            ],
+                          ),
+                        );
+                      }
 
-                        return rowWidget;
-                      },
-                    ),
+                      return rowWidget;
+                    },
                   ),
           ),
         ],

@@ -314,7 +314,10 @@ class _QueueViewState extends State<QueueView> {
   Widget build(BuildContext context) {
     final entries = widget.controller.queue.entries;
     final currentIndex = widget.controller.queue.currentIndex;
-    final hasUpcoming = currentIndex >= 0 && currentIndex < entries.length - 1;
+    final upcomingCount = currentIndex >= 0
+        ? (entries.length - currentIndex - 1).clamp(0, entries.length)
+        : entries.length;
+    final hasUpcoming = upcomingCount > 0;
     final upcomingDuration = _calculateUpcomingDuration(entries, currentIndex);
 
     return Padding(
@@ -341,10 +344,13 @@ class _QueueViewState extends State<QueueView> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        context.t('queue.itemCount', args: {
-                          'count': context
-                              .localizeDigitsText(entries.length.toString()),
-                        }),
+                        hasUpcoming
+                            ? context.t('queue.upcomingCount', args: {
+                                'count':
+                                    context.formatCountLocalized(upcomingCount),
+                              })
+                            : context.t('queue.noUpcoming'),
+                        key: const Key('queue_header_count'),
                         style: AppTypography.body
                             .copyWith(color: AppColors.textSecondary),
                       ),

@@ -22,6 +22,10 @@ class QueueRow extends StatefulWidget {
   /// Zero-based queue index.
   final int index;
 
+  /// Optional list index passed to [ReorderableDragStartListener] when the
+  /// list hides earlier entries above the active track. Defaults to [index].
+  final int? dragIndex;
+
   /// Queue entry data.
   final QueueEntry entry;
 
@@ -56,6 +60,7 @@ class QueueRow extends StatefulWidget {
   const QueueRow({
     super.key,
     required this.index,
+    this.dragIndex,
     required this.entry,
     required this.currentIndex,
     required this.currentEntry,
@@ -146,7 +151,7 @@ class _QueueRowState extends State<QueueRow> {
                     children: [
                       // Drag handle
                       ReorderableDragStartListener(
-                        index: widget.index,
+                        index: widget.dragIndex ?? widget.index,
                         child: DragHandleCursor(
                           child: Padding(
                             padding: EdgeInsets.symmetric(
