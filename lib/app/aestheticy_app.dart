@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import 'package:aestheticy/app/app_services.dart';
+import 'package:aestheticy/app/launch_args.dart';
 import 'package:aestheticy/app/window_lifecycle.dart';
 import 'package:aestheticy/audio/audio_engine.dart';
 import 'package:aestheticy/audio/fake_audio_engine.dart';
@@ -13,13 +15,17 @@ import 'package:aestheticy/features/collections/user_collections.dart';
 import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
 import 'package:aestheticy/features/integration/media_session_controller.dart';
+import 'package:aestheticy/features/integration/open_files_handler.dart';
 import 'package:aestheticy/features/integration/sleep_controller.dart';
+import 'package:aestheticy/features/integration/startup_settings_controller.dart';
 import 'package:aestheticy/features/integration/tray_window_controller.dart';
 import 'package:aestheticy/features/lyrics/lyrics_controller.dart';
 import 'package:aestheticy/features/lyrics/lyrics_offset_store.dart';
 import 'package:aestheticy/features/lyrics/lyrics_repository.dart';
 import 'package:aestheticy/features/session/session_saver.dart';
 import 'package:aestheticy/features/session/session_store.dart';
+import 'package:aestheticy/library/folder_availability_service.dart';
+import 'package:aestheticy/library/folder_watcher_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/scan_service.dart';
 import 'package:aestheticy/library/sqlite/userdata_backup_service.dart';
@@ -29,6 +35,7 @@ import 'package:aestheticy/library/user_data_access_mode.dart';
 import 'package:aestheticy/platform/fake_platform_services.dart';
 import 'package:aestheticy/platform/media_session_service.dart';
 import 'package:aestheticy/platform/platform_services.dart';
+import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
 import 'package:aestheticy/platform/tray_service.dart';
 import 'package:aestheticy/platform/window_service.dart';
@@ -41,6 +48,7 @@ import 'package:aestheticy/ui/gallery/design_gallery_screen.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/intro/intro_overlay.dart';
 import 'package:aestheticy/ui/l10n/locale_controller.dart';
+import 'package:aestheticy/ui/library/folder_availability_scope.dart';
 import 'package:aestheticy/ui/library/library_data_cache.dart';
 import 'package:aestheticy/ui/mini_player/mini_player_controller.dart';
 import 'package:aestheticy/ui/mini_player/mini_player_view.dart';
@@ -60,6 +68,8 @@ class AestheticyApp extends StatefulWidget {
   final PlaybackController? controller;
   final LibraryRepository? repository;
   final ScanService? scanService;
+  final FolderAvailabilityService? folderAvailabilityService;
+  final LibraryFolderWatcher? folderWatcher;
   final Future<String?> Function()? directoryPicker;
   final SettingsStore? settingsStore;
   final GlassController? glassController;
@@ -86,6 +96,11 @@ class AestheticyApp extends StatefulWidget {
   final VoidCallback? onOpenLogsFolder;
   final VoidCallback? onOpenBackupsFolder;
   final Future<void> Function(String path)? onOpenFolder;
+  final SingleInstanceService? singleInstanceService;
+  final StartupSettingsController? startupController;
+  final OpenFilesHandler? openFilesHandler;
+  final List<String> initialOpenFilePaths;
+  final bool startMinimized;
 
   /// Optional override for the launch intro (`null` follows `AppSettings.showIntro`).
   final bool? introEnabled;
@@ -97,6 +112,8 @@ class AestheticyApp extends StatefulWidget {
     this.controller,
     this.repository,
     this.scanService,
+    this.folderAvailabilityService,
+    this.folderWatcher,
     this.directoryPicker,
     this.settingsStore,
     this.glassController,
@@ -123,6 +140,11 @@ class AestheticyApp extends StatefulWidget {
     this.onOpenLogsFolder,
     this.onOpenBackupsFolder,
     this.onOpenFolder,
+    this.singleInstanceService,
+    this.startupController,
+    this.openFilesHandler,
+    this.initialOpenFilePaths = const [],
+    this.startMinimized = false,
     this.introEnabled,
   });
 
@@ -138,6 +160,8 @@ class AestheticyApp extends StatefulWidget {
       controller: services.controller,
       repository: services.repository,
       scanService: services.scanService,
+      folderAvailabilityService: services.folderAvailabilityService,
+      folderWatcher: services.folderWatcher,
       settingsStore: services.settingsStore,
       glassController: services.glassController,
       localeController: services.localeController,
@@ -161,6 +185,11 @@ class AestheticyApp extends StatefulWidget {
       onOpenLogsFolder: services.onOpenLogsFolder,
       onOpenBackupsFolder: services.onOpenBackupsFolder,
       onOpenFolder: services.onOpenFolder,
+      singleInstanceService: services.singleInstanceService,
+      startupController: services.startupController,
+      openFilesHandler: services.openFilesHandler,
+      initialOpenFilePaths: services.initialOpenFilePaths,
+      startMinimized: services.startMinimized,
       introEnabled: introEnabled,
     );
   }
@@ -180,6 +209,12 @@ class _AestheticyAppState extends State<AestheticyApp> {
   LyricsOffsetStore? _lyricsOffsetStore;
   late final LibraryRepository _repository;
   late final ScanService _scanService;
+  late final FolderAvailabilityService _folderAvailabilityService;
+  bool _createdAvailabilityServiceLocally = false;
+  late final LibraryFolderWatcher _folderWatcher;
+  bool _createdFolderWatcherLocally = false;
+  int _lastObservedLibraryVersion = -1;
+  bool _lastWatchSetting = true;
   late final SettingsStore _settingsStore;
   late final GlassController _glassController;
   late final LocaleController _localeController;
@@ -199,6 +234,8 @@ class _AestheticyAppState extends State<AestheticyApp> {
   SessionSaver? _sessionSaver;
   late final LibraryDataCache _dataCache;
   late final StartupIdentityReconciler _startupIdentityReconciler;
+  late final OpenFilesHandler _openFilesHandler;
+  StreamSubscription<List<String>>? _incomingArgsSub;
   bool _disposed = false;
   bool _showIntro = false;
   late final VolumeHudController _volumeHudController;
@@ -220,7 +257,31 @@ class _AestheticyAppState extends State<AestheticyApp> {
       _createdPlaybackControllerLocally = true;
     }
     _repository = widget.repository ?? SqliteLibraryRepository.inMemory();
-    _scanService = widget.scanService ?? ScanService(repository: _repository);
+    final existingAvailability =
+        widget.folderAvailabilityService ?? widget.scanService?.availabilityService;
+    if (existingAvailability != null) {
+      _folderAvailabilityService = existingAvailability;
+    } else {
+      _folderAvailabilityService = FolderAvailabilityService(
+        loadFolders: _repository.listFolders,
+      );
+      _createdAvailabilityServiceLocally = true;
+    }
+    _scanService = widget.scanService ??
+        ScanService(
+          repository: _repository,
+          availabilityService: _folderAvailabilityService,
+        );
+    if (_createdAvailabilityServiceLocally) {
+      _folderAvailabilityService.updateCallbacks(
+        onFolderBecameAvailable: (folder) async {
+          final id = folder.id;
+          if (!_disposed && id != null) {
+            await _scanService.rescanFolder(id);
+          }
+        },
+      );
+    }
     _dataCache = LibraryDataCache(
       repository: _repository,
       scanService: _scanService,
@@ -233,6 +294,21 @@ class _AestheticyAppState extends State<AestheticyApp> {
       shouldAbort: () => _disposed || !mounted,
     );
     _settingsStore = widget.settingsStore ?? SettingsStore();
+    _lastObservedLibraryVersion = _scanService.libraryVersion;
+    _lastWatchSetting = _settingsStore.settings.watchLibraryFolders;
+    if (widget.folderWatcher != null) {
+      _folderWatcher = widget.folderWatcher!;
+    } else {
+      _folderWatcher = LibraryFolderWatcher(
+        rescanFolder: _scanService.rescanFolder,
+        isScanRunning: () => _scanService.isScanning,
+        availabilityService: _folderAvailabilityService,
+        enabled: _lastWatchSetting,
+      );
+      _createdFolderWatcherLocally = true;
+    }
+    _scanService.addListener(_onScanServiceChanged);
+    _folderAvailabilityService.addListener(_onAvailabilityChanged);
     _glassController = widget.glassController ?? GlassController();
     _settingsStore.bindGlassController(_glassController);
     _syncPlaybackTransitionSetting();
@@ -280,8 +356,8 @@ class _AestheticyAppState extends State<AestheticyApp> {
               widget.windowService ?? PlatformServices.createWindowService(),
           settingsStore: _settingsStore,
         );
-    final introAllowed =
-        widget.introEnabled ?? _settingsStore.settings.showIntro;
+    final introAllowed = widget.introEnabled ??
+        (_settingsStore.settings.showIntro && !widget.startMinimized);
     _showIntro = introAllowed && !_miniPlayerController.isMini;
     _miniPlayerController.addListener(_onMiniPlayerModeChanged);
 
@@ -294,11 +370,21 @@ class _AestheticyAppState extends State<AestheticyApp> {
               widget.mediaSessionService ?? FakeMediaSessionService(),
           sleepInhibitor: widget.sleepInhibitor ?? FakeSleepInhibitor(),
           trayService: widget.trayService ?? FakeTrayService(),
+          folderWatcher: _folderWatcher,
+          folderAvailabilityService: _folderAvailabilityService,
         );
 
     _mediaSessionController = widget.mediaSessionController;
     _sleepController = widget.sleepController;
     _trayWindowController = widget.trayWindowController;
+    _openFilesHandler = widget.openFilesHandler ??
+        OpenFilesHandler(
+          repository: _repository,
+          controller: _playbackController,
+          settingsStore: _settingsStore,
+        );
+    _incomingArgsSub =
+        widget.singleInstanceService?.incomingArgs.listen(_onIncomingArgs);
 
     _windowLifecycle = WindowLifecycleCoordinator(
       miniPlayerController: _miniPlayerController,
@@ -308,12 +394,21 @@ class _AestheticyAppState extends State<AestheticyApp> {
       trayWindowController: _trayWindowController,
       trayService: widget.trayService,
       sessionSaver: _sessionSaver,
+      onAppResumed: () {
+        if (!_disposed) {
+          unawaited(_folderAvailabilityService.checkAll());
+        }
+      },
       isMounted: () => mounted,
     )..attach();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _disposed) return;
       unawaited(_startupIdentityReconciler.runOnce());
+      unawaited(_syncInitialAvailabilityAndWatchers());
+      if (widget.initialOpenFilePaths.isNotEmpty) {
+        unawaited(_handleInitialOpenFiles(widget.initialOpenFilePaths));
+      }
       final backupService = widget.userDataBackupService;
       if (backupService == null) return;
       unawaited(
@@ -330,6 +425,55 @@ class _AestheticyAppState extends State<AestheticyApp> {
         }),
       );
     });
+  }
+
+  Future<void> _handleInitialOpenFiles(List<String> paths) async {
+    await _waitForLibraryCacheLoaded();
+    if (!mounted || _disposed || paths.isEmpty) return;
+    try {
+      await _openFilesHandler.openPaths(paths);
+    } catch (e, st) {
+      AppLogger.instance.warn(
+        'OpenFiles',
+        'Failed opening initial launch files (${e.runtimeType})',
+        e,
+        st,
+      );
+    }
+  }
+
+  void _onIncomingArgs(List<String> rawArgs) {
+    if (!mounted || _disposed) return;
+    unawaited(_handleIncomingArgs(rawArgs));
+  }
+
+  Future<void> _handleIncomingArgs(List<String> rawArgs) async {
+    try {
+      final trayCtrl = _trayWindowController;
+      if (trayCtrl != null) {
+        await trayCtrl.showAndBringToFront();
+      } else {
+        final win = widget.windowService;
+        if (win != null) {
+          if (await win.isMinimized()) {
+            await win.restore();
+          }
+          await win.show();
+          await win.focus();
+        }
+      }
+      final parsed = LaunchArgs.parse(rawArgs);
+      if (parsed.filePaths.isNotEmpty) {
+        await _openFilesHandler.openPaths(parsed.filePaths);
+      }
+    } catch (e, st) {
+      AppLogger.instance.warn(
+        'SingleInstance',
+        'Failed handling incoming launch arguments (${e.runtimeType})',
+        e,
+        st,
+      );
+    }
   }
 
   Future<void> _waitForLibraryCacheLoaded() async {
@@ -353,6 +497,58 @@ class _AestheticyAppState extends State<AestheticyApp> {
     _playbackController.fadeProfile = _settingsStore.settings.fadeProfile;
     _playbackController.pauseOnDeviceLoss =
         _settingsStore.settings.pauseOnDeviceLoss;
+    final watchEnabled = _settingsStore.settings.watchLibraryFolders;
+    if (watchEnabled != _lastWatchSetting) {
+      _lastWatchSetting = watchEnabled;
+      _folderWatcher.setEnabled(watchEnabled);
+      if (watchEnabled) {
+        unawaited(_syncWatchers());
+      }
+    }
+  }
+
+  void _onScanServiceChanged() {
+    if (_disposed) return;
+    _folderWatcher.notifyScanStateChanged();
+    if (_scanService.libraryVersion != _lastObservedLibraryVersion) {
+      _lastObservedLibraryVersion = _scanService.libraryVersion;
+      unawaited(_syncWatchers());
+    }
+  }
+
+  void _onAvailabilityChanged() {
+    if (_disposed) return;
+    unawaited(_syncWatchers());
+  }
+
+  Future<void> _syncInitialAvailabilityAndWatchers() async {
+    if (_disposed) return;
+    if (!Platform.environment.containsKey('FLUTTER_TEST') ||
+        widget.folderAvailabilityService != null) {
+      await _folderAvailabilityService.checkAll();
+    }
+    await _syncWatchers();
+  }
+
+  Future<void> _syncWatchers() async {
+    if (_disposed) return;
+    if (Platform.environment.containsKey('FLUTTER_TEST') &&
+        widget.folderWatcher == null) {
+      return;
+    }
+    try {
+      final folders = await _repository.listFolders();
+      if (!_disposed) {
+        _folderWatcher.syncFolders(folders);
+      }
+    } catch (e, st) {
+      AppLogger.instance.warn(
+        'FolderWatcher',
+        'Failed syncing watched folders',
+        e,
+        st,
+      );
+    }
   }
 
   void _onMiniPlayerModeChanged() {
@@ -364,7 +560,17 @@ class _AestheticyAppState extends State<AestheticyApp> {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_incomingArgsSub?.cancel());
+    _incomingArgsSub = null;
     _miniPlayerController.removeListener(_onMiniPlayerModeChanged);
+    _scanService.removeListener(_onScanServiceChanged);
+    _folderAvailabilityService.removeListener(_onAvailabilityChanged);
+    if (_createdFolderWatcherLocally) {
+      _folderWatcher.dispose();
+    }
+    if (_createdAvailabilityServiceLocally) {
+      _folderAvailabilityService.dispose();
+    }
     _dataCache.dispose();
     _settingsStore.removeListener(_syncPlaybackTransitionSetting);
     if (_createdLyricsControllerLocally) {
@@ -481,11 +687,14 @@ class _AestheticyAppState extends State<AestheticyApp> {
                             controller: _eqController,
                             child: UserCollectionsScope(
                               collections: _userCollections,
-                              child: VolumeHudOverlay(
-                                controller: _volumeHudController,
-                                engine: effectiveEngine,
-                                settingsStore: _settingsStore,
-                                child: child!,
+                              child: FolderAvailabilityScope(
+                                service: _folderAvailabilityService,
+                                child: VolumeHudOverlay(
+                                  controller: _volumeHudController,
+                                  engine: effectiveEngine,
+                                  settingsStore: _settingsStore,
+                                  child: child!,
+                                ),
                               ),
                             ),
                           ),
@@ -523,10 +732,13 @@ class _AestheticyAppState extends State<AestheticyApp> {
                             windowService: widget.windowService,
                             miniPlayerController: _miniPlayerController,
                             trayWindowController: _trayWindowController,
+                            startupController: widget.startupController,
                             startupReport: widget.startupReport,
                             onOpenLogsFolder: widget.onOpenLogsFolder,
                             onOpenBackupsFolder: widget.onOpenBackupsFolder,
                             onOpenFolder: widget.onOpenFolder,
+                            folderAvailabilityService:
+                                _folderAvailabilityService,
                           ),
                           if (_showIntro)
                             IntroOverlay(

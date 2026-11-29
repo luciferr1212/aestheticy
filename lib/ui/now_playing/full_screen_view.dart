@@ -482,6 +482,7 @@ class FullScreenViewState extends State<FullScreenView>
                                 controlsColumnKey: _controlsColumnKey,
                                 hasTrack: hasTrack,
                                 trackUri: current?.uri,
+                                isTransient: current?.isTransient ?? false,
                                 title: title,
                                 artist: artist,
                                 rawArtist: rawArtist,

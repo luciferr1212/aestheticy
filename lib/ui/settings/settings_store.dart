@@ -15,7 +15,7 @@ import 'app_settings.dart';
 
 /// Single source of truth managing UI settings persistence and in-memory state.
 class SettingsStore extends ChangeNotifier {
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 3;
   static final Set<String> _knownKeys = {
     ...const AppSettings().toJson().keys,
     'featureFlags',
@@ -41,6 +41,17 @@ class SettingsStore extends ChangeNotifier {
           migrated['transitionSmoothness'] =
               (migrated['smoothTransitions'] as bool) ? 'smooth' : 'off';
         }
+        return migrated;
+      },
+      1: (data) {
+        final migrated = Map<String, Object?>.from(data);
+        migrated.putIfAbsent('openFilesBehavior', () => 'replaceQueueAndPlay');
+        migrated.putIfAbsent('startMinimized', () => false);
+        return migrated;
+      },
+      2: (data) {
+        final migrated = Map<String, Object?>.from(data);
+        migrated.putIfAbsent('watchLibraryFolders', () => true);
         return migrated;
       },
     },

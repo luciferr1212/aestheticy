@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../../audio/audio_models.dart';
 import '../glass/glass_quality.dart';
 
+part 'app_settings_codec.dart';
+
 /// Immutable model representing persistent user preferences and UI configuration.
 class AppSettings {
   /// Selected interface language ('en' or 'ar').
@@ -162,6 +164,15 @@ class AppSettings {
   /// Active tab in the docked right side panel ('queue' or 'lyrics').
   final String sidePanelTab;
 
+  /// Behavior when audio files are opened from the OS ('replaceQueueAndPlay' or 'addToQueue').
+  final String openFilesBehavior;
+
+  /// Whether Aestheticy starts minimized / hidden to tray.
+  final bool startMinimized;
+
+  /// Whether Aestheticy watches available library folders for changes.
+  final bool watchLibraryFolders;
+
   /// Hidden feature flag overrides parsed from `ui_settings.json` (no UI).
   final Map<String, bool> featureFlags;
 
@@ -236,6 +247,9 @@ class AppSettings {
     bool? smoothTransitions,
     this.sidePanelOpen = false,
     String sidePanelTab = 'queue',
+    String openFilesBehavior = 'replaceQueueAndPlay',
+    this.startMinimized = false,
+    this.watchLibraryFolders = true,
     this.featureFlags = const {},
   }) : replayGainPreampDb = replayGainPreampDb < -15.0
             ? -15.0
@@ -263,7 +277,10 @@ class AppSettings {
                 ? 'off'
                 : transitionSmoothness)
             : 'smooth',
-        sidePanelTab = sidePanelTab == 'lyrics' ? 'lyrics' : 'queue';
+        sidePanelTab = sidePanelTab == 'lyrics' ? 'lyrics' : 'queue',
+        openFilesBehavior = openFilesBehavior == 'addToQueue'
+            ? 'addToQueue'
+            : 'replaceQueueAndPlay';
 
   static double _clampPreamp(num? value) {
     if (value == null) return 0.0;
@@ -334,6 +351,9 @@ class AppSettings {
     bool? smoothTransitions,
     bool? sidePanelOpen,
     String? sidePanelTab,
+    String? openFilesBehavior,
+    bool? startMinimized,
+    bool? watchLibraryFolders,
     Map<String, bool>? featureFlags,
   }) {
     String resolvedSmoothness = this.transitionSmoothness;
@@ -411,430 +431,23 @@ class AppSettings {
       sidePanelTab: sidePanelTab == null
           ? this.sidePanelTab
           : (sidePanelTab == 'lyrics' ? 'lyrics' : 'queue'),
+      openFilesBehavior: openFilesBehavior == null
+          ? this.openFilesBehavior
+          : (openFilesBehavior == 'addToQueue'
+              ? 'addToQueue'
+              : 'replaceQueueAndPlay'),
+      startMinimized: startMinimized ?? this.startMinimized,
+      watchLibraryFolders: watchLibraryFolders ?? this.watchLibraryFolders,
       featureFlags: featureFlags ?? this.featureFlags,
     );
   }
 
   /// Serializes this instance to a JSON-compatible map.
-  Map<String, Object?> toJson() {
-    return {
-      'language': language,
-      'userName': userName,
-      'glassQuality': glassQuality.name,
-      'reduceMotion': reduceMotion,
-      'sidebarCompact': sidebarCompact,
-      'libraryViewMode': libraryViewMode,
-      'artistsViewMode': artistsViewMode,
-      'playlistsViewMode': playlistsViewMode,
-      'albumSort': albumSort,
-      'albumsSortReversed': albumsSortReversed,
-      'trackSort': trackSort,
-      'tracksSortReversed': tracksSortReversed,
-      'artistsSort': artistsSort,
-      'artistsSortReversed': artistsSortReversed,
-      'playlistsSort': playlistsSort,
-      'playlistsSortReversed': playlistsSortReversed,
-      'favoritesSort': favoritesSort,
-      'favoritesSortReversed': favoritesSortReversed,
-      'recentlyPlayedSort': recentlyPlayedSort,
-      'recentlyPlayedSortReversed': recentlyPlayedSortReversed,
-      'artistDetailTrackSort': artistDetailTrackSort,
-      'artistDetailTrackSortReversed': artistDetailTrackSortReversed,
-      'albumsArtistChipsOrder': albumsArtistChipsOrder,
-      'fullScreenGlassShapes': fullScreenGlassShapes,
-      'showIntro': showIntro,
-      'arabicNumerals': arabicNumerals,
-      'textScale': textScale,
-      'uiFont': uiFont,
-      'artistNameMode': artistNameMode,
-      'outputDeviceId': outputDeviceId,
-      'pauseOnDeviceLoss': pauseOnDeviceLoss,
-      'exclusiveMode': exclusiveMode,
-      'replayGainMode': replayGainMode,
-      'replayGainPreampDb': replayGainPreampDb,
-      'resumeSession': resumeSession,
-      'volume': volume,
-      'mediaControls': mediaControls,
-      'preventSleepWhilePlaying': preventSleepWhilePlaying,
-      'closeBehavior': closeBehavior,
-      'lyricsSource': lyricsSource,
-      'lyricsHighlight': lyricsHighlight,
-      'showLyricsInFullScreen': showLyricsInFullScreen,
-      'seekStepSeconds': seekStepSeconds,
-      'miniPlayerShape': miniPlayerShape,
-      'miniPlayerPosition': miniPlayerPosition,
-      'miniPlayerAlwaysOnTop': miniPlayerAlwaysOnTop,
-      'miniPlayerLastX': miniPlayerLastX,
-      'miniPlayerLastY': miniPlayerLastY,
-      'miniPlayerShowLyrics': miniPlayerShowLyrics,
-      'transitionSmoothness': transitionSmoothness,
-      'smoothTransitions': smoothTransitions,
-      'sidePanelOpen': sidePanelOpen,
-      'sidePanelTab': sidePanelTab,
-      if (featureFlags.isNotEmpty) 'featureFlags': featureFlags,
-    };
-  }
+  Map<String, Object?> toJson() => _appSettingsToJson(this);
 
   /// Deserializes an [AppSettings] instance from a JSON map with tolerant fallback.
-  factory AppSettings.fromJson(Map<String, Object?>? json) {
-    if (json == null) return const AppSettings();
-
-    final rawLang = json['language'];
-    final language =
-        (rawLang is String && (rawLang == 'en' || rawLang == 'ar'))
-            ? rawLang
-            : 'en';
-
-    final rawName = json['userName'];
-    final userName = rawName is String ? rawName : '';
-
-    final rawQuality = json['glassQuality'];
-    final glassQuality = switch (rawQuality) {
-      'full' => GlassQuality.full,
-      'light' => GlassQuality.light,
-      'off' => GlassQuality.off,
-      _ => GlassQuality.full,
-    };
-
-    final rawMotion = json['reduceMotion'];
-    final reduceMotion = rawMotion is bool ? rawMotion : false;
-
-    final rawSidebar = json['sidebarCompact'];
-    final sidebarCompact = rawSidebar is bool ? rawSidebar : false;
-
-    final rawView = json['libraryViewMode'];
-    final libraryViewMode = (rawView is String &&
-            (rawView == 'square' || rawView == 'wide' || rawView == 'list'))
-        ? rawView
-        : 'square';
-
-    final rawArtistsView = json['artistsViewMode'];
-    final artistsViewMode = (rawArtistsView is String &&
-            (rawArtistsView == 'circle' ||
-                rawArtistsView == 'square' ||
-                rawArtistsView == 'list'))
-        ? rawArtistsView
-        : 'circle';
-
-    final rawPlaylistsView = json['playlistsViewMode'];
-    final playlistsViewMode = (rawPlaylistsView is String &&
-            (rawPlaylistsView == 'square' ||
-                rawPlaylistsView == 'wide' ||
-                rawPlaylistsView == 'list'))
-        ? rawPlaylistsView
-        : 'square';
-
-    final rawAlbumSort = json['albumSort'];
-    final albumSort = (rawAlbumSort is String &&
-            (rawAlbumSort == 'recentlyAdded' ||
-                rawAlbumSort == 'title' ||
-                rawAlbumSort == 'artist' ||
-                rawAlbumSort == 'year'))
-        ? rawAlbumSort
-        : 'recentlyAdded';
-
-    final rawAlbumsReversed = json['albumsSortReversed'];
-    final albumsSortReversed = rawAlbumsReversed is bool
-        ? rawAlbumsReversed
-        : (albumSort == 'recentlyAdded' || albumSort == 'year');
-
-    final rawTrackSort = json['trackSort'];
-    final trackSort = (rawTrackSort is String &&
-            (rawTrackSort == 'title' ||
-                rawTrackSort == 'artist' ||
-                rawTrackSort == 'album' ||
-                rawTrackSort == 'duration' ||
-                rawTrackSort == 'recentlyAdded'))
-        ? rawTrackSort
-        : 'title';
-
-    final rawTracksReversed = json['tracksSortReversed'];
-    final tracksSortReversed =
-        rawTracksReversed is bool ? rawTracksReversed : false;
-
-    final rawArtistsSort = json['artistsSort'];
-    final artistsSort = (rawArtistsSort is String &&
-            (rawArtistsSort == 'name' ||
-                rawArtistsSort == 'mostSongs' ||
-                rawArtistsSort == 'mostAlbums' ||
-                rawArtistsSort == 'recentlyAdded'))
-        ? rawArtistsSort
-        : 'name';
-
-    final rawArtistsReversed = json['artistsSortReversed'];
-    final artistsSortReversed =
-        rawArtistsReversed is bool ? rawArtistsReversed : false;
-
-    final rawPlaylistsSort = json['playlistsSort'];
-    final playlistsSort = (rawPlaylistsSort is String &&
-            (rawPlaylistsSort == 'name' ||
-                rawPlaylistsSort == 'trackCount' ||
-                rawPlaylistsSort == 'recentlyAdded'))
-        ? rawPlaylistsSort
-        : 'name';
-
-    final rawPlaylistsReversed = json['playlistsSortReversed'];
-    final playlistsSortReversed =
-        rawPlaylistsReversed is bool ? rawPlaylistsReversed : false;
-
-    final rawFavoritesSort = json['favoritesSort'];
-    final favoritesSort = (rawFavoritesSort is String &&
-            (rawFavoritesSort == 'recentlyAdded' ||
-                rawFavoritesSort == 'title' ||
-                rawFavoritesSort == 'artist' ||
-                rawFavoritesSort == 'album' ||
-                rawFavoritesSort == 'duration'))
-        ? rawFavoritesSort
-        : 'recentlyAdded';
-
-    final rawFavoritesReversed = json['favoritesSortReversed'];
-    final favoritesSortReversed =
-        rawFavoritesReversed is bool ? rawFavoritesReversed : false;
-
-    final rawRecentSort = json['recentlyPlayedSort'];
-    final recentlyPlayedSort = (rawRecentSort is String &&
-            (rawRecentSort == 'playedAt' ||
-                rawRecentSort == 'title' ||
-                rawRecentSort == 'artist' ||
-                rawRecentSort == 'duration'))
-        ? rawRecentSort
-        : 'playedAt';
-
-    final rawRecentReversed = json['recentlyPlayedSortReversed'];
-    final recentlyPlayedSortReversed =
-        rawRecentReversed is bool ? rawRecentReversed : false;
-
-    final rawDetailTrackSort = json['artistDetailTrackSort'];
-    final artistDetailTrackSort = (rawDetailTrackSort is String &&
-            (rawDetailTrackSort == 'title' ||
-                rawDetailTrackSort == 'album' ||
-                rawDetailTrackSort == 'mostPlayed' ||
-                rawDetailTrackSort == 'recentlyAdded' ||
-                rawDetailTrackSort == 'duration'))
-        ? rawDetailTrackSort
-        : 'title';
-
-    final rawDetailTrackReversed = json['artistDetailTrackSortReversed'];
-    final artistDetailTrackSortReversed =
-        rawDetailTrackReversed is bool ? rawDetailTrackReversed : false;
-
-    final rawChips = json['albumsArtistChipsOrder'];
-    final albumsArtistChipsOrder = (rawChips is List)
-        ? rawChips.whereType<String>().toList()
-        : const <String>[];
-
-    final rawGlassShapes = json['fullScreenGlassShapes'];
-    final fullScreenGlassShapes =
-        rawGlassShapes is bool ? rawGlassShapes : true;
-
-    final rawShowIntro = json['showIntro'];
-    final showIntro = rawShowIntro is bool ? rawShowIntro : true;
-
-    final rawArabicNumerals = json['arabicNumerals'];
-    final arabicNumerals =
-        rawArabicNumerals is bool ? rawArabicNumerals : false;
-
-    final rawTextScale = json['textScale'];
-    final textScale = (rawTextScale is String &&
-            (rawTextScale == 'small' ||
-                rawTextScale == 'normal' ||
-                rawTextScale == 'large'))
-        ? rawTextScale
-        : 'normal';
-
-    final rawUiFont = json['uiFont'];
-    final uiFont =
-        rawUiFont is String && rawUiFont.isNotEmpty ? rawUiFont : 'system';
-
-    final rawArtistNameMode = json['artistNameMode'];
-    final artistNameMode = (rawArtistNameMode is String &&
-            (rawArtistNameMode == 'asTagged' ||
-                rawArtistNameMode == 'followLanguage' ||
-                rawArtistNameMode == 'alwaysArabic'))
-        ? rawArtistNameMode
-        : 'followLanguage';
-
-    final rawOutputDeviceId = json['outputDeviceId'];
-    final outputDeviceId =
-        rawOutputDeviceId is String && rawOutputDeviceId.isNotEmpty
-            ? rawOutputDeviceId
-            : 'auto';
-
-    final rawPauseOnDeviceLoss = json['pauseOnDeviceLoss'];
-    final pauseOnDeviceLoss =
-        rawPauseOnDeviceLoss is bool ? rawPauseOnDeviceLoss : true;
-
-    final rawExclusive = json['exclusiveMode'];
-    final exclusiveMode = rawExclusive is bool ? rawExclusive : false;
-
-    final rawReplayGain = json['replayGainMode'];
-    final replayGainMode = (rawReplayGain is String &&
-            (rawReplayGain == 'off' ||
-                rawReplayGain == 'track' ||
-                rawReplayGain == 'album'))
-        ? rawReplayGain
-        : 'off';
-
-    final rawPreamp = json['replayGainPreampDb'];
-    final replayGainPreampDb =
-        rawPreamp is num ? _clampPreamp(rawPreamp) : 0.0;
-
-    final rawResume = json['resumeSession'];
-    final resumeSession = rawResume is bool ? rawResume : true;
-
-    final rawVolume = json['volume'];
-    final volume = rawVolume is num ? _clampVolume(rawVolume) : 1.0;
-
-    final rawMediaControls = json['mediaControls'];
-    final mediaControls =
-        rawMediaControls is bool ? rawMediaControls : true;
-
-    final rawPreventSleep = json['preventSleepWhilePlaying'];
-    final preventSleepWhilePlaying =
-        rawPreventSleep is bool ? rawPreventSleep : true;
-
-    final rawCloseBehavior = json['closeBehavior'];
-    final closeBehavior =
-        rawCloseBehavior == 'tray' ? 'tray' : 'quit';
-
-    final rawLyricsSource = json['lyricsSource'];
-    final lyricsSource = (rawLyricsSource == 'onlineThenLocal' ||
-            rawLyricsSource == 'localOnly' ||
-            rawLyricsSource == 'onlineOnly' ||
-            rawLyricsSource == 'off')
-        ? rawLyricsSource as String
-        : 'localThenOnline';
-
-    final rawLyricsHighlight = json['lyricsHighlight'];
-    final lyricsHighlight =
-        rawLyricsHighlight == 'line' ? 'line' : 'word';
-
-    final rawShowLyricsInFS = json['showLyricsInFullScreen'];
-    final showLyricsInFullScreen =
-        rawShowLyricsInFS is bool ? rawShowLyricsInFS : true;
-
-    final rawSeekStep = json['seekStepSeconds'];
-    final seekStepSeconds =
-        (rawSeekStep == 1 || rawSeekStep == 5) ? rawSeekStep as int : 2;
-
-    final rawMiniShape = json['miniPlayerShape'];
-    final miniPlayerShape = (rawMiniShape is String &&
-            (rawMiniShape == 'wide' || rawMiniShape == 'square'))
-        ? rawMiniShape
-        : 'wide';
-
-    final rawMiniPos = json['miniPlayerPosition'];
-    final miniPlayerPosition = (rawMiniPos is String &&
-            (rawMiniPos == 'bottomRight' ||
-                rawMiniPos == 'topCenter' ||
-                rawMiniPos == 'remember'))
-        ? rawMiniPos
-        : 'bottomRight';
-
-    final rawMiniPin = json['miniPlayerAlwaysOnTop'];
-    final miniPlayerAlwaysOnTop =
-        rawMiniPin is bool ? rawMiniPin : true;
-
-    final rawLastX = json['miniPlayerLastX'];
-    final miniPlayerLastX =
-        rawLastX is num ? rawLastX.toDouble() : null;
-
-    final rawLastY = json['miniPlayerLastY'];
-    final miniPlayerLastY =
-        rawLastY is num ? rawLastY.toDouble() : null;
-
-    final rawMiniLyrics = json['miniPlayerShowLyrics'];
-    final miniPlayerShowLyrics = rawMiniLyrics is bool ? rawMiniLyrics : false;
-
-    final rawTransitionSmoothness = json['transitionSmoothness'];
-    final rawSmoothTransitions = json['smoothTransitions'];
-    final String transitionSmoothness;
-    if (rawTransitionSmoothness is String) {
-      if (rawTransitionSmoothness == 'off' ||
-          rawTransitionSmoothness == 'soft' ||
-          rawTransitionSmoothness == 'smooth') {
-        transitionSmoothness = rawTransitionSmoothness;
-      } else {
-        transitionSmoothness = 'smooth';
-      }
-    } else if (rawSmoothTransitions is bool) {
-      transitionSmoothness = rawSmoothTransitions ? 'smooth' : 'off';
-    } else {
-      transitionSmoothness = 'smooth';
-    }
-
-    final rawSidePanelOpen = json['sidePanelOpen'];
-    final sidePanelOpen = rawSidePanelOpen is bool ? rawSidePanelOpen : false;
-
-    final rawSidePanelTab = json['sidePanelTab'];
-    final sidePanelTab = rawSidePanelTab == 'lyrics' ? 'lyrics' : 'queue';
-
-    final rawFeatureFlags = json['featureFlags'];
-    final parsedFlags = <String, bool>{};
-    if (rawFeatureFlags is Map) {
-      for (final entry in rawFeatureFlags.entries) {
-        if (entry.key is String && entry.value is bool) {
-          parsedFlags[entry.key as String] = entry.value as bool;
-        }
-      }
-    }
-
-    return AppSettings(
-      language: language,
-      userName: userName,
-      glassQuality: glassQuality,
-      reduceMotion: reduceMotion,
-      sidebarCompact: sidebarCompact,
-      libraryViewMode: libraryViewMode,
-      artistsViewMode: artistsViewMode,
-      playlistsViewMode: playlistsViewMode,
-      albumSort: albumSort,
-      albumsSortReversed: albumsSortReversed,
-      trackSort: trackSort,
-      tracksSortReversed: tracksSortReversed,
-      artistsSort: artistsSort,
-      artistsSortReversed: artistsSortReversed,
-      playlistsSort: playlistsSort,
-      playlistsSortReversed: playlistsSortReversed,
-      favoritesSort: favoritesSort,
-      favoritesSortReversed: favoritesSortReversed,
-      recentlyPlayedSort: recentlyPlayedSort,
-      recentlyPlayedSortReversed: recentlyPlayedSortReversed,
-      artistDetailTrackSort: artistDetailTrackSort,
-      artistDetailTrackSortReversed: artistDetailTrackSortReversed,
-      albumsArtistChipsOrder: albumsArtistChipsOrder,
-      fullScreenGlassShapes: fullScreenGlassShapes,
-      showIntro: showIntro,
-      arabicNumerals: arabicNumerals,
-      textScale: textScale,
-      uiFont: uiFont,
-      artistNameMode: artistNameMode,
-      outputDeviceId: outputDeviceId,
-      pauseOnDeviceLoss: pauseOnDeviceLoss,
-      exclusiveMode: exclusiveMode,
-      replayGainMode: replayGainMode,
-      replayGainPreampDb: replayGainPreampDb,
-      resumeSession: resumeSession,
-      volume: volume,
-      mediaControls: mediaControls,
-      preventSleepWhilePlaying: preventSleepWhilePlaying,
-      closeBehavior: closeBehavior,
-      lyricsSource: lyricsSource,
-      lyricsHighlight: lyricsHighlight,
-      showLyricsInFullScreen: showLyricsInFullScreen,
-      seekStepSeconds: seekStepSeconds,
-      miniPlayerShape: miniPlayerShape,
-      miniPlayerPosition: miniPlayerPosition,
-      miniPlayerAlwaysOnTop: miniPlayerAlwaysOnTop,
-      miniPlayerLastX: miniPlayerLastX,
-      miniPlayerLastY: miniPlayerLastY,
-      miniPlayerShowLyrics: miniPlayerShowLyrics,
-      transitionSmoothness: transitionSmoothness,
-      sidePanelOpen: sidePanelOpen,
-      sidePanelTab: sidePanelTab,
-      featureFlags: parsedFlags.isEmpty ? const {} : Map.unmodifiable(parsedFlags),
-    );
-  }
+  factory AppSettings.fromJson(Map<String, Object?>? json) =>
+      _appSettingsFromJson(json);
 
   @override
   bool operator ==(Object other) =>
@@ -894,6 +507,9 @@ class AppSettings {
           transitionSmoothness == other.transitionSmoothness &&
           sidePanelOpen == other.sidePanelOpen &&
           sidePanelTab == other.sidePanelTab &&
+          openFilesBehavior == other.openFilesBehavior &&
+          startMinimized == other.startMinimized &&
+          watchLibraryFolders == other.watchLibraryFolders &&
           mapEquals(featureFlags, other.featureFlags);
 
   @override
@@ -950,6 +566,9 @@ class AppSettings {
         transitionSmoothness,
         sidePanelOpen,
         sidePanelTab,
+        openFilesBehavior,
+        startMinimized,
+        watchLibraryFolders,
         Object.hashAllUnordered(
           featureFlags.entries.map((e) => Object.hash(e.key, e.value)),
         ),

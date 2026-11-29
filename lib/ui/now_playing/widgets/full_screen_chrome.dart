@@ -116,6 +116,9 @@ class FullScreenArtworkColumn extends StatelessWidget {
   /// Active track URI, if loaded.
   final String? trackUri;
 
+  /// Whether the active track is transient (not in library).
+  final bool isTransient;
+
   /// Track title text.
   final String title;
 
@@ -142,6 +145,7 @@ class FullScreenArtworkColumn extends StatelessWidget {
     required this.controlsColumnKey,
     required this.hasTrack,
     required this.trackUri,
+    this.isTransient = false,
     required this.title,
     required this.artist,
     required this.rawArtist,
@@ -225,14 +229,18 @@ class FullScreenArtworkColumn extends StatelessWidget {
                   ),
                   if (hasTrack && trackUri != null) ...[
                     const SizedBox(width: 10),
-                    FullScreenFavoriteButton(path: trackUri!),
+                    FullScreenFavoriteButton(
+                      path: trackUri!,
+                      isTransient: isTransient,
+                    ),
                   ],
                 ],
               ),
               const SizedBox(height: 6),
               Builder(
                 builder: (context) {
-                  final canLink = hasTrack &&
+                  final canLink = !isTransient &&
+                      hasTrack &&
                       rawArtist != null &&
                       rawArtist!.trim().isNotEmpty;
                   return MetadataLink(
@@ -264,7 +272,8 @@ class FullScreenArtworkColumn extends StatelessWidget {
                 const SizedBox(height: 4),
                 Builder(
                   builder: (context) {
-                    final canLink = hasTrack && album.trim().isNotEmpty;
+                    final canLink =
+                        !isTransient && hasTrack && album.trim().isNotEmpty;
                     return MetadataLink(
                       text: album,
                       style: AppTypography.bodyStrong.copyWith(
@@ -303,8 +312,15 @@ class FullScreenFavoriteButton extends StatelessWidget {
   /// Track path/URI.
   final String path;
 
+  /// Whether the track is transient (not in library).
+  final bool isTransient;
+
   /// Creates a [FullScreenFavoriteButton].
-  const FullScreenFavoriteButton({super.key, required this.path});
+  const FullScreenFavoriteButton({
+    super.key,
+    required this.path,
+    this.isTransient = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -314,21 +330,25 @@ class FullScreenFavoriteButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: collections,
       builder: (context, _) {
-        final isFav = collections.isFavorite(path);
+        final isFav = !isTransient && collections.isFavorite(path);
 
         return IconButton(
           key: const Key('fullscreen_favorite_button'),
           icon: Icon(
             isFav ? Icons.favorite : Icons.favorite_border,
             size: 24,
-            color: isFav ? AppColors.accent : AppColors.textMuted,
+            color: isTransient
+                ? AppColors.textMuted.withValues(alpha: 0.4)
+                : (isFav ? AppColors.accent : AppColors.textMuted),
           ),
-          tooltip: isFav
-              ? context.t('track.unfavorite')
-              : context.t('track.favorite'),
+          tooltip: isTransient
+              ? context.t('track.notInLibrary')
+              : (isFav
+                  ? context.t('track.unfavorite')
+                  : context.t('track.favorite')),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          onPressed: () => collections.toggleFavorite(path),
+          onPressed: isTransient ? null : () => collections.toggleFavorite(path),
         );
       },
     );

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../audio/playback_controller.dart';
 import '../../features/collections/user_collections.dart';
 import '../../library/cover_cache.dart';
+import '../../library/folder_availability_service.dart';
 import '../../library/models.dart';
 import '../artist_names/artist_name_scope.dart';
 import '../l10n/app_strings.dart';
@@ -12,6 +13,7 @@ import '../l10n/number_format.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import 'folder_availability_scope.dart';
 import 'track_actions_menu.dart';
 
 /// Data model representing a row in [TrackTable].
@@ -392,6 +394,15 @@ class TrackTableRowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final track = row.track;
+    final availabilityService = FolderAvailabilityScope.maybeOf(context);
+    final folderEntry = track.folderId > 0
+        ? availabilityService?.entryFor(track.folderId)
+        : null;
+    final isFolderUnavailable = folderEntry?.status == FolderStatus.unavailable;
+    final unavailableFolderPath = isFolderUnavailable ? folderEntry?.path : null;
+    final isDimmed = row.isMissing || isFolderUnavailable;
+    final effectiveOnPlay = isDimmed ? null : onPlay;
+
     final title = track.title ?? context.t('library.unknownTitle');
     final rawArtist = track.artist;
     final artist = rawArtist != null && rawArtist.isNotEmpty
@@ -416,13 +427,13 @@ class TrackTableRowTile extends StatelessWidget {
           children: [
             Expanded(
               child: InkWell(
-                mouseCursor: onPlay != null
+                mouseCursor: effectiveOnPlay != null
                     ? SystemMouseCursors.click
                     : SystemMouseCursors.basic,
                 hoverColor: const Color(0x14FFFFFF),
                 borderRadius: BorderRadius.circular(AppSpacing.r10),
-                onTap: onPlay,
-                onDoubleTap: onPlay,
+                onTap: effectiveOnPlay,
+                onDoubleTap: effectiveOnPlay,
                 onSecondaryTapUp: menuController != null
                     ? (details) =>
                         menuController.open(position: details.localPosition)
@@ -470,7 +481,7 @@ class TrackTableRowTile extends StatelessWidget {
                                 style: AppTypography.body.copyWith(
                                   color: isCurrent
                                       ? AppColors.accent
-                                      : (row.isMissing
+                                      : (isDimmed
                                           ? AppColors.textMuted
                                           : AppColors.text),
                                   fontWeight: isCurrent
@@ -479,7 +490,7 @@ class TrackTableRowTile extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (row.isMissing) ...[
+                            if (row.isMissing || isFolderUnavailable) ...[
                               const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -491,7 +502,9 @@ class TrackTableRowTile extends StatelessWidget {
                                       Border.all(color: AppColors.borderSubtle),
                                 ),
                                 child: Text(
-                                  context.t('tracks.notInLibrary'),
+                                  row.isMissing
+                                      ? context.t('tracks.notInLibrary')
+                                      : context.t('tracks.unavailable'),
                                   style: AppTypography.micro
                                       .copyWith(color: AppColors.textMuted),
                                 ),
@@ -574,16 +587,16 @@ class TrackTableRowTile extends StatelessWidget {
     if (showActions) {
       content = TrackActionsMenuAnchor(
         track: track,
-        isMissing: row.isMissing,
+        isMissing: isDimmed,
         controller: controller,
         userCollections: userCollections,
         playlistId: playlistId,
         playlistEntryId: row.entryId,
         position: index,
         totalCount: totalCount,
-        onPlay: onPlay,
-        onPlayNext: onPlayNext,
-        onAddToQueue: onAddToQueue,
+        onPlay: effectiveOnPlay,
+        onPlayNext: isFolderUnavailable ? null : onPlayNext,
+        onAddToQueue: isFolderUnavailable ? null : onAddToQueue,
         onRemoveFromPlaylist: onRemoveFromPlaylist,
         onMoveUp: onMoveUp,
         onMoveDown: onMoveDown,
@@ -596,8 +609,15 @@ class TrackTableRowTile extends StatelessWidget {
 
     content = RepaintBoundary(child: content);
 
-    if (row.isMissing) {
+    if (isDimmed) {
       content = Opacity(opacity: 0.5, child: content);
+    }
+
+    if (unavailableFolderPath != null && unavailableFolderPath.isNotEmpty) {
+      content = Tooltip(
+        message: unavailableFolderPath,
+        child: content,
+      );
     }
 
     return content;

@@ -138,40 +138,51 @@ class QueueRowMenu extends StatelessWidget {
 
         // 6. Add to playlist
         if (collections != null && path.isNotEmpty)
-          SubmenuButton(
-            key: const Key('queue_menu_add_to_playlist'),
-            leadingIcon: const Icon(Icons.playlist_add, size: 16),
-            menuChildren: [
-              for (final pl in collections.playlists)
-                MenuItemButton(
-                  key: Key('queue_menu_playlist_${pl.id}'),
-                  leadingIcon: const Icon(
-                    Icons.queue_music,
-                    size: 16,
-                    color: AppColors.textSecondary,
-                  ),
-                  onPressed: () => collections.addToPlaylist(pl.id, [path]),
-                  child: Text(pl.name),
-                ),
-              MenuItemButton(
-                key: const Key('queue_menu_new_playlist'),
-                leadingIcon:
-                    const Icon(Icons.add, size: 16, color: AppColors.accent),
-                onPressed: () {
-                  showCreatePlaylistDialog(
-                    context,
-                    collections: collections,
-                    initialTrackPath: path,
-                  );
-                },
-                child: Text(
-                  context.t('playlist.newPlaylist'),
-                  style: const TextStyle(color: AppColors.accent),
-                ),
+          if (source.isTransient)
+            Tooltip(
+              message: context.t('track.notInLibrary'),
+              child: MenuItemButton(
+                key: const Key('queue_menu_add_to_playlist'),
+                leadingIcon: const Icon(Icons.playlist_add, size: 16),
+                onPressed: null,
+                child: Text(context.t('menu.addToPlaylist')),
               ),
-            ],
-            child: Text(context.t('menu.addToPlaylist')),
-          ),
+            )
+          else
+            SubmenuButton(
+              key: const Key('queue_menu_add_to_playlist'),
+              leadingIcon: const Icon(Icons.playlist_add, size: 16),
+              menuChildren: [
+                for (final pl in collections.playlists)
+                  MenuItemButton(
+                    key: Key('queue_menu_playlist_${pl.id}'),
+                    leadingIcon: const Icon(
+                      Icons.queue_music,
+                      size: 16,
+                      color: AppColors.textSecondary,
+                    ),
+                    onPressed: () => collections.addToPlaylist(pl.id, [path]),
+                    child: Text(pl.name),
+                  ),
+                MenuItemButton(
+                  key: const Key('queue_menu_new_playlist'),
+                  leadingIcon:
+                      const Icon(Icons.add, size: 16, color: AppColors.accent),
+                  onPressed: () {
+                    showCreatePlaylistDialog(
+                      context,
+                      collections: collections,
+                      initialTrackPath: path,
+                    );
+                  },
+                  child: Text(
+                    context.t('playlist.newPlaylist'),
+                    style: const TextStyle(color: AppColors.accent),
+                  ),
+                ),
+              ],
+              child: Text(context.t('menu.addToPlaylist')),
+            ),
 
         // 7. Move up
         MenuItemButton(
@@ -193,7 +204,7 @@ class QueueRowMenu extends StatelessWidget {
         ),
 
         // 9. Go to album
-        if (album.isNotEmpty)
+        if (!source.isTransient && album.isNotEmpty)
           MenuItemButton(
             key: const Key('queue_menu_go_to_album'),
             leadingIcon: const Icon(Icons.album_outlined, size: 16),
@@ -205,7 +216,7 @@ class QueueRowMenu extends StatelessWidget {
           ),
 
         // 10. Go to artist
-        if (rawArtist != null && rawArtist.isNotEmpty)
+        if (!source.isTransient && rawArtist != null && rawArtist.isNotEmpty)
           MenuItemButton(
             key: const Key('queue_menu_go_to_artist'),
             leadingIcon: const Icon(Icons.person_outline, size: 16),

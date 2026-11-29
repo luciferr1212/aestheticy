@@ -88,7 +88,12 @@ Future<SessionRestoreResult> restoreSession({
     final batch = saved.queue.sublist(i, batchEnd);
 
     final existenceResults = await Future.wait(
-      batch.map((item) => checker(item.uri)),
+      batch.map((item) async {
+        if (item.extras?[AudioSource.kTransientExtraKey] == 'true') {
+          return false;
+        }
+        return checker(item.uri);
+      }),
     );
 
     for (var j = 0; j < batch.length; j++) {

@@ -137,7 +137,34 @@ class SessionSaver {
       }
     }
 
-    final queueItems = controller.queue.entries.map((entry) {
+    final persistentEntries = controller.queue.entries
+        .where((entry) => !entry.source.isTransient)
+        .toList();
+
+    if (persistentEntries.isEmpty) {
+      return SavedSession(
+        queue: const [],
+        currentIndex: 0,
+        currentEntryId: null,
+        currentUri: null,
+        positionMs: 0,
+        shuffle: controller.queue.isShuffled,
+        repeatMode: controller.queue.repeatMode.name,
+        savedAt: clock().toUtc(),
+      );
+    }
+
+    final currentEntry = controller.queue.currentEntry;
+    final activePersistentIndex = currentEntry == null
+        ? -1
+        : persistentEntries.indexWhere((e) => e.id == currentEntry.id);
+    final savedIndex =
+        activePersistentIndex >= 0 ? activePersistentIndex : 0;
+    final savedEntry = persistentEntries[savedIndex];
+    final savedPosMs =
+        activePersistentIndex >= 0 ? _lastPosition.inMilliseconds : 0;
+
+    final queueItems = persistentEntries.map((entry) {
       return SavedSessionItem(
         entryId: entry.id,
         uri: entry.source.uri,
@@ -148,12 +175,10 @@ class SessionSaver {
 
     return SavedSession(
       queue: queueItems,
-      currentIndex: controller.queue.currentIndex >= 0
-          ? controller.queue.currentIndex
-          : 0,
-      currentEntryId: controller.queue.currentEntry?.id,
-      currentUri: currentTrack?.uri,
-      positionMs: _lastPosition.inMilliseconds,
+      currentIndex: savedIndex,
+      currentEntryId: savedEntry.id,
+      currentUri: savedEntry.source.uri,
+      positionMs: savedPosMs,
       shuffle: controller.queue.isShuffled,
       repeatMode: controller.queue.repeatMode.name,
       savedAt: clock().toUtc(),

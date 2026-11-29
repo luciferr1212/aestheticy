@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../features/integration/startup_settings_controller.dart';
 import '../../artist_names/artist_name_scope.dart';
 import '../../artist_names/artist_name_store.dart';
 import '../../glass/glass_quality.dart';
@@ -12,6 +14,87 @@ import '../app_settings.dart';
 import '../artist_name_translations_panel.dart';
 import '../settings_store.dart';
 import 'settings_components.dart';
+
+/// General startup behavior settings card (Start with Windows, Start minimized).
+class SettingsGeneralSection extends StatelessWidget {
+  /// Persistent settings store.
+  final SettingsStore settingsStore;
+
+  /// Current settings snapshot.
+  final AppSettings settings;
+
+  /// Optional controller managing OS autostart registration.
+  final StartupSettingsController? startupController;
+
+  /// Creates a [SettingsGeneralSection].
+  const SettingsGeneralSection({
+    super.key,
+    required this.settingsStore,
+    required this.settings,
+    this.startupController,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = startupController;
+    final blockedInDebug = controller?.isBlockedInDebugMode ?? kDebugMode;
+    final canToggleAutostart = controller != null && controller.isSupported;
+
+    return SettingsCard(
+      title: context.t('settings.sectionGeneral'),
+      children: [
+        if (controller != null)
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              return SettingsRow(
+                title: context.t('settings.startWithWindows'),
+                description: controller.isBlockedInDebugMode
+                    ? context.t('settings.startWithWindowsDebugHint')
+                    : context.t('settings.startWithWindowsHint'),
+                control: Switch(
+                  key: const Key('settings_start_with_windows_switch'),
+                  value: controller.isEnabled,
+                  activeThumbColor: AppColors.accent,
+                  onChanged: controller.isSupported
+                      ? (val) {
+                          controller.setEnabled(val);
+                        }
+                      : null,
+                ),
+              );
+            },
+          )
+        else
+          SettingsRow(
+            title: context.t('settings.startWithWindows'),
+            description: blockedInDebug
+                ? context.t('settings.startWithWindowsDebugHint')
+                : context.t('settings.startWithWindowsHint'),
+            control: Switch(
+              key: const Key('settings_start_with_windows_switch'),
+              value: false,
+              activeThumbColor: AppColors.accent,
+              onChanged: canToggleAutostart ? (_) {} : null,
+            ),
+          ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+        SettingsRow(
+          title: context.t('settings.startMinimized'),
+          description: context.t('settings.startMinimizedHint'),
+          control: Switch(
+            key: const Key('settings_start_minimized_switch'),
+            value: settings.startMinimized,
+            activeThumbColor: AppColors.accent,
+            onChanged: (val) {
+              settingsStore.update((s) => s.copyWith(startMinimized: val));
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// Language, Arabic numerals, and user profile name settings card.
 class SettingsLanguageSection extends StatelessWidget {

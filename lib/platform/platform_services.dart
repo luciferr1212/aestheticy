@@ -4,12 +4,14 @@ import 'file_association_service.dart';
 import 'media_session_service.dart';
 import 'noop_platform_services.dart';
 import 'sleep_inhibitor.dart';
+import 'startup_service.dart';
 import 'tray_service.dart';
 import 'window_service.dart';
 import 'windows/folder_opener.dart';
 import 'windows/smtc_media_session.dart';
 import 'windows/win32_sleep_inhibitor.dart';
 import 'windows/windows_file_association_service.dart';
+import 'windows/windows_startup_service.dart';
 import 'windows/windows_tray_service.dart';
 import 'windows/windows_window_service.dart';
 
@@ -21,6 +23,7 @@ class PlatformServices {
   final TrayService tray;
   final WindowService window;
   final FileAssociationService fileAssociation;
+  final StartupService startup;
   final Future<void> Function(String path) openFolder;
 
   const PlatformServices({
@@ -29,6 +32,7 @@ class PlatformServices {
     required this.tray,
     required this.window,
     required this.fileAssociation,
+    required this.startup,
     required this.openFolder,
   });
 
@@ -43,6 +47,7 @@ class PlatformServices {
         tray: WindowsTrayService(),
         window: WindowsWindowService(),
         fileAssociation: WindowsFileAssociationService(),
+        startup: WindowsStartupService(),
         openFolder: openFolderInExplorer,
       );
     }
@@ -52,6 +57,7 @@ class PlatformServices {
       tray: NoopTrayService(),
       window: NoopWindowService(),
       fileAssociation: NoopFileAssociationService(),
+      startup: NoopStartupService(),
       openFolder: (_) async {},
     );
   }

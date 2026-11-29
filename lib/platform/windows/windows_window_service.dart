@@ -254,6 +254,52 @@ class WindowsWindowService with wm.WindowListener implements WindowService {
   }
 
   @override
+  Future<void> minimize() async {
+    if (!Platform.isWindows) return;
+    try {
+      await wm.windowManager.minimize();
+    } catch (e, st) {
+      AppLogger.instance.warning(
+        'Window',
+        'Failed to minimize: ${e.runtimeType}',
+        e,
+        st,
+      );
+    }
+  }
+
+  @override
+  Future<void> restore() async {
+    if (!Platform.isWindows) return;
+    try {
+      await wm.windowManager.restore();
+    } catch (e, st) {
+      AppLogger.instance.warning(
+        'Window',
+        'Failed to restore: ${e.runtimeType}',
+        e,
+        st,
+      );
+    }
+  }
+
+  @override
+  Future<bool> isMinimized() async {
+    if (!Platform.isWindows) return false;
+    try {
+      return await wm.windowManager.isMinimized();
+    } catch (e, st) {
+      AppLogger.instance.warning(
+        'Window',
+        'Failed to check isMinimized: ${e.runtimeType}',
+        e,
+        st,
+      );
+      return false;
+    }
+  }
+
+  @override
   Future<Size> getDisplaySize() async {
     try {
       return _displaySizeProvider();

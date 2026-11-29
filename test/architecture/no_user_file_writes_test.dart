@@ -39,6 +39,10 @@ const Map<String, String> kWriteApiAllowlist = {
       'Launches Windows Explorer on the app-support logs or backups directory.',
   'lib/library/sqlite/userdata_backup_service.dart':
       'Writes and rotates verified userdata.db backups inside app-support/backups/userdata.',
+  'lib/platform/local_single_instance_service.dart':
+      'Writes instance.lock and instance.json inside app-support only for single-instance coordination.',
+  'lib/platform/windows/windows_startup_service.dart':
+      'Runs reg.exe on HKCU Run key only when toggling Start with Windows outside debug mode.',
 };
 
 final List<_WriteApiPattern> _writeApiPatterns = [

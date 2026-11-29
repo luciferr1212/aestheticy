@@ -9,8 +9,10 @@ import '../../../core/result.dart';
 import '../../../diagnostics/app_logger.dart';
 import '../../../diagnostics/diagnostic_report.dart';
 import '../../../features/integration/tray_window_controller.dart';
+import '../../../library/folder_availability_service.dart';
 import '../../../library/library_repository.dart';
 import '../../../library/migrations.dart';
+import '../../../library/scan_service.dart';
 import '../../../library/user_data_access_mode.dart';
 import '../../audio_panels/eq_controller.dart';
 import '../../audio_panels/eq_scope.dart';
@@ -27,6 +29,7 @@ import '../app_shortcuts.dart';
 import '../settings_store.dart';
 import '../shortcuts_cheat_sheet_dialog.dart';
 import 'settings_components.dart';
+import 'settings_library_health_section.dart';
 
 /// Windows media controls, sleep prevention, and close-to-tray settings card.
 class SettingsWindowsSection extends StatelessWidget {
@@ -226,7 +229,7 @@ class SettingsMiniPlayerSection extends StatelessWidget {
   }
 }
 
-/// Library folder count and folder management navigation card.
+/// Library folder count, folder watcher toggle, and per-folder health card.
 class SettingsLibrarySection extends StatelessWidget {
   /// Whether library stats are still loading.
   final bool isLoadingStats;
@@ -237,8 +240,23 @@ class SettingsLibrarySection extends StatelessWidget {
   /// Number of indexed tracks.
   final int trackCount;
 
+  /// Library repository used for folder health inspection.
+  final LibraryRepository repository;
+
+  /// Persistent settings store.
+  final SettingsStore settingsStore;
+
+  /// Current settings snapshot.
+  final AppSettings settings;
+
   /// Application navigator.
   final AppNavigator navigator;
+
+  /// Optional scan service for folder rescans and missing-track cleanup.
+  final ScanService? scanService;
+
+  /// Optional in-memory folder availability tracker.
+  final FolderAvailabilityService? availabilityService;
 
   /// Optional override callback to open folder management directly.
   final VoidCallback? onOpenFolders;
@@ -249,7 +267,12 @@ class SettingsLibrarySection extends StatelessWidget {
     required this.isLoadingStats,
     required this.folderCount,
     required this.trackCount,
+    required this.repository,
+    required this.settingsStore,
+    required this.settings,
     required this.navigator,
+    this.scanService,
+    this.availabilityService,
     this.onOpenFolders,
   });
 
@@ -276,6 +299,13 @@ class SettingsLibrarySection extends StatelessWidget {
               }
             },
           ),
+        ),
+        SettingsLibraryHealthControls(
+          repository: repository,
+          settingsStore: settingsStore,
+          settings: settings,
+          scanService: scanService,
+          availabilityService: availabilityService,
         ),
       ],
     );

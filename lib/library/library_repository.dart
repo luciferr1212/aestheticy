@@ -126,6 +126,9 @@ abstract class LibraryRepository {
   /// Returns the total number of tracks currently in the library.
   Future<int> trackCount();
 
+  /// Looks up a track by filesystem [path] (falling back to canonical path match).
+  Future<Track?> findTrackByPath(String path) async => null;
+
   /// Inserts a new playback event into history and returns its generated row ID.
   Future<int> insertPlayEvent(PlayEvent e);
 

@@ -31,6 +31,9 @@ class NowPlayingMetadataArea extends StatelessWidget {
   /// Active track file path/URI for favorite and rating controls.
   final String? trackPath;
 
+  /// Whether the active track is transient (opened outside the library).
+  final bool isTransient;
+
   /// Optional test hook invoked during build.
   final VoidCallback? onBuild;
 
@@ -44,6 +47,7 @@ class NowPlayingMetadataArea extends StatelessWidget {
     required this.navigator,
     this.reduceMotion = false,
     this.trackPath,
+    this.isTransient = false,
     this.onBuild,
   });
 
@@ -51,8 +55,9 @@ class NowPlayingMetadataArea extends StatelessWidget {
   Widget build(BuildContext context) {
     onBuild?.call();
 
-    final canLinkArtist = rawArtist != null && rawArtist!.trim().isNotEmpty;
-    final canLinkAlbum = album.trim().isNotEmpty;
+    final canLinkArtist =
+        !isTransient && rawArtist != null && rawArtist!.trim().isNotEmpty;
+    final canLinkAlbum = !isTransient && album.trim().isNotEmpty;
 
     return Column(
       children: [
@@ -73,7 +78,10 @@ class NowPlayingMetadataArea extends StatelessWidget {
             ),
             if (trackPath != null) ...[
               const SizedBox(width: 8),
-              NowPlayingFavoriteButton(path: trackPath!),
+              NowPlayingFavoriteButton(
+                path: trackPath!,
+                isTransient: isTransient,
+              ),
             ],
           ],
         ),
@@ -120,7 +128,10 @@ class NowPlayingMetadataArea extends StatelessWidget {
         ],
         if (trackPath != null) ...[
           const SizedBox(height: 10),
-          TrackStarRatingControl(trackPath: trackPath!),
+          TrackStarRatingControl(
+            trackPath: trackPath!,
+            isTransient: isTransient,
+          ),
         ],
       ],
     );
@@ -132,8 +143,15 @@ class NowPlayingFavoriteButton extends StatelessWidget {
   /// Track path/URI.
   final String path;
 
+  /// Whether the track is transient (not in library).
+  final bool isTransient;
+
   /// Creates a [NowPlayingFavoriteButton].
-  const NowPlayingFavoriteButton({super.key, required this.path});
+  const NowPlayingFavoriteButton({
+    super.key,
+    required this.path,
+    this.isTransient = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -143,21 +161,25 @@ class NowPlayingFavoriteButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: collections,
       builder: (context, _) {
-        final isFav = collections.isFavorite(path);
+        final isFav = !isTransient && collections.isFavorite(path);
 
         return IconButton(
           key: const Key('now_playing_favorite_button'),
           icon: Icon(
             isFav ? Icons.favorite : Icons.favorite_border,
             size: 22,
-            color: isFav ? AppColors.accent : AppColors.textMuted,
+            color: isTransient
+                ? AppColors.textMuted.withValues(alpha: 0.4)
+                : (isFav ? AppColors.accent : AppColors.textMuted),
           ),
-          tooltip: isFav
-              ? context.t('track.unfavorite')
-              : context.t('track.favorite'),
+          tooltip: isTransient
+              ? context.t('track.notInLibrary')
+              : (isFav
+                  ? context.t('track.unfavorite')
+                  : context.t('track.favorite')),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          onPressed: () => collections.toggleFavorite(path),
+          onPressed: isTransient ? null : () => collections.toggleFavorite(path),
         );
       },
     );
@@ -169,8 +191,15 @@ class TrackStarRatingControl extends StatelessWidget {
   /// Track path/URI.
   final String trackPath;
 
+  /// Whether the track is transient (not in library).
+  final bool isTransient;
+
   /// Creates a [TrackStarRatingControl].
-  const TrackStarRatingControl({super.key, required this.trackPath});
+  const TrackStarRatingControl({
+    super.key,
+    required this.trackPath,
+    this.isTransient = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +209,8 @@ class TrackStarRatingControl extends StatelessWidget {
     return ListenableBuilder(
       listenable: collections,
       builder: (context, _) {
-        final currentRating = collections.ratingOf(trackPath);
+        final currentRating =
+            isTransient ? 0 : collections.ratingOf(trackPath);
 
         return Row(
           mainAxisSize: MainAxisSize.min,
@@ -192,25 +222,31 @@ class TrackStarRatingControl extends StatelessWidget {
                 icon: Icon(
                   currentRating >= s ? Icons.star : Icons.star_border,
                   size: 20,
-                  color: currentRating >= s
-                      ? AppColors.accent
-                      : AppColors.textMuted,
+                  color: isTransient
+                      ? AppColors.textMuted.withValues(alpha: 0.4)
+                      : (currentRating >= s
+                          ? AppColors.accent
+                          : AppColors.textMuted),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 2),
                 constraints:
                     const BoxConstraints(minWidth: 28, minHeight: 28),
-                tooltip: currentRating == s
-                    ? context.t('track.clearRating')
-                    : context.t('track.rateStars', args: {
-                        'stars': context.localizeDigitsText('$s'),
-                      }),
-                onPressed: () {
-                  if (currentRating == s) {
-                    collections.setRating(trackPath, 0);
-                  } else {
-                    collections.setRating(trackPath, s);
-                  }
-                },
+                tooltip: isTransient
+                    ? context.t('track.notInLibrary')
+                    : (currentRating == s
+                        ? context.t('track.clearRating')
+                        : context.t('track.rateStars', args: {
+                            'stars': context.localizeDigitsText('$s'),
+                          })),
+                onPressed: isTransient
+                    ? null
+                    : () {
+                        if (currentRating == s) {
+                          collections.setRating(trackPath, 0);
+                        } else {
+                          collections.setRating(trackPath, s);
+                        }
+                      },
               ),
           ],
         );

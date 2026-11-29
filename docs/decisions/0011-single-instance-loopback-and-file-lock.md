@@ -1,0 +1,20 @@
+# ADR 0011: Loopback Socket + File Lock Single Instance & Transient Open-With Handling
+
+- **Status:** Accepted
+- **Context:** Aestheticy needed single-instance enforcement with secondary argument forwarding, Explorer/CLI "Open with" support (`replaceQueueAndPlay` / `addToQueue`), transient playback for audio files outside the configured library, and per-user Windows autostart without adding new third-party packages.
+- **Decision:**
+  - **File Lock + Loopback IPC (`LocalSingleInstanceService`) instead of a package:**
+    - Primary ownership is decided exclusively by holding a non-blocking OS lock (`RandomAccessFile.lockSync(FileLock.exclusive)`) on `<appSupport>/Aestheticy/instance.lock` for the lifetime of the process.
+    - The primary binds `ServerSocket.bind(InternetAddress.loopbackIPv4, 0)` and atomically writes `<appSupport>/Aestheticy/instance.json` (`{pid, port, token}` with a 128-bit `Random.secure()` token).
+    - Secondary launches poll `instance.json` for up to 3 seconds (every 100 ms) so a concurrently starting primary is handled race-safely, send a single bounded JSON line (`<= 64 KB`) over loopback, await `"ok"` (2 s timeout), and `exit(0)`. If the lock becomes free (dead/stale primary), the secondary takes over cleanly; otherwise it exits quietly without error dialogs.
+    - The server rejects non-loopback peers, invalid tokens (constant-time comparison), oversized/malformed payloads, and slow clients (2 s timeout), logging every connection failure via `AppLogger` without executing anything from the payload.
+    - Why no package: avoids native C++/Win32 WM_COPYDATA/mutex plugin maintenance, adds zero dependencies to `pubspec.yaml`, stays pure `dart:io` so unit tests run deterministically in temp directories, and keeps `flutter test` completely isolated via injectable `SingleInstanceService`.
+  - **Transient Track UI & Session Handling:**
+    - Audio files matching an existing library track (`LibraryRepository.findTrackByPath` with canonical path normalization) reuse that library `Track`; non-library files become transient `AudioSource`s (`extras['isTransient'] = 'true'`) read via `TagReader` without inserting into `library.db` or writing cover/audio files.
+    - `PlayRecorder` skips transient sources (zero `play_events`), and `SessionSaver` / `restoreSession` drop transient entries (recomputing cursor/position for surviving library tracks) because transient tracks are ephemeral Explorer launches and dropping them prevents external files from re-appearing unexpectedly on later launches.
+    - Existing player/queue controls (`NowPlayingMetadataArea`, `FullScreenFavoriteButton`, `PlayerFavoriteButton`, `QueueFavoriteButton`, `QueueRowMenu`) disable favorite, rating, and add-to-playlist controls for transient tracks with the localized `"Not in your library"` tooltip, and hide album/artist library navigation links.
+  - **Windows Login Autostart (`WindowsStartupService`):**
+    - Isolated under `lib/platform/windows/` behind `StartupService` and `StartupSettingsController`, running `reg.exe` via an injectable `ProcessRunner` against `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`"Aestheticy"` = `"<exe>" --minimized`) and hard-blocked (`isSupported == false`) in debug mode.
+- **Consequences:**
+  - Zero new package dependencies; full unit/widget/protocol test coverage using temp directories, loopback sockets, and fake `ProcessRunner`.
+  - Cold-start file arguments wait until after the first frame and library cache readiness so startup never blocks, and `--minimized` skips the launch intro while honoring tray vs. taskbar minimize behavior.

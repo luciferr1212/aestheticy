@@ -359,6 +359,29 @@ class SettingsPlaybackSection extends StatelessWidget {
             },
           ),
         ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+        SettingsRow(
+          title: context.t('settings.openFilesBehavior'),
+          description: context.t('settings.openFilesBehaviorHint'),
+          control: SettingsSegmentedControl<String>(
+            key: const Key('settings_open_files_behavior_segmented'),
+            value: settings.openFilesBehavior,
+            options: [
+              SettingsSegmentedOption(
+                value: 'replaceQueueAndPlay',
+                label: context.t('settings.openFilesReplaceAndPlay'),
+              ),
+              SettingsSegmentedOption(
+                value: 'addToQueue',
+                label: context.t('settings.openFilesAddToQueue'),
+              ),
+            ],
+            onChanged: (val) {
+              settingsStore
+                  .update((s) => s.copyWith(openFilesBehavior: val));
+            },
+          ),
+        ),
       ],
     );
   }

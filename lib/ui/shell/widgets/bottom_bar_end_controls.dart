@@ -264,11 +264,15 @@ class PlayerFavoriteButton extends StatelessWidget {
   /// Optional test key override.
   final Key? buttonKey;
 
+  /// Whether the track is transient (not in library).
+  final bool isTransient;
+
   /// Creates a [PlayerFavoriteButton].
   const PlayerFavoriteButton({
     super.key,
     required this.path,
     this.buttonKey,
+    this.isTransient = false,
   });
 
   @override
@@ -279,15 +283,18 @@ class PlayerFavoriteButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: collections,
       builder: (context, _) {
-        final isFav = collections.isFavorite(path);
+        final isFav = !isTransient && collections.isFavorite(path);
 
         return Tooltip(
-          message:
-              isFav ? context.t('track.unfavorite') : context.t('track.favorite'),
+          message: isTransient
+              ? context.t('track.notInLibrary')
+              : (isFav
+                  ? context.t('track.unfavorite')
+                  : context.t('track.favorite')),
           child: InkResponse(
             key: buttonKey ?? const Key('bottom_bar_favorite_button'),
             radius: 12,
-            onTap: () => collections.toggleFavorite(path),
+            onTap: isTransient ? null : () => collections.toggleFavorite(path),
             child: SizedBox(
               width: 18,
               height: 18,
@@ -295,7 +302,9 @@ class PlayerFavoriteButton extends StatelessWidget {
                 child: Icon(
                   isFav ? Icons.favorite : Icons.favorite_border,
                   size: 16,
-                  color: isFav ? AppColors.accent : AppColors.textMuted,
+                  color: isTransient
+                      ? AppColors.textMuted.withValues(alpha: 0.4)
+                      : (isFav ? AppColors.accent : AppColors.textMuted),
                 ),
               ),
             ),

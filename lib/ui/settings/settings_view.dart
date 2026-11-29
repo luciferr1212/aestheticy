@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../../audio/audio_engine.dart';
 import '../../diagnostics/app_logger.dart';
+import '../../features/integration/startup_settings_controller.dart';
 import '../../features/integration/tray_window_controller.dart';
+import '../../library/folder_availability_service.dart';
 import '../../library/library_repository.dart';
+import '../../library/scan_service.dart';
 import '../artist_names/artist_name_store.dart';
 import '../audio_panels/eq_controller.dart';
 import '../glass/glass_button.dart';
@@ -57,6 +61,15 @@ class SettingsView extends StatefulWidget {
   /// Optional test override for whether the tray icon is unavailable.
   final bool? trayUnavailableOverride;
 
+  /// Optional controller for Windows startup autostart settings.
+  final StartupSettingsController? startupController;
+
+  /// Optional scan service used for per-folder rescans and missing-track removal.
+  final ScanService? scanService;
+
+  /// Optional folder availability service for health status display.
+  final FolderAvailabilityService? availabilityService;
+
   /// Creates a [SettingsView].
   const SettingsView({
     super.key,
@@ -71,6 +84,9 @@ class SettingsView extends StatefulWidget {
     this.isWindowsOverride,
     this.trayWindowController,
     this.trayUnavailableOverride,
+    this.startupController,
+    this.scanService,
+    this.availabilityService,
   });
 
   @override
@@ -107,6 +123,10 @@ class _SettingsViewState extends State<SettingsView> {
     );
     _loadFonts();
     _loadLibraryStats();
+    final startupCtrl = widget.startupController;
+    if (startupCtrl != null) {
+      unawaited(startupCtrl.refresh());
+    }
   }
 
   @override
@@ -243,6 +263,14 @@ class _SettingsViewState extends State<SettingsView> {
                             ),
                             const SizedBox(height: 20),
 
+                            // General (startup behavior)
+                            SettingsGeneralSection(
+                              settingsStore: widget.settingsStore,
+                              settings: settings,
+                              startupController: widget.startupController,
+                            ),
+                            const SizedBox(height: 20),
+
                             // 4. Artist names
                             SettingsArtistNamesSection(
                               settingsStore: widget.settingsStore,
@@ -302,7 +330,12 @@ class _SettingsViewState extends State<SettingsView> {
                               isLoadingStats: _isLoadingStats,
                               folderCount: _folderCount,
                               trackCount: _trackCount,
+                              repository: widget.repository,
+                              settingsStore: widget.settingsStore,
+                              settings: settings,
                               navigator: widget.navigator,
+                              scanService: widget.scanService,
+                              availabilityService: widget.availabilityService,
                               onOpenFolders: widget.onOpenFolders,
                             ),
                             const SizedBox(height: 20),

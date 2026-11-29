@@ -10,12 +10,14 @@ import '../../audio/playback_controller.dart';
 import '../../core/result.dart';
 import '../../diagnostics/app_logger.dart';
 import '../../features/collections/user_collections.dart';
+import '../../features/integration/startup_settings_controller.dart';
 import '../../features/integration/tray_window_controller.dart';
 import '../../features/library/folder_management_sheet.dart';
 import '../../features/lyrics/lyrics_controller.dart';
 import '../../features/lyrics/lyrics_repository.dart';
 import '../../features/session/session_store.dart';
 import '../../library/library_repository.dart';
+import '../../library/folder_availability_service.dart';
 import '../../library/models.dart';
 import '../../library/scan_service.dart';
 import '../../library/user_data_access_mode.dart';
@@ -96,6 +98,9 @@ class AppShell extends StatefulWidget {
   /// Optional tray & window close controller.
   final TrayWindowController? trayWindowController;
 
+  /// Optional OS startup autostart controller.
+  final StartupSettingsController? startupController;
+
   /// Optional in-memory library data cache.
   final LibraryDataCache? dataCache;
 
@@ -123,6 +128,9 @@ class AppShell extends StatefulWidget {
   /// Optional folder opener callback (e.g. Windows Explorer on Windows).
   final Future<void> Function(String path)? onOpenFolder;
 
+  /// Optional folder availability service passed through to Settings health.
+  final FolderAvailabilityService? folderAvailabilityService;
+
   /// Creates an [AppShell].
   const AppShell({
     super.key,
@@ -141,6 +149,7 @@ class AppShell extends StatefulWidget {
     this.windowService,
     this.miniPlayerController,
     this.trayWindowController,
+    this.startupController,
     this.dataCache,
     this.sidePanelController,
     this.startupReport,
@@ -150,6 +159,7 @@ class AppShell extends StatefulWidget {
     this.homeClock,
     this.statsClock,
     this.onOpenFolder,
+    this.folderAvailabilityService,
   });
 
   @override
@@ -709,6 +719,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                                     widget.eqController,
                                                 trayWindowController:
                                                     widget.trayWindowController,
+                                                startupController:
+                                                    widget.startupController,
                                                 sessionStore:
                                                     widget.sessionStore,
                                                 homeClock: widget.homeClock,
@@ -717,6 +729,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                                     widget.directoryPicker,
                                                 onOpenFolder:
                                                     widget.onOpenFolder,
+                                                scanService:
+                                                    widget.scanService,
+                                                availabilityService: widget
+                                                    .folderAvailabilityService,
                                                 onAddFolder: _onAddFolder,
                                                 onOpenFolders: _openFolders,
                                               ),

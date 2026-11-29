@@ -1,6 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/diagnostics/app_logger.dart';
+import 'package:aestheticy/library/file_path_utils.dart';
 import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/sqlite/sqlite_row_mappers.dart';
@@ -275,5 +276,24 @@ class SqliteTracksStore {
   Future<int> trackCount() async {
     final row = _db.select('SELECT COUNT(*) AS total FROM main.tracks;').first;
     return row['total'] as int;
+  }
+
+  Future<Track?> findTrackByPath(String path) async {
+    final exact = _db.select(
+      'SELECT * FROM main.tracks WHERE path = ? LIMIT 1;',
+      [path],
+    );
+    if (exact.isNotEmpty) {
+      return SqliteRowMappers.mapTrack(exact.first);
+    }
+
+    final key = FilePathUtils.canonicalKey(path);
+    if (key.isEmpty) return null;
+    final canonical = _db.select(
+      'SELECT * FROM main.tracks WHERE normalize_file_path(path) = ? LIMIT 1;',
+      [key],
+    );
+    if (canonical.isEmpty) return null;
+    return SqliteRowMappers.mapTrack(canonical.first);
   }
 }

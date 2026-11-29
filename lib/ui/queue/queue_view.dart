@@ -195,7 +195,9 @@ class _QueueViewState extends State<QueueView> {
 
                 for (final item in currentItems) {
                   final p = item.uri;
-                  if (!p.startsWith('http://') && !p.startsWith('https://')) {
+                  if (!item.isTransient &&
+                      !p.startsWith('http://') &&
+                      !p.startsWith('https://')) {
                     paths.add(p);
                   } else {
                     skippedCount++;

@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'file_association_service.dart';
 import 'media_session_service.dart';
 import 'sleep_inhibitor.dart';
+import 'startup_service.dart';
 import 'tray_service.dart';
 import 'window_service.dart';
 
@@ -132,6 +133,15 @@ class NoopWindowService implements WindowService {
   Future<void> unmaximize() async {}
 
   @override
+  Future<void> minimize() async {}
+
+  @override
+  Future<void> restore() async {}
+
+  @override
+  Future<bool> isMinimized() async => false;
+
+  @override
   Future<Size> getDisplaySize() async => const Size(1920, 1080);
 
   @override
@@ -156,4 +166,19 @@ class NoopFileAssociationService implements FileAssociationService {
 
   @override
   Future<bool> registerExtensions(List<String> extensions) async => false;
+}
+
+/// Production no-op [StartupService] used on non-Windows platforms.
+class NoopStartupService implements StartupService {
+  @override
+  bool get isSupported => false;
+
+  @override
+  bool get isBlockedInDebugMode => false;
+
+  @override
+  Future<bool> isEnabled() async => false;
+
+  @override
+  Future<bool> setEnabled(bool enabled) async => false;
 }

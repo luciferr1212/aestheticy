@@ -100,6 +100,15 @@ abstract interface class WindowService {
   /// Restores the window from a maximized state.
   Future<void> unmaximize();
 
+  /// Minimizes the window to the taskbar.
+  Future<void> minimize();
+
+  /// Restores the window from a minimized state.
+  Future<void> restore();
+
+  /// Whether the window is currently minimized.
+  Future<bool> isMinimized();
+
   /// Reads the primary display size in logical pixels for window placement.
   Future<Size> getDisplaySize();
 

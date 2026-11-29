@@ -9,9 +9,21 @@ import 'package:path/path.dart' as p;
 
 import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/cover_cache.dart';
+import 'package:aestheticy/library/folder_availability_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/tag_reader.dart';
+
+/// Returns `true` when [missingCount] exceeds both 50% of [existingCount] and
+/// 20 tracks, triggering the bulk-removal safety valve.
+bool shouldTripMissingTracksSafetyValve({
+  required int existingCount,
+  required int missingCount,
+}) {
+  return existingCount > 0 &&
+      missingCount > 20 &&
+      missingCount * 2 > existingCount;
+}
 
 /// Progress information emitted during directory scanning.
 class ScanProgress {
@@ -42,6 +54,15 @@ class ScanProgress {
   /// Paths of any corrupt files encountered during the scan.
   final List<String> corruptPaths;
 
+  /// Whether scanning was skipped because the root folder was unavailable.
+  final bool skippedUnavailable;
+
+  /// Whether bulk track removal was held by the safety valve for user review.
+  final bool needsReview;
+
+  /// Missing file paths held pending user confirmation when [needsReview] is true.
+  final List<String> pendingMissingPaths;
+
   /// Creates a [ScanProgress] state snapshot.
   const ScanProgress({
     this.found = 0,
@@ -53,6 +74,9 @@ class ScanProgress {
     this.unreadableDirs = 0,
     this.done = false,
     this.corruptPaths = const [],
+    this.skippedUnavailable = false,
+    this.needsReview = false,
+    this.pendingMissingPaths = const [],
   });
 
   /// Creates a copy of this progress with modified values.
@@ -66,6 +90,9 @@ class ScanProgress {
     int? unreadableDirs,
     bool? done,
     List<String>? corruptPaths,
+    bool? skippedUnavailable,
+    bool? needsReview,
+    List<String>? pendingMissingPaths,
   }) {
     return ScanProgress(
       found: found ?? this.found,
@@ -77,6 +104,9 @@ class ScanProgress {
       unreadableDirs: unreadableDirs ?? this.unreadableDirs,
       done: done ?? this.done,
       corruptPaths: corruptPaths ?? this.corruptPaths,
+      skippedUnavailable: skippedUnavailable ?? this.skippedUnavailable,
+      needsReview: needsReview ?? this.needsReview,
+      pendingMissingPaths: pendingMissingPaths ?? this.pendingMissingPaths,
     );
   }
 
@@ -92,7 +122,9 @@ class ScanProgress {
           removed == other.removed &&
           errors == other.errors &&
           unreadableDirs == other.unreadableDirs &&
-          done == other.done;
+          done == other.done &&
+          skippedUnavailable == other.skippedUnavailable &&
+          needsReview == other.needsReview;
 
   @override
   int get hashCode =>
@@ -149,6 +181,12 @@ class LibraryScanner {
   /// Directory paths that simulate permission/IO errors during testing.
   final List<String> unreadablePaths;
 
+  /// Probe used before scanning a root folder to confirm it exists and is listable.
+  final FolderProbe folderProbe;
+
+  /// Optional in-memory availability tracker updated on unavailable/needs-review scans.
+  final FolderAvailabilityService? availabilityService;
+
   /// Creates a [LibraryScanner].
   LibraryScanner({
     required this.repository,
@@ -156,6 +194,8 @@ class LibraryScanner {
     this.coversDirectory,
     this.batchSize = 200,
     this.unreadablePaths = const [],
+    this.folderProbe = defaultFolderProbe,
+    this.availabilityService,
   });
 
   /// Cancels any currently executing scan.
@@ -186,6 +226,18 @@ class LibraryScanner {
     }
 
     final folderId = targetFolder.id!;
+    final isAvailable = availabilityService != null
+        ? await availabilityService!.checkFolder(targetFolder)
+        : folderProbe(targetFolder.path);
+    if (!isAvailable) {
+      AppLogger.instance.warn(
+        'LibraryScanner',
+        'Skipping scan for unavailable root folder: ${targetFolder.path}',
+      );
+      yield const ScanProgress(done: true, skippedUnavailable: true);
+      return;
+    }
+
     final existing = await repository.existingFiles(folderId);
 
     // Resolve covers directory if not provided.
@@ -295,17 +347,36 @@ class LibraryScanner {
           );
           yield progress;
         } else if (message is _ScanCompleteMessage) {
+          var trippedSafetyValve = false;
+          var pendingMissing = const <String>[];
           if (!_isCancelled &&
               message.unreadableDirs == 0 &&
               message.missingPaths.isNotEmpty) {
-            await repository.removeTracksByPath(message.missingPaths);
-            totalRemoved = message.missingPaths.length;
+            if (shouldTripMissingTracksSafetyValve(
+              existingCount: existing.length,
+              missingCount: message.missingPaths.length,
+            )) {
+              trippedSafetyValve = true;
+              pendingMissing = List.unmodifiable(message.missingPaths);
+              availabilityService?.markNeedsReview(targetFolder, pendingMissing);
+              AppLogger.instance.warn(
+                'LibraryScanner',
+                'Safety valve held removal of ${pendingMissing.length}/${existing.length} missing tracks in ${targetFolder.path}',
+              );
+            } else {
+              await repository.removeTracksByPath(message.missingPaths);
+              totalRemoved = message.missingPaths.length;
+              availabilityService?.clearNeedsReview(folderId);
+            }
+          } else if (!_isCancelled && message.unreadableDirs == 0) {
+            availabilityService?.clearNeedsReview(folderId);
           }
 
           if (!_isCancelled) {
             await repository.markFolderScanned(folderId, DateTime.now().toUtc());
             await repository.reconcileTrackIdentities(
-              markUnmatchedMissing: message.unreadableDirs == 0,
+              markUnmatchedMissing:
+                  message.unreadableDirs == 0 && !trippedSafetyValve,
             );
           }
 
@@ -320,6 +391,8 @@ class LibraryScanner {
             errors: message.totalErrors,
             unreadableDirs: message.unreadableDirs,
             corruptPaths: List.unmodifiable(message.corruptPaths),
+            needsReview: trippedSafetyValve,
+            pendingMissingPaths: pendingMissing,
             done: true,
           );
           yield progress;

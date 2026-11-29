@@ -306,6 +306,8 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                                           reduceMotion: widget.settingsStore
                                               .settings.reduceMotion,
                                           trackPath: current?.uri,
+                                          isTransient:
+                                              current?.isTransient ?? false,
                                           onBuild: widget.onMetadataBuild,
                                         ),
                                         const SizedBox(height: 16),

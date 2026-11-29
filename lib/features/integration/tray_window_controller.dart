@@ -303,9 +303,28 @@ class TrayWindowController {
       await windowService.hide();
       _isWindowVisible = false;
     } else {
-      await windowService.show();
-      await windowService.focus();
-      _isWindowVisible = true;
+      await showAndBringToFront();
+    }
+  }
+
+  /// Restores (if minimized or hidden to tray), shows, and focuses the window.
+  Future<void> showAndBringToFront() async {
+    if (await windowService.isMinimized()) {
+      await windowService.restore();
+    }
+    await windowService.show();
+    await windowService.focus();
+    _isWindowVisible = true;
+  }
+
+  /// Applies `--minimized` / `startMinimized` startup state: hides to tray when
+  /// tray mode is enabled and the tray icon is visible, otherwise minimizes.
+  Future<void> applyStartMinimized() async {
+    if (settingsStore.settings.closeBehavior == 'tray' && trayService.isVisible) {
+      await windowService.hide();
+      _isWindowVisible = false;
+    } else {
+      await windowService.minimize();
     }
   }
 
@@ -313,9 +332,7 @@ class TrayWindowController {
   Future<void> handleMenuItem(TrayMenuItemId item) async {
     switch (item) {
       case TrayMenuItemId.show:
-        await windowService.show();
-        await windowService.focus();
-        _isWindowVisible = true;
+        await showAndBringToFront();
       case TrayMenuItemId.playPause:
         await playbackController.togglePlayPause();
       case TrayMenuItemId.next:

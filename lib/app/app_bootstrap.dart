@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aestheticy/app/app_services.dart';
+import 'package:aestheticy/app/launch_args.dart';
 import 'package:aestheticy/audio/audio_engine.dart';
 import 'package:aestheticy/audio/mpv_audio_engine.dart';
 import 'package:aestheticy/audio/playback_controller.dart';
@@ -11,12 +12,16 @@ import 'package:aestheticy/features/collections/user_collections.dart';
 import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
 import 'package:aestheticy/features/integration/media_session_controller.dart';
+import 'package:aestheticy/features/integration/open_files_handler.dart';
 import 'package:aestheticy/features/integration/sleep_controller.dart';
+import 'package:aestheticy/features/integration/startup_settings_controller.dart';
 import 'package:aestheticy/features/integration/tray_window_controller.dart';
 import 'package:aestheticy/features/session/session_restorer.dart';
 import 'package:aestheticy/features/session/session_saver.dart';
 import 'package:aestheticy/features/session/session_store.dart';
 import 'package:aestheticy/library/cover_cache.dart';
+import 'package:aestheticy/library/folder_availability_service.dart';
+import 'package:aestheticy/library/folder_watcher_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/scan_service.dart';
@@ -25,7 +30,9 @@ import 'package:aestheticy/library/sqlite_library_repository.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
 import 'package:aestheticy/platform/media_session_service.dart';
 import 'package:aestheticy/platform/platform_services.dart';
+import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
+import 'package:aestheticy/platform/startup_service.dart';
 import 'package:aestheticy/platform/tray_service.dart';
 import 'package:aestheticy/platform/window_service.dart';
 import 'package:aestheticy/ui/artist_names/artist_name_store.dart';
@@ -75,6 +82,7 @@ class AppBootstrapFactories {
   final SleepInhibitor Function()? createSleepInhibitor;
   final TrayService Function()? createTrayService;
   final WindowService Function()? createWindowService;
+  final StartupService Function()? createStartupService;
   final Future<void> Function(String path)? openFolder;
 
   const AppBootstrapFactories({
@@ -89,6 +97,7 @@ class AppBootstrapFactories {
     this.createSleepInhibitor,
     this.createTrayService,
     this.createWindowService,
+    this.createStartupService,
     this.openFolder,
   });
 }
@@ -100,6 +109,8 @@ class AppBootstrap {
   /// Initializes all long-lived application services in strict startup order.
   static Future<AppBootstrapResult> initialize({
     AppBootstrapFactories factories = const AppBootstrapFactories(),
+    LaunchArgs launchArgs = const LaunchArgs(),
+    SingleInstanceService? singleInstanceService,
     void Function(String step)? onStep,
   }) async {
     final AudioEngine engine;
@@ -128,6 +139,7 @@ class AppBootstrap {
 
     final LibraryRepository repository;
     final ScanService scanService;
+    final FolderAvailabilityService folderAvailabilityService;
     try {
       onStep?.call('library.init');
       if (factories.ensureCoverCacheInitialized != null) {
@@ -138,7 +150,21 @@ class AppBootstrap {
       repository = factories.openRepository != null
           ? await factories.openRepository!()
           : await SqliteLibraryRepository.openDefault();
-      scanService = ScanService(repository: repository);
+      folderAvailabilityService = FolderAvailabilityService(
+        loadFolders: repository.listFolders,
+      );
+      scanService = ScanService(
+        repository: repository,
+        availabilityService: folderAvailabilityService,
+      );
+      folderAvailabilityService.updateCallbacks(
+        onFolderBecameAvailable: (folder) async {
+          final id = folder.id;
+          if (id != null) {
+            await scanService.rescanFolder(id);
+          }
+        },
+      );
       AppLogger.instance.info(
         'Library',
         'Library opened successfully at schema v$kLibrarySchemaVersion',
@@ -247,6 +273,19 @@ class AppBootstrap {
         factories.createTrayService?.call() ?? platform.tray;
     final WindowService windowService =
         factories.createWindowService?.call() ?? platform.window;
+    final StartupService startupService =
+        factories.createStartupService?.call() ?? platform.startup;
+    final startupController = StartupSettingsController(
+      startupService: startupService,
+    );
+    unawaited(startupController.refresh());
+
+    final folderWatcher = LibraryFolderWatcher(
+      rescanFolder: scanService.rescanFolder,
+      isScanRunning: () => scanService.isScanning,
+      availabilityService: folderAvailabilityService,
+      enabled: settingsStore.settings.watchLibraryFolders,
+    );
 
     final shutdownCoordinator = AppShutdownCoordinator(
       sessionSaver: sessionSaver,
@@ -256,6 +295,9 @@ class AppBootstrap {
       sleepInhibitor: sleepInhibitor,
       trayService: trayService,
       windowService: windowService,
+      singleInstanceService: singleInstanceService,
+      folderWatcher: folderWatcher,
+      folderAvailabilityService: folderAvailabilityService,
     );
 
     final mediaSessionController = MediaSessionController(
@@ -282,6 +324,18 @@ class AppBootstrap {
     );
     await trayWindowController.init();
 
+    final effectiveStartMinimized =
+        launchArgs.startMinimized || settingsStore.settings.startMinimized;
+    if (effectiveStartMinimized) {
+      await trayWindowController.applyStartMinimized();
+    }
+
+    final openFilesHandler = OpenFilesHandler(
+      repository: repository,
+      controller: controller,
+      settingsStore: settingsStore,
+    );
+
     final DatabaseStartupReport? startupReport = repository is SqliteLibraryRepository
         ? repository.startupReport
         : null;
@@ -299,6 +353,8 @@ class AppBootstrap {
         controller: controller,
         repository: repository,
         scanService: scanService,
+        folderAvailabilityService: folderAvailabilityService,
+        folderWatcher: folderWatcher,
         settingsStore: settingsStore,
         glassController: glassController,
         localeController: localeController,
@@ -333,6 +389,11 @@ class AppBootstrap {
           }
         },
         onOpenFolder: folderOpener,
+        singleInstanceService: singleInstanceService,
+        startupController: startupController,
+        openFilesHandler: openFilesHandler,
+        initialOpenFilePaths: launchArgs.filePaths,
+        startMinimized: effectiveStartMinimized,
       ),
     );
   }

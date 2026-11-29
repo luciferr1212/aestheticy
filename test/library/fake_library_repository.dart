@@ -95,6 +95,20 @@ class FakeLibraryRepository implements LibraryRepository {
   }
 
   @override
+  Future<Track?> findTrackByPath(String path) async {
+    final exact = _tracks[path];
+    if (exact != null) return exact;
+    final key = FilePathUtils.canonicalKey(path);
+    if (key.isEmpty) return null;
+    for (final track in _tracks.values) {
+      if (FilePathUtils.canonicalKey(track.path) == key) {
+        return track;
+      }
+    }
+    return null;
+  }
+
+  @override
   Future<List<AlbumSummary>> listAlbums({int? limit, int? offset}) async => [];
 
   /// Optional hook for [listAlbumsByArtistKey].

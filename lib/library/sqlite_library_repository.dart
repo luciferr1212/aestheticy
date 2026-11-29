@@ -510,6 +510,9 @@ class SqliteLibraryRepository implements LibraryRepository {
   Future<int> trackCount() => _tracks.trackCount();
 
   @override
+  Future<Track?> findTrackByPath(String path) => _tracks.findTrackByPath(path);
+
+  @override
   Future<void> mergeArtists(
     String sourceKey,
     String targetKey, {

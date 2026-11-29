@@ -235,7 +235,10 @@ class _QueueRowState extends State<QueueRow> {
                         const SizedBox(width: 8),
 
                         // Favorite button
-                        QueueFavoriteButton(path: source.uri),
+                        QueueFavoriteButton(
+                          path: source.uri,
+                          isTransient: source.isTransient,
+                        ),
                       ],
                       const SizedBox(width: 4),
 
@@ -344,8 +347,15 @@ class QueueFavoriteButton extends StatelessWidget {
   /// Track path/URI.
   final String path;
 
+  /// Whether the track is transient (not in library).
+  final bool isTransient;
+
   /// Creates a [QueueFavoriteButton].
-  const QueueFavoriteButton({super.key, required this.path});
+  const QueueFavoriteButton({
+    super.key,
+    required this.path,
+    this.isTransient = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -355,13 +365,16 @@ class QueueFavoriteButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: collections,
       builder: (context, _) {
-        final isFav = collections.isFavorite(path);
+        final isFav = !isTransient && collections.isFavorite(path);
         return Tooltip(
-          message:
-              isFav ? context.t('track.unfavorite') : context.t('track.favorite'),
+          message: isTransient
+              ? context.t('track.notInLibrary')
+              : (isFav
+                  ? context.t('track.unfavorite')
+                  : context.t('track.favorite')),
           child: InkResponse(
             radius: 12,
-            onTap: () => collections.toggleFavorite(path),
+            onTap: isTransient ? null : () => collections.toggleFavorite(path),
             child: SizedBox(
               width: 24,
               height: 24,
@@ -369,7 +382,9 @@ class QueueFavoriteButton extends StatelessWidget {
                 child: Icon(
                   isFav ? Icons.favorite : Icons.favorite_border,
                   size: 16,
-                  color: isFav ? AppColors.accent : AppColors.textMuted,
+                  color: isTransient
+                      ? AppColors.textMuted.withValues(alpha: 0.4)
+                      : (isFav ? AppColors.accent : AppColors.textMuted),
                 ),
               ),
             ),

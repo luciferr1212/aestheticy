@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'media_session_service.dart';
 import 'sleep_inhibitor.dart';
+import 'startup_service.dart';
 import 'tray_service.dart';
 import 'window_service.dart';
 
@@ -191,6 +192,7 @@ class FakeWindowService implements WindowService {
   WindowGeometry currentGeometry;
   bool isAlwaysOnTopState = false;
   bool isResizableState = true;
+  bool isMinimizedState = false;
   DisplaySizeProvider displaySizeProvider;
 
   /// Creates a [FakeWindowService] with optional geometry and display size provider.
@@ -238,6 +240,24 @@ class FakeWindowService implements WindowService {
   Future<void> focus() async {
     calls.add('focus');
     isFocused = true;
+  }
+
+  @override
+  Future<void> minimize() async {
+    calls.add('minimize');
+    isMinimizedState = true;
+  }
+
+  @override
+  Future<void> restore() async {
+    calls.add('restore');
+    isMinimizedState = false;
+  }
+
+  @override
+  Future<bool> isMinimized() async {
+    calls.add('isMinimized');
+    return isMinimizedState;
   }
 
   @override
@@ -317,5 +337,39 @@ class FakeWindowService implements WindowService {
     calls.add('dispose');
     isDisposed = true;
     await _closeController.close();
+  }
+}
+
+/// Test fake recording interactions with [StartupService].
+class FakeStartupService implements StartupService {
+  final List<String> calls = [];
+  bool supported;
+  bool blockedInDebugMode;
+  bool enabledState;
+
+  FakeStartupService({
+    this.supported = true,
+    this.blockedInDebugMode = false,
+    this.enabledState = false,
+  });
+
+  @override
+  bool get isSupported => supported;
+
+  @override
+  bool get isBlockedInDebugMode => blockedInDebugMode;
+
+  @override
+  Future<bool> isEnabled() async {
+    calls.add('isEnabled');
+    return enabledState;
+  }
+
+  @override
+  Future<bool> setEnabled(bool enabled) async {
+    calls.add('setEnabled($enabled)');
+    if (!supported) return false;
+    enabledState = enabled;
+    return true;
   }
 }

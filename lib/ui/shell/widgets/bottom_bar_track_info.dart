@@ -109,7 +109,10 @@ class BottomBarTrackInfo extends StatelessWidget {
                             ),
                             if (hasTrack && !compact) ...[
                               const SizedBox(width: 4),
-                              PlayerFavoriteButton(path: current.uri),
+                              PlayerFavoriteButton(
+                                path: current.uri,
+                                isTransient: current.isTransient,
+                              ),
                             ],
                           ],
                         ),
@@ -117,6 +120,7 @@ class BottomBarTrackInfo extends StatelessWidget {
                         Builder(
                           builder: (context) {
                             final canLink = hasTrack &&
+                                !current.isTransient &&
                                 rawArtist != null &&
                                 rawArtist.trim().isNotEmpty &&
                                 navigator != null;

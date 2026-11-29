@@ -35,6 +35,9 @@ enum PlaybackState {
 /// optional consumer metadata the engine carries through but does not
 /// interpret.
 class AudioSource {
+  /// Extra metadata key marking a track opened outside the user's library.
+  static const String kTransientExtraKey = 'isTransient';
+
   /// The URI of the audio resource.
   final String uri;
 
@@ -42,6 +45,9 @@ class AudioSource {
   ///
   /// The engine ignores these; they are carried through for the UI.
   final Map<String, String>? extras;
+
+  /// Whether this source represents a transient track not present in the library.
+  bool get isTransient => extras?[kTransientExtraKey] == 'true';
 
   /// Creates an [AudioSource] pointing at [uri].
   const AudioSource(this.uri, {this.extras});

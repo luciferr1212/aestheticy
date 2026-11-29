@@ -23,6 +23,7 @@ class WindowLifecycleCoordinator {
   final TrayWindowController? trayWindowController;
   final TrayService? trayService;
   final SessionSaver? sessionSaver;
+  final VoidCallback? onAppResumed;
   final bool Function() isMounted;
 
   StreamSubscription<void>? _windowCloseSub;
@@ -38,6 +39,7 @@ class WindowLifecycleCoordinator {
     this.trayWindowController,
     this.trayService,
     this.sessionSaver,
+    this.onAppResumed,
   });
 
   /// Registers the window close listener and [AppLifecycleListener].
@@ -70,6 +72,7 @@ class WindowLifecycleCoordinator {
       onPause: () {
         sessionSaver?.saveSnapshotSync();
       },
+      onResume: onAppResumed,
     );
   }
 

@@ -23,14 +23,17 @@
 - **FX1b (Handwritten Welcome Intro):** Built pure-Dart pen engine (`HersheyTextLayout` with uniform Catmull-Rom smoothing over read-only `hershey_script_font.dart`, `IntroTimeline` normal 3.8 s & `reduceMotion` 1.6 s, `IntroLayoutMath` LTR/RTL centering with descender clearance) and blur-free `IntroOverlay` (`IntroPenPath` cached metrics + pen-lift pauses, `IntroPenTextPainter` with pen tip, `ShaderMask` wipe fallback for Arabic/Unicode, click/`Esc`/`Enter` 200 ms skip leaving `Space`/media keys untouched); integrated once-per-launch above `AppShell` in `AestheticyApp` (main window only, `introEnabled` override for tests), added `AppSettings.showIntro` (default `true`, versioned JSON) + Settings toggle + EN/AR strings, added `THIRD_PARTY_LICENSES`, and covered with 88 unit/widget/integration tests under `test/ui/intro/`.
 - **FX2 (Queue presentation — collapsible earlier rows):** Updated shared `QueueContent` and `QueueView`/`QueueRow` so entries before `currentIndex` collapse by default behind a calm session-scoped `"Earlier in the queue (N)"` row (`queue_earlier_toggle`, transform/opacity animation respecting `reduceMotion`) without altering playback, `PlaybackQueue`, or `PlayRecorder`; mapped visible indices back to real queue indices for play/drag/delete/`Alt+Up`/`Alt+Down`, excluded collapsed rows from `Up`/`Down`/`Ctrl+A`/`Shift` selection, prevented scroll jumps on track change, replaced `queue.itemCount` with plural-safe upcoming count strings + expanded-state total tooltip (`en` + `ar`), and added full EN/AR compact & full-page tests in `test/ui/queue/queue_earlier_section_test.dart`.
 - **QW1 done (Output device loss & stream quality badge):** Added `pauseOnDeviceLoss` (`AppSettings` + Settings toggle + `PlaybackController` immediate pause behind `AudioEngine.deviceLossStream`), non-blocking disconnect notice + `OutputDevicePickerDialog`, `AudioErrorCode.deviceUnavailable` immediate-pause handling, pure-Dart `AudioQualityClassifier` (`Lossless` / `Hi-Res` / `DSD` excluding lossy/unknown), localized `AudioQualityBadge` + `BottomBarQualityBadge` in Now Playing and wide `BottomNowPlayingBar` (hidden cleanly on narrow widths), `docs/audio.md`, and unit/widget coverage (`device_loss_test.dart`, `device_loss_notice_test.dart`, `audio_quality_classifier_test.dart`, `quality_badge_test.dart`).
+- **REL1 done (Windows installer, portable zip & release workflow):** Added `installer/aestheticy.iss` (fixed AppId `{93B57A42-31F4-4869-8223-6B14D2241710}`, `PrivilegesRequired=lowest`, x64, optional desktop & per-user `Open with` tasks, safe uninstall preserving `%APPDATA%` user data), `.github/workflows/release-windows.yml` (tagged `v*` draft release + `workflow_dispatch`, app-local VC++ runtime DLL deployment, portable zip, `ISCC.exe` installer build, guarded signing TODO placeholder, `SHA256SUMS.txt`), `docs/RELEASING.md`, and `test/architecture/release_packaging_test.dart` (`build-windows.yml` unchanged).
+- **QW3a done (Open-with, single instance, start with Windows):** Added `LaunchArgs.parse`, `LocalSingleInstanceService` (`instance.lock` exclusive file lock + loopback `ServerSocket` + atomic `instance.json` token IPC), `WindowService.minimize`/`restore`/`isMinimized` and `TrayWindowController.showAndBringToFront`/`applyStartMinimized`, `OpenFilesHandler` + `AudioSource.isTransient` (no `library.db` or `play_events` writes, dropped on session save/restore, disabled library actions with localized `"Not in your library"` tooltips), `WindowsStartupService` (`reg.exe` via injectable `ProcessRunner`, blocked in debug mode) + `StartupSettingsController`, `AppSettings` (`openFilesBehavior`, `startMinimized`) + `SettingsStore` v2 migration, `SettingsGeneralSection`, and unit/widget tests (`launch_args_test.dart`, `single_instance_test.dart`, `windows_startup_service_test.dart`, `open_files_and_transient_test.dart`).
+- **QW2a done (Unavailable folders, folder watching, library health):** Added in-memory `FolderAvailabilityService` + `FolderAvailabilityScope` (`existsSync` + `listSync` root probe before scans, unavailable DB preservation & `TrackTable` dimming/`"Unavailable"` badge/tooltip/unplayable state, `onResume` focus re-check + `30 s` unavailable-only timer + auto incremental rescan on recovery); verified adds/updates precede removals in `LibraryScanner.scan` and added the `>50%` & `>20` missing-track safety valve (`needsReview`) + `ScanService.rescanFolder`/`removeMissingTracksForFolder`; added `LibraryFolderWatcher` (recursive `Directory.watch`, `3 s` debounce coalescing, `.tmp`/`.part`/`.crdownload` + non-audio ignore, `1 s` two-check size stability, scan pause + single follow-up, once-logged fallback rescan on watcher errors, clean disposal) + `watchLibraryFolders` (`SettingsStore` v3 migration, `app_settings_codec.dart` split); built Settings -> Library health panel (`library_health_service.dart`, `SettingsLibraryHealthControls` with database-only confirmation dialog and 200-row `"Show more"` pagination, EN+AR parity); and added `folder_availability_and_safety_test.dart`, `folder_watcher_test.dart` (with real SQLite move/rename relink favorites integration test), and `library_health_ui_test.dart`.
 
 ## NOT DONE (In Order)
 1. Prompt 9D (Recommended, Smart playlists).
 2. Quick wins.
 3. Logic audit.
-4. Open-with + drag-drop + single instance.
+4. Drag-drop (Open-with, single instance & start with Windows done in QW3a).
 5. UI redesign.
-6. Installer + auto-update + signing.
+6. Auto-update + signing (installer & draft release workflow done in REL1).
 7. Long soak test.
 8. v1.0.
 
@@ -44,6 +47,9 @@
 - [ADR 0007](decisions/0007-composition-root.md): Composition root under `lib/app/` (`AppBootstrap`, `AppServices`, `WindowLifecycleCoordinator`) with slim 60-line `main.dart`.
 - [ADR 0008](decisions/0008-platform-layer.md): Cross-OS `PlatformServices` selector, `FileAssociationService`, no-op fallbacks, and typed `FeatureFlags` backed by hidden `AppSettings.featureFlags`.
 - [ADR 0009](decisions/0009-architecture-tests.md): Automated architecture guards for file-size budget, UI layer boundaries, controller-only queue mutations, and Windows platform isolation.
+- [ADR 0010](decisions/0010-windows-installer-and-release-workflow.md): Windows per-user Inno Setup installer (fixed AppId `{93B57A42-31F4-4869-8223-6B14D2241710}`), portable zip (using `%APPDATA%`, no separate portable-data mode), app-local VC++ runtime DLLs, and draft-release CI workflow.
+- [ADR 0011](decisions/0011-single-instance-loopback-and-file-lock.md): File lock + loopback TCP single-instance IPC without external packages, transient Open-with track isolation (disabled library UI + dropped from session/history), and debug-guarded Windows Run registry autostart.
+- [ADR 0012](decisions/0012-folder-availability-watching-and-safety-valve.md): In-memory folder availability tracking with unavailable-only 30s polling, >50% & >20 bulk-removal safety valve, debounced recursive `Directory.watch` with 1s size-stability gating, and Settings -> Library health controls.
 - Unified album identity uses `AlbumIdentity` (`album + normalized albumArtist` with `artist` fallback, or `track::<path>` for untagged singles) across SQLite queries, `CoverCache`, `ReleaseKindClassifier`, and UI views.
 - M3U export validates targets before any disk write (`FilePicker.getDirectoryPath` rather than `FilePicker.saveFile` which eagerly writes bytes on Windows), enforces `.m3u`/`.m3u8`, refuses audio/existing non-playlist targets, requires localized overwrite confirmation, and writes atomically via temp sibling + flush + rename.
 - Display-only artist translations live in `ArtistNameStore` (`artist_names.json`) and never mutate library merge aliases.
@@ -54,12 +60,12 @@
 Guarded by `test/architecture/no_silent_catch_test.dart` (`kSilentCatchAllowlist = {}`). Every `catch` and `on` clause in `lib/` is classified below without fragile line numbers:
 
 ### Summary
-- **Total `catch` / `on` clauses in `lib/`:** 261 (`kSilentCatchAllowlist = {}`)
-- **Class `(a)` safe ignore (`// ignore-silent:`):** 38
-- **Class `(b)` log & recover / surface to user:** 182 (logged via `AppLogger`, with safe fallback recovery and/or `ErrorPresenter`/`onError` feedback where user-visible)
+- **Total `catch` / `on` clauses in `lib/`:** 273 (`kSilentCatchAllowlist = {}`)
+- **Class `(a)` safe ignore (`// ignore-silent:`):** 39
+- **Class `(b)` log & recover / surface to user:** 193 (logged via `AppLogger`, with safe fallback recovery and/or `ErrorPresenter`/`onError` feedback where user-visible)
 - **Class `(c)` log, roll back / clean up & `rethrow` to outer boundary:** 41 (39 runtime boundaries + 2 `SimulatedCrashException` test hooks)
 
-### Class `(a)` — `// ignore-silent:` Uses (38)
+### Class `(a)` — `// ignore-silent:` Uses (39)
 | File | Count | Reason |
 | --- | --- | --- |
 | `lib/diagnostics/app_logger.dart` | 7 | `AppLogger` internal guards that cannot recurse (`init` fallback, `customSink` sink write, `flush` write, rotation length check, expired archive deletion, archive rename/rotation, optional recent log cache read) |
@@ -69,6 +75,7 @@ Guarded by `test/architecture/no_silent_catch_test.dart` (`kSilentCatchAllowlist
 | `lib/features/lyrics/lyrics_cache.dart` | 5 | Optional lyrics disk cache (`read` miss, stale file delete before atomic rename, non-blocking cache write, cached JSON parse miss, corrupt temp file delete) |
 | `lib/features/persistence/atomic_file_writer.dart` | 4 | Deleting temporary staging file created by `AtomicFileWriter` |
 | `lib/features/persistence/versioned_json_store.dart` | 1 | Deleting temporary backup file created by `VersionedJsonStoreHelper` |
+| `lib/library/folder_watcher_service.dart` | 1 | `_startWatcher` delegates synchronously thrown stream-open errors to `_handleWatcherFailure`, which logs once per folder via `AppLogger` |
 | `lib/library/cover_cache.dart` | 5 | Optional cover cache (`stat`/entry lookup miss 3x, deleting stale cache file before atomic rename retry 2x) |
 | `lib/library/sqlite/database_protection.dart` | 2 | Closing SQLite handle after `quick_check` completes/fails; deleting temporary `.restoring-*` staging file created by `prepareUserDataDb` |
 | `lib/library/sqlite/legacy_userdata_migrator.dart` | 2 | Deleting partial temporary backup file before checkpoint fallback; rolling back already-failing userdata copy transaction |

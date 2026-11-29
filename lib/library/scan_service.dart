@@ -2,11 +2,13 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import 'package:aestheticy/core/result.dart';
 import 'package:aestheticy/diagnostics/app_logger.dart';
+import 'package:aestheticy/library/folder_availability_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/library_scanner.dart';
 import 'package:aestheticy/library/models.dart';
@@ -19,6 +21,9 @@ class ScanService extends ChangeNotifier {
 
   /// The active scanner instance.
   final LibraryScanner scanner;
+
+  /// Optional in-memory availability service shared with UI and watchers.
+  final FolderAvailabilityService? availabilityService;
 
   final StreamController<ScanProgress> _progressController =
       StreamController<ScanProgress>.broadcast();
@@ -33,7 +38,12 @@ class ScanService extends ChangeNotifier {
   ScanService({
     required this.repository,
     LibraryScanner? scanner,
-  }) : scanner = scanner ?? LibraryScanner(repository: repository);
+    this.availabilityService,
+  }) : scanner = scanner ??
+            LibraryScanner(
+              repository: repository,
+              availabilityService: availabilityService,
+            );
 
   /// Current progress state of the active or most recent scan.
   ScanProgress get currentProgress => _currentProgress;
@@ -87,6 +97,7 @@ class ScanService extends ChangeNotifier {
   /// all library views refresh without flicker.
   Future<void> removeFolder(int folderId) async {
     await repository.removeFolder(folderId);
+    availabilityService?.removeFolderState(folderId);
     _libraryVersion++;
     if (!_disposed) {
       notifyListeners();
@@ -108,6 +119,69 @@ class ScanService extends ChangeNotifier {
     } finally {
       _finishScanSession();
     }
+  }
+
+  /// Rescans a single registered library folder identified by [folderId].
+  Future<void> rescanFolder(int folderId) async {
+    if (_isScanning) return;
+    final folders = await repository.listFolders();
+    final target = folders.where((f) => f.id == folderId).firstOrNull;
+    if (target == null) return;
+
+    _isScanning = true;
+    _isCancelled = false;
+    _currentProgress = const ScanProgress();
+    notifyListeners();
+
+    try {
+      await _scanFolders([target]);
+    } finally {
+      _finishScanSession();
+    }
+  }
+
+  /// Removes tracks in [folderId] whose source files no longer exist on disk
+  /// from the library database (never deletes any filesystem files).
+  ///
+  /// Refuses removal if the folder root itself is currently unavailable.
+  Future<int> removeMissingTracksForFolder(int folderId) async {
+    final folders = await repository.listFolders();
+    final folder = folders.where((f) => f.id == folderId).firstOrNull;
+    if (folder == null) return 0;
+
+    final available = availabilityService != null
+        ? await availabilityService!.checkFolder(folder)
+        : scanner.folderProbe(folder.path);
+    if (!available) {
+      AppLogger.instance.warn(
+        'ScanService',
+        'Refusing to remove missing tracks for unavailable folder: ${folder.path}',
+      );
+      return 0;
+    }
+
+    final existing = await repository.existingFiles(folderId);
+    final missingPaths = <String>[];
+    for (final path in existing.keys) {
+      if (!File(path).existsSync()) {
+        missingPaths.add(path);
+      }
+    }
+
+    availabilityService?.clearNeedsReview(folderId);
+
+    if (missingPaths.isEmpty) {
+      return 0;
+    }
+
+    await repository.removeTracksByPath(missingPaths);
+    await repository.reconcileTrackIdentities(markUnmatchedMissing: true);
+    await repository.rebuildArtistLinks();
+    _libraryVersion++;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    return missingPaths.length;
   }
 
   /// Cancels any currently executing scan.

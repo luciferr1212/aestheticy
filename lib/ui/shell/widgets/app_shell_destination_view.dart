@@ -4,12 +4,15 @@ import '../../../audio/audio_engine.dart';
 import '../../../audio/playback_controller.dart';
 import '../../../features/audio_lab/audio_lab_screen.dart';
 import '../../../features/collections/user_collections.dart';
+import '../../../features/integration/startup_settings_controller.dart';
 import '../../../features/integration/tray_window_controller.dart';
 import '../../../features/session/session_store.dart';
 import '../../../features/wrapped/recap.dart';
 import '../../../library/album_identity.dart';
+import '../../../library/folder_availability_service.dart';
 import '../../../library/library_repository.dart';
 import '../../../library/models.dart';
+import '../../../library/scan_service.dart';
 import '../../artist_names/artist_name_store.dart';
 import '../../audio_panels/audio_panels_view.dart';
 import '../../audio_panels/eq_controller.dart';
@@ -74,6 +77,9 @@ class AppShellDestinationView extends StatelessWidget {
   /// Optional tray & window close controller.
   final TrayWindowController? trayWindowController;
 
+  /// Optional OS startup autostart controller.
+  final StartupSettingsController? startupController;
+
   /// Optional session store used by the Home screen.
   final SessionStore? sessionStore;
 
@@ -88,6 +94,12 @@ class AppShellDestinationView extends StatelessWidget {
 
   /// Optional folder opener callback for export success notifications.
   final Future<void> Function(String path)? onOpenFolder;
+
+  /// Optional scan service for Settings library health actions.
+  final ScanService? scanService;
+
+  /// Optional folder availability service for Settings library health status.
+  final FolderAvailabilityService? availabilityService;
 
   /// Callback to add a music folder from the welcome state.
   final VoidCallback onAddFolder;
@@ -113,11 +125,14 @@ class AppShellDestinationView extends StatelessWidget {
     this.artistNameStore,
     this.eqController,
     this.trayWindowController,
+    this.startupController,
     this.sessionStore,
     this.homeClock,
     this.statsClock,
     this.directoryPicker,
     this.onOpenFolder,
+    this.scanService,
+    this.availabilityService,
   });
 
   @override
@@ -244,6 +259,9 @@ class AppShellDestinationView extends StatelessWidget {
           eqController: eqController,
           onOpenFolders: onOpenFolders,
           trayWindowController: trayWindowController,
+          startupController: startupController,
+          scanService: scanService,
+          availabilityService: availabilityService,
         );
       case AppDestination.audioPanels:
         return AudioPanelsView(

@@ -19,6 +19,9 @@ import 'package:aestheticy/ui/shell/app_navigator.dart';
 
 class _FakeSearchRepo implements LibraryRepository {
   @override
+  Future<Track?> findTrackByPath(String path) async => null;
+
+  @override
   UserDataAccessMode get userDataAccessMode => UserDataAccessMode.normal;
   List<Track> tracksToReturn = [];
   List<AlbumSummary> albumsToReturn = [];

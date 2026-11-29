@@ -8,6 +8,7 @@ import 'package:aestheticy/audio/playback_controller.dart';
 import 'package:aestheticy/audio/playback_queue.dart';
 import 'package:aestheticy/features/audio_lab/audio_lab_screen.dart';
 import 'package:aestheticy/library/library_repository.dart';
+import 'package:aestheticy/library/library_scanner.dart';
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/scan_service.dart';
 import 'package:aestheticy/library/sqlite_library_repository.dart';
@@ -27,8 +28,32 @@ import 'package:aestheticy/library/track_identity_models.dart';
 import 'package:aestheticy/ui/shell/sidebar.dart';
 import 'package:aestheticy/ui/theme/app_theme.dart';
 
+class _PausingTestScanner extends LibraryScanner {
+  final Completer<void> _gate = Completer<void>();
+
+  _PausingTestScanner({required super.repository});
+
+  @override
+  void cancel() {
+    if (!_gate.isCompleted) {
+      _gate.complete();
+    }
+    super.cancel();
+  }
+
+  @override
+  Stream<ScanProgress> scan(dynamic folder) async* {
+    yield const ScanProgress(found: 10, processed: 3, done: false);
+    await _gate.future;
+    yield const ScanProgress(found: 10, processed: 3, done: true);
+  }
+}
+
 /// Fake repository capable of returning large synthetic datasets for virtualization tests.
 class FakeVirtualLibraryRepository implements LibraryRepository {
+  @override
+  Future<Track?> findTrackByPath(String path) async => null;
+
   @override
   UserDataAccessMode get userDataAccessMode => UserDataAccessMode.normal;
   final int fakeAlbumCount;
@@ -410,13 +435,14 @@ void main() {
 
     Widget createTestShell({
       LibraryRepository? customRepo,
+      ScanService? customScanService,
       String language = 'en',
       VoidCallback? onTrackInfoBuild,
       Future<String?> Function()? directoryPicker,
     }) {
       final effectiveRepo = customRepo ?? repository;
-      final effectiveScanService =
-          customRepo != null ? ScanService(repository: customRepo) : scanService;
+      final effectiveScanService = customScanService ??
+          (customRepo != null ? ScanService(repository: customRepo) : scanService);
 
       return GlassScope(
         controller: glassController,
@@ -763,12 +789,19 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      final pausingScanner = _PausingTestScanner(repository: repository);
+      final testScanService = ScanService(
+        repository: repository,
+        scanner: pausingScanner,
+      );
+      addTearDown(testScanService.dispose);
+
       await repository.addFolder('C:\\Music');
-      await tester.pumpWidget(createTestShell());
+      await tester.pumpWidget(createTestShell(customScanService: testScanService));
       await tester.pumpAndSettle();
 
       // Trigger a rescan
-      unawaited(scanService.rescanAll());
+      unawaited(testScanService.rescanAll());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -779,7 +812,7 @@ void main() {
       await tester.tap(cancelButton);
       await tester.pumpAndSettle();
 
-      expect(scanService.isScanning, isFalse);
+      expect(testScanService.isScanning, isFalse);
     });
 
     testWidgets(

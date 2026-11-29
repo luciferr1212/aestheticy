@@ -26,6 +26,9 @@ class FailingMergeRepository implements LibraryRepository {
   FailingMergeRepository(this._inner);
 
   @override
+  Future<Track?> findTrackByPath(String path) => _inner.findTrackByPath(path);
+
+  @override
   UserDataAccessMode get userDataAccessMode => _inner.userDataAccessMode;
 
   bool shouldThrow = false;

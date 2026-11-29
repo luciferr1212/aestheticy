@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import '../../diagnostics/app_logger.dart';
+import '../../library/folder_availability_service.dart';
+import '../../library/folder_watcher_service.dart';
 import '../../platform/media_session_service.dart';
+import '../../platform/single_instance_service.dart';
 import '../../platform/sleep_inhibitor.dart';
 import '../../platform/tray_service.dart';
 import '../../platform/window_service.dart';
@@ -22,6 +25,9 @@ class AppShutdownCoordinator {
   final SleepInhibitor? sleepInhibitor;
   final TrayService? trayService;
   final WindowService? windowService;
+  final SingleInstanceService? singleInstanceService;
+  final LibraryFolderWatcher? folderWatcher;
+  final FolderAvailabilityService? folderAvailabilityService;
 
   bool _isShuttingDown = false;
   bool _hasShutdown = false;
@@ -36,6 +42,9 @@ class AppShutdownCoordinator {
     this.sleepInhibitor,
     this.trayService,
     this.windowService,
+    this.singleInstanceService,
+    this.folderWatcher,
+    this.folderAvailabilityService,
   }) : logger = logger ?? AppLogger.instance;
 
   /// Whether shutdown has completed.
@@ -88,6 +97,15 @@ class AppShutdownCoordinator {
         if (windowService != null) {
           await windowService!.setFullScreen(false);
         }
+      }),
+      _runStep('Step 8 (single instance release)', () async {
+        if (singleInstanceService != null) {
+          await singleInstanceService!.dispose();
+        }
+      }),
+      _runStep('Step 9 (folder watch & availability cleanup)', () async {
+        folderWatcher?.dispose();
+        folderAvailabilityService?.dispose();
       }),
     ]);
     parallelSw.stop();

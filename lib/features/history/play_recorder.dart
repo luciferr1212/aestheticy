@@ -227,6 +227,7 @@ class PlayRecorder {
   }
 
   void _startSession(AudioSource source) {
+    if (source.isTransient) return;
     int? durMs;
     final extras = source.extras;
     if (extras != null && extras.containsKey('durationMs')) {

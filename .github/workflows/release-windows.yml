@@ -1,0 +1,295 @@
+name: Release Windows
+
+# Triggers: push of version tags (v*) or manual workflow_dispatch run.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      # 1. Check out the repository code.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Install Flutter (pinned to 3.47.9 on stable channel) with caching enabled.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+
+      # 3. Verify tag version matches pubspec.yaml (or resolve pubspec version on dispatch).
+      - name: Resolve and verify release version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pubspecLine = Get-Content pubspec.yaml | Where-Object { $_ -match '^\s*version:\s*' } | Select-Object -First 1
+          if (-not $pubspecLine) {
+            throw "Could not find a version field in pubspec.yaml."
+          }
+          $pubspecRaw = ($pubspecLine -replace '^\s*version:\s*', '').Trim().Trim('"', "'")
+          $pubspecSemver = ($pubspecRaw -split '\+')[0]
+
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+            if ($tagVersion -ne $pubspecRaw -and $tagVersion -ne $pubspecSemver) {
+              throw "Tag version '$tagVersion' (from '$env:GITHUB_REF_NAME') does not match pubspec.yaml version '$pubspecRaw' (base '$pubspecSemver')."
+            }
+            $releaseVersion = $tagVersion
+          } else {
+            $releaseVersion = $pubspecSemver
+          }
+
+          if ($pubspecRaw -match '^(\d+)\.(\d+)\.(\d+)(?:\+(\d+))?') {
+            $buildNum = if ($Matches[4]) { $Matches[4] } else { '0' }
+            $numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$buildNum"
+          } else {
+            $numericVersion = '0.0.0.0'
+          }
+
+          Write-Host "Resolved release version: $releaseVersion (numeric: $numericVersion, pubspec: $pubspecRaw)"
+          "version=$releaseVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "numeric_version=$numericVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      # 4. Download all Dart/Flutter dependencies.
+      - name: Install dependencies
+        run: flutter pub get
+
+      # 5. Run static analysis to catch code issues.
+      - name: Analyze code
+        run: flutter analyze
+
+      # 6. Run the full unit and widget test suite.
+      - name: Run full test suite
+        run: flutter test
+
+      # 7. Set up Rust toolchain for smtc_windows native bridge.
+      - name: Set up Rust toolchain
+        run: |
+          rustup update stable
+          rustup default stable
+
+      # 8. Build the Windows release executable.
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      # 9. Deploy app-local VC++ runtime DLLs next to aestheticy.exe if missing.
+      - name: Ensure app-local VC++ runtime DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releaseDir = "build/windows/x64/runner/Release"
+          if (-not (Test-Path (Join-Path $releaseDir "aestheticy.exe"))) {
+            throw "Expected executable not found at $releaseDir\aestheticy.exe"
+          }
+
+          $requiredDlls = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')
+          $missing = $requiredDlls | Where-Object { -not (Test-Path (Join-Path $releaseDir $_)) }
+          if (-not $missing) {
+            Write-Host "All VC++ runtime DLLs already exist in $releaseDir."
+            exit 0
+          }
+
+          $searchRoots = @()
+          if ($env:VCToolsRedistDir -and (Test-Path $env:VCToolsRedistDir)) {
+            $searchRoots += $env:VCToolsRedistDir
+          }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+            $vsPaths = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            foreach ($vsPath in $vsPaths) {
+              $redistBase = Join-Path $vsPath "VC\Redist\MSVC"
+              if (Test-Path $redistBase) {
+                $searchRoots += $redistBase
+              }
+            }
+          }
+          foreach ($pf in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+            if ($pf) {
+              $vsGlob = Join-Path $pf "Microsoft Visual Studio\*\*\VC\Redist\MSVC"
+              $searchRoots += (Get-Item -Path $vsGlob -ErrorAction SilentlyContinue).FullName
+            }
+          }
+          $searchRoots = $searchRoots | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+
+          if (-not $searchRoots) {
+            throw "VC++ redist directory not found on runner. Missing DLLs: $($missing -join ', ')"
+          }
+
+          $crtDirs = foreach ($root in $searchRoots) {
+            Get-ChildItem -Path $root -Directory -Recurse -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.Name -like 'Microsoft.VC*.CRT' -and
+                $_.FullName -match '\\x64\\' -and
+                $_.FullName -notmatch '\\onecore\\' -and
+                $_.FullName -notmatch '\\debug_nonredist\\'
+              }
+          }
+          $crtDirs = $crtDirs | Sort-Object FullName -Descending
+
+          foreach ($dll in $missing) {
+            $sourceFile = $null
+            foreach ($dir in $crtDirs) {
+              $candidate = Join-Path $dir.FullName $dll
+              if (Test-Path $candidate) {
+                $sourceFile = $candidate
+                break
+              }
+            }
+            if (-not $sourceFile) {
+              throw "Required VC++ runtime DLL '$dll' was not found under VC redist roots: $($searchRoots -join '; ')"
+            }
+            Copy-Item -Path $sourceFile -Destination (Join-Path $releaseDir $dll) -Force
+            Write-Host "Copied $dll from $sourceFile"
+          }
+
+          $stillMissing = $requiredDlls | Where-Object { -not (Test-Path (Join-Path $releaseDir $_)) }
+          if ($stillMissing) {
+            throw "Failed to deploy VC++ runtime DLLs: $($stillMissing -join ', ')"
+          }
+
+      # 10. Stage portable folder and create portable zip archive.
+      - name: Stage portable build and zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ steps.version.outputs.version }}"
+          $releaseDir = "build/windows/x64/runner/Release"
+          $portableFolderName = "Aestheticy-$version-portable"
+          $portableDir = Join-Path "build/portable" $portableFolderName
+          $assetsDir = "build/release-assets"
+          $zipPath = Join-Path $assetsDir "$portableFolderName.zip"
+
+          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+          New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
+          Copy-Item -Path (Join-Path $releaseDir "*") -Destination $portableDir -Recurse -Force
+          Compress-Archive -Path $portableDir -DestinationPath $zipPath -Force
+
+          if (-not (Test-Path $zipPath)) {
+            throw "Failed to create portable zip at $zipPath"
+          }
+          Write-Host "Created portable zip: $zipPath"
+
+      # 11. Compile the Inno Setup installer (installing Inno Setup via Chocolatey if needed).
+      - name: Compile Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ steps.version.outputs.version }}"
+          $numericVersion = "${{ steps.version.outputs.numeric_version }}"
+
+          function Find-Iscc {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { return $cmd.Source }
+            foreach ($candidate in @(
+              (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+              (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+            )) {
+              if (Test-Path $candidate) { return $candidate }
+            }
+            return $null
+          }
+
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            Write-Host "ISCC.exe not found; installing Inno Setup via Chocolatey..."
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) {
+              throw "choco install innosetup failed with exit code $LASTEXITCODE."
+            }
+            $iscc = Find-Iscc
+          }
+
+          if (-not $iscc) {
+            throw "ISCC.exe still not found after Inno Setup installation."
+          }
+
+          Write-Host "Using ISCC: $iscc"
+          & $iscc "/DAppVersion=$version" "/DAppNumericVersion=$numericVersion" "installer\aestheticy.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC.exe failed with exit code $LASTEXITCODE."
+          }
+
+          $setupSrc = "installer\Output\Aestheticy-Setup-$version.exe"
+          if (-not (Test-Path $setupSrc)) {
+            throw "Expected installer not found at $setupSrc"
+          }
+          $setupDst = "build/release-assets/Aestheticy-Setup-$version.exe"
+          Copy-Item -Path $setupSrc -Destination $setupDst -Force
+          Write-Host "Created installer: $setupDst"
+
+      # 12. Guarded code signing placeholder (only runs when signing secrets are configured).
+      - name: Code signing (TODO placeholder)
+        if: ${{ secrets.WINDOWS_SIGN_PFX != '' && secrets.WINDOWS_SIGN_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          # TODO: Decode WINDOWS_SIGN_PFX to a temporary file, sign aestheticy.exe and
+          # Aestheticy-Setup-<version>.exe with signtool.exe using WINDOWS_SIGN_PASSWORD,
+          # and delete the temporary PFX file without logging any secret values.
+          Write-Host "Signing secrets detected; real code signing is a TODO."
+
+      # 13. Generate SHA256SUMS.txt for release assets.
+      - name: Write SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ steps.version.outputs.version }}"
+          $assetsDir = Resolve-Path "build/release-assets"
+          $files = @(
+            "Aestheticy-Setup-$version.exe",
+            "Aestheticy-$version-portable.zip"
+          )
+
+          Push-Location $assetsDir
+          try {
+            $lines = foreach ($file in $files) {
+              if (-not (Test-Path $file)) {
+                throw "Release asset missing for checksum: $file"
+              }
+              $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $file"
+            }
+            [System.IO.File]::WriteAllLines((Join-Path $assetsDir "SHA256SUMS.txt"), $lines)
+          } finally {
+            Pop-Location
+          }
+          Get-Content (Join-Path $assetsDir "SHA256SUMS.txt")
+
+      # 14. Upload installer, portable zip, and checksums as workflow artifacts.
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aestheticy-windows-release-${{ steps.version.outputs.version }}
+          path: |
+            build/release-assets/Aestheticy-Setup-${{ steps.version.outputs.version }}.exe
+            build/release-assets/Aestheticy-${{ steps.version.outputs.version }}-portable.zip
+            build/release-assets/SHA256SUMS.txt
+
+      # 15. Create a DRAFT GitHub Release on version tags (v*).
+      - name: Create draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "${{ steps.version.outputs.version }}"
+          $tag = $env:GITHUB_REF_NAME
+
+          gh release create "$tag" `
+            "build/release-assets/Aestheticy-Setup-$version.exe" `
+            "build/release-assets/Aestheticy-$version-portable.zip" `
+            "build/release-assets/SHA256SUMS.txt" `
+            --draft `
+            --title "Aestheticy $tag" `
+            --generate-notes

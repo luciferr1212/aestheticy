@@ -6,15 +6,20 @@ import 'package:aestheticy/features/collections/user_collections.dart';
 import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
 import 'package:aestheticy/features/integration/media_session_controller.dart';
+import 'package:aestheticy/features/integration/open_files_handler.dart';
 import 'package:aestheticy/features/integration/sleep_controller.dart';
+import 'package:aestheticy/features/integration/startup_settings_controller.dart';
 import 'package:aestheticy/features/integration/tray_window_controller.dart';
 import 'package:aestheticy/features/session/session_saver.dart';
 import 'package:aestheticy/features/session/session_store.dart';
+import 'package:aestheticy/library/folder_availability_service.dart';
+import 'package:aestheticy/library/folder_watcher_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/scan_service.dart';
 import 'package:aestheticy/library/sqlite/userdata_backup_service.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
 import 'package:aestheticy/platform/media_session_service.dart';
+import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
 import 'package:aestheticy/platform/tray_service.dart';
 import 'package:aestheticy/platform/window_service.dart';
@@ -33,6 +38,8 @@ class AppServices {
   final PlaybackController controller;
   final LibraryRepository repository;
   final ScanService scanService;
+  final FolderAvailabilityService? folderAvailabilityService;
+  final LibraryFolderWatcher? folderWatcher;
   final SettingsStore settingsStore;
   final GlassController glassController;
   final LocaleController localeController;
@@ -57,6 +64,11 @@ class AppServices {
   final VoidCallback? onOpenLogsFolder;
   final VoidCallback? onOpenBackupsFolder;
   final Future<void> Function(String path)? onOpenFolder;
+  final SingleInstanceService? singleInstanceService;
+  final StartupSettingsController? startupController;
+  final OpenFilesHandler? openFilesHandler;
+  final List<String> initialOpenFilePaths;
+  final bool startMinimized;
 
   /// Creates an [AppServices] container.
   const AppServices({
@@ -64,6 +76,8 @@ class AppServices {
     required this.controller,
     required this.repository,
     required this.scanService,
+    this.folderAvailabilityService,
+    this.folderWatcher,
     required this.settingsStore,
     required this.glassController,
     required this.localeController,
@@ -88,5 +102,10 @@ class AppServices {
     this.onOpenLogsFolder,
     this.onOpenBackupsFolder,
     this.onOpenFolder,
+    this.singleInstanceService,
+    this.startupController,
+    this.openFilesHandler,
+    this.initialOpenFilePaths = const [],
+    this.startMinimized = false,
   });
 }
