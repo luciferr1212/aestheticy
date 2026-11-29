@@ -26,6 +26,7 @@ import '../../library/library_data_cache.dart';
 import '../../library/playlist_detail_view.dart';
 import '../../library/playlists_view.dart';
 import '../../library/recently_played_view.dart';
+import '../../library/smart_playlist_detail_view.dart';
 import '../../library/tracks_view.dart';
 import '../../library/welcome_view.dart';
 import '../../queue/queue_view.dart';
@@ -290,6 +291,19 @@ class AppShellDestinationView extends StatelessWidget {
           playlistId: playlistId,
           initialPlaylist: playlist,
           repository: repository,
+          collections: userCollections,
+          controller: controller,
+          settingsStore: settingsStore,
+          navigator: navigator,
+          dataCache: dataCache,
+        );
+      case AppDestination.smartPlaylistDetail:
+        final smartId = navigator.selectedSmartPlaylistId ?? '';
+        final smartPlaylist = navigator.selectedSmartPlaylist;
+        return SmartPlaylistDetailView(
+          key: ValueKey('view_smart_playlist_detail_$smartId'),
+          smartPlaylistId: smartId,
+          initialSmartPlaylist: smartPlaylist,
           collections: userCollections,
           controller: controller,
           settingsStore: settingsStore,

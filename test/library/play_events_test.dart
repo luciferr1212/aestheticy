@@ -119,7 +119,7 @@ void main() {
       // Verify schema version
       final rawCheck = sqlite3.open(dbPath);
       final version = rawCheck.select('PRAGMA user_version;').first.values.first as int;
-      expect(version, equals(4));
+      expect(version, equals(kLibrarySchemaVersion));
       rawCheck.close();
 
       // Verify existing rows are preserved

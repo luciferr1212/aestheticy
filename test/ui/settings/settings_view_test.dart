@@ -609,7 +609,7 @@ void main() {
 
     final scrollFinder = find.byType(Scrollable).first;
     final copyDiagBtn = find.byKey(const Key('settings_copy_diagnostics_button'));
-    await tester.scrollUntilVisible(copyDiagBtn, 100.0, scrollable: scrollFinder);
+    await tester.scrollUntilVisible(copyDiagBtn, 250.0, scrollable: scrollFinder);
     await tester.ensureVisible(copyDiagBtn);
     await tester.pumpAndSettle();
 
@@ -627,7 +627,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final copyLogBtn = find.byKey(const Key('settings_copy_log_path_button'));
-    await tester.scrollUntilVisible(copyLogBtn, 100.0, scrollable: scrollFinder);
+    await tester.scrollUntilVisible(copyLogBtn, 250.0, scrollable: scrollFinder);
     await tester.ensureVisible(copyLogBtn);
     await tester.pumpAndSettle();
 

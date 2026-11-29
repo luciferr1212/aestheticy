@@ -185,6 +185,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _isSyncingFullScreen = false;
   bool _fullScreenSyncRequested = false;
   int _lastLibraryVersion = 0;
+  bool? _lastIgnoreLeadingArticles;
+  String? _lastSortScriptOrder;
+  String? _lastSortLanguage;
   StreamSubscription<AudioDevice>? _deviceLossSub;
 
   @override
@@ -232,6 +235,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     widget.navigator.addListener(_onNavigatorChange);
     widget.scanService.addListener(_onScanChange);
     widget.settingsStore.addListener(_onSettingsChange);
+    _syncSortPreferencesFromSettings(refreshOnChange: false);
     _deviceLossSub = widget.controller.deviceLossStream.listen(_onDeviceLost);
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleStartupReport());
   }
@@ -390,7 +394,31 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _onSettingsChange() {
+    _syncSortPreferencesFromSettings(refreshOnChange: true);
     if (mounted) setState(() {});
+  }
+
+  void _syncSortPreferencesFromSettings({required bool refreshOnChange}) {
+    final s = widget.settingsStore.settings;
+    final changed = _lastIgnoreLeadingArticles != s.ignoreLeadingArticles ||
+        _lastSortScriptOrder != s.sortScriptOrder ||
+        _lastSortLanguage != s.language;
+    if (!changed) return;
+    _lastIgnoreLeadingArticles = s.ignoreLeadingArticles;
+    _lastSortScriptOrder = s.sortScriptOrder;
+    _lastSortLanguage = s.language;
+    unawaited(
+      widget.repository
+          .syncSortPreferences(
+        ignoreLeadingArticles: s.ignoreLeadingArticles,
+        scriptOrder: s.effectiveSortScriptOrder,
+      )
+          .then((_) {
+        if (refreshOnChange && mounted) {
+          unawaited(_dataCache.refresh());
+        }
+      }),
+    );
   }
 
   void _onNavigatorChange() {

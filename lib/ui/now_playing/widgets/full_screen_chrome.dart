@@ -214,12 +214,11 @@ class FullScreenArtworkColumn extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Flexible(
-                    child: Text(
+                    child: BidiText(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      textDirection: textDirectionFor(title),
                       style: AppTypography.title.copyWith(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,

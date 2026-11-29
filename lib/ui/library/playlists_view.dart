@@ -21,6 +21,7 @@ import 'library_data_cache.dart';
 import 'library_view_controls.dart';
 import 'sort_direction_button.dart';
 import 'track_actions_menu.dart';
+import 'widgets/smart_playlists_section.dart';
 
 /// Screen displaying all user-created playlists with grid cards, creation,
 /// and management actions.
@@ -117,21 +118,22 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     String sortKey,
     bool reversed,
   ) {
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     final sorted = List<PlaylistSummary>.from(list);
     sorted.sort((a, b) {
       int cmp;
       switch (sortKey) {
         case 'trackCount':
           cmp = b.trackCount.compareTo(a.trackCount);
-          if (cmp == 0) cmp = compareLocaleAware(a.name, b.name);
+          if (cmp == 0) cmp = cmpText(a.name, b.name);
           break;
         case 'recentlyAdded':
           cmp = b.createdAt.compareTo(a.createdAt);
-          if (cmp == 0) cmp = compareLocaleAware(a.name, b.name);
+          if (cmp == 0) cmp = cmpText(a.name, b.name);
           break;
         case 'name':
         default:
-          cmp = compareLocaleAware(a.name, b.name);
+          cmp = cmpText(a.name, b.name);
           break;
       }
       return reversed ? -cmp : cmp;
@@ -329,13 +331,20 @@ class _PlaylistsViewState extends State<PlaylistsView> {
               ),
               const SizedBox(height: 16),
 
+              // Smart playlists section
+              SmartPlaylistsSection(
+                collections: widget.collections,
+                navigator: widget.navigator,
+              ),
+
               // Playlist Content or Empty State
               Expanded(
                 child: playlists.isEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                             const Icon(
                               Icons.queue_music_outlined,
                               size: 64,
@@ -380,7 +389,8 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                             ),
                           ],
                         ),
-                      )
+                      ),
+                    )
                     : AnimatedSwitcher(
                         duration: reduceMotion
                             ? Duration.zero
@@ -453,11 +463,10 @@ class _PlaylistWideCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
+                  BidiText(
                     playlist.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textDirection: textDirectionFor(playlist.name),
                     style: AppTypography.bodyStrong.copyWith(color: AppColors.text),
                   ),
                   const SizedBox(height: 4),
@@ -532,11 +541,10 @@ class _PlaylistListRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  BidiText(
                     playlist.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textDirection: textDirectionFor(playlist.name),
                     style: AppTypography.bodyStrong.copyWith(color: AppColors.text),
                   ),
                   const SizedBox(height: 2),
@@ -627,11 +635,10 @@ class _PlaylistCard extends StatelessWidget {
             const SizedBox(height: 10),
 
             // Title
-            Text(
+            BidiText(
               playlist.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textDirection: textDirectionFor(playlist.name),
               style: AppTypography.bodyStrong.copyWith(color: AppColors.text),
             ),
             const SizedBox(height: 4),

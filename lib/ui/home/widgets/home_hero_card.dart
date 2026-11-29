@@ -168,21 +168,19 @@ class _HomeHeroCardState extends State<HomeHeroCard> {
                   style: AppTypography.micro.copyWith(color: AppColors.accentSoft),
                 ),
                 const SizedBox(height: 6),
-                Text(
+                BidiText(
                   np.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textDirection: textDirectionFor(np.title),
                   style: (isNarrow ? AppTypography.bodyStrong : AppTypography.title)
                       .copyWith(color: AppColors.text),
                 ),
                 if (artist.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(
+                  BidiText(
                     artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textDirection: textDirectionFor(artist),
                     style: AppTypography.body
                         .copyWith(color: AppColors.textSecondary),
                   ),
@@ -251,11 +249,10 @@ class _HomeHeroCardState extends State<HomeHeroCard> {
                   style: AppTypography.micro.copyWith(color: AppColors.accentSoft),
                 ),
                 const SizedBox(height: 6),
-                Text(
+                BidiText(
                   resume.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textDirection: textDirectionFor(resume.title),
                   style: (isNarrow ? AppTypography.bodyStrong : AppTypography.title)
                       .copyWith(color: AppColors.text),
                 ),

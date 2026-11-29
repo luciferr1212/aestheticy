@@ -1,8 +1,10 @@
+import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/library/album_identity.dart';
 import 'package:aestheticy/library/file_path_utils.dart';
 import 'package:aestheticy/library/migrations.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite/userdata_migrator.dart';
 import 'package:aestheticy/library/text_normalizer.dart';
 
@@ -30,6 +32,62 @@ class SqliteDbInitializer {
         final val = args[0];
         if (val == null) return '';
         return TextNormalizer.normalize(val.toString());
+      },
+    );
+    db.createFunction(
+      functionName: 'normalize_search_text',
+      argumentCount: const AllowedArgumentCount(1),
+      deterministic: true,
+      directOnly: false,
+      function: (args) {
+        final val = args[0];
+        if (val == null) return '';
+        return TextNormalizer.normalizeForSearch(val.toString());
+      },
+    );
+    db.createFunction(
+      functionName: 'sort_key',
+      argumentCount: const AllowedArgumentCount(1),
+      deterministic: true,
+      directOnly: false,
+      function: (args) {
+        final val = args[0];
+        if (val == null) return '';
+        return SortKey.compute(val.toString());
+      },
+    );
+    db.createFunction(
+      functionName: 'sort_key',
+      argumentCount: const AllowedArgumentCount(3),
+      deterministic: true,
+      directOnly: false,
+      function: (args) {
+        final val = args[0];
+        if (val == null) return '';
+        final rawIgnore = args[1];
+        final ignoreArticles = switch (rawIgnore) {
+          final int v => v != 0,
+          final bool v => v,
+          _ => true,
+        };
+        final scriptOrder = SortScriptOrder.fromName(args[2]?.toString());
+        return SortKey.compute(
+          val.toString(),
+          ignoreLeadingArticles: ignoreArticles,
+          scriptOrder: scriptOrder,
+        );
+      },
+    );
+    db.createFunction(
+      functionName: 'file_format',
+      argumentCount: const AllowedArgumentCount(1),
+      deterministic: true,
+      directOnly: false,
+      function: (args) {
+        final val = args[0];
+        if (val == null) return '';
+        final ext = p.extension(val.toString()).toLowerCase();
+        return ext.startsWith('.') ? ext.substring(1) : ext;
       },
     );
     db.createFunction(

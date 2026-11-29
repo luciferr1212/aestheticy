@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/library/history_models.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite/sqlite_row_mappers.dart';
 
 /// Internal SQLite store executing analytics queries over `play_events`.
@@ -390,7 +391,7 @@ class SqliteHistoryAnalytics {
         FROM latest_track_play ltp
         INNER JOIN main.tracks t ON normalize_file_path(t.path) = ltp.resolved_path_key
         GROUP BY album_key
-        ORDER BY last_played_ms DESC, sort_album_name COLLATE NOCASE ASC
+        ORDER BY last_played_ms DESC, sort_key(sort_album_name) ASC
         LIMIT ?
       )
       SELECT
@@ -407,7 +408,7 @@ class SqliteHistoryAnalytics {
       INNER JOIN main.tracks t
         ON album_identity_key(t.album, t.album_artist, t.artist, t.path) = rak.album_key
       GROUP BY rak.album_key
-      ORDER BY MAX(rak.last_played_ms) DESC, album_name COLLATE NOCASE ASC;
+      ORDER BY MAX(rak.last_played_ms) DESC, sort_key(album_name) ASC;
       ''',
       [limit],
     );
@@ -457,7 +458,7 @@ class SqliteHistoryAnalytics {
         CASE WHEN ltp.last_played_ms IS NULL THEN 0 ELSE 1 END ASC,
         COALESCE(ltp.last_played_ms, 0) ASC,
         f.added_at_ms ASC,
-        COALESCE(NULLIF(TRIM(t.title), ''), t.path) COLLATE NOCASE ASC
+        t.title_sort_key ASC
       LIMIT ?;
       ''',
       [cutoffMs, limit],
@@ -534,7 +535,7 @@ class SqliteHistoryAnalytics {
         final bTitle = (b.track.title?.trim().isNotEmpty ?? false)
             ? b.track.title!.trim()
             : b.track.path;
-        return aTitle.toLowerCase().compareTo(bTitle.toLowerCase());
+        return SortKey.compare(aTitle, bTitle);
       });
     return sorted.take(limit).map((e) => e.track).toList();
   }
@@ -575,7 +576,7 @@ class SqliteHistoryAnalytics {
         mp.play_count DESC,
         mp.total_listened_ms DESC,
         mp.last_played_ms DESC,
-        COALESCE(NULLIF(TRIM(t.title), ''), t.path) COLLATE NOCASE ASC
+        t.title_sort_key ASC
       LIMIT ?;
       ''',
       [startMs, endMs, limit],
@@ -600,7 +601,7 @@ class SqliteHistoryAnalytics {
         MAX(added_at) AS latest_added_at
       FROM main.tracks
       GROUP BY album_key
-      ORDER BY latest_added_at DESC, album_name COLLATE NOCASE ASC
+      ORDER BY latest_added_at DESC, sort_key(album_name) ASC
       LIMIT ?;
       ''',
       [limit],

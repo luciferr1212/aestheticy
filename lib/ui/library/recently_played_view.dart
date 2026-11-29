@@ -132,15 +132,16 @@ class _RecentlyPlayedViewState extends State<RecentlyPlayedView> {
     if (sortKey == 'playedAt') {
       return reversed ? list.reversed.toList() : List<Track>.from(list);
     }
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     final sorted = List<Track>.from(list);
     sorted.sort((a, b) {
       int cmp;
       switch (sortKey) {
         case 'title':
-          cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
         case 'artist':
-          cmp = compareLocaleAware(a.artist ?? '', b.artist ?? '');
+          cmp = cmpText(a.artist ?? '', b.artist ?? '');
           break;
         case 'duration':
           cmp = a.durationMs.compareTo(b.durationMs);

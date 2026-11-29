@@ -39,6 +39,9 @@ class RawTags {
   /// Embedded lyrics text from tags, if present.
   final String? lyrics;
 
+  /// Track genre tag, if present.
+  final String? genre;
+
   /// Creates a [RawTags] container.
   const RawTags({
     this.title,
@@ -51,6 +54,7 @@ class RawTags {
     this.durationMs,
     this.embeddedCover,
     this.lyrics,
+    this.genre,
   });
 
   @override
@@ -89,6 +93,10 @@ class AudioMetadataTagReader implements TagReader {
     final trimmedArtist = metadata.artist?.trim();
     final trimmedAlbumArtist = metadata.albumArtist?.trim();
     final trimmedAlbum = metadata.album?.trim();
+    final joinedGenres = metadata.genres
+        .map((g) => g.trim())
+        .where((g) => g.isNotEmpty)
+        .join(', ');
 
     return RawTags(
       title: trimmedTitle != null && trimmedTitle.isNotEmpty ? trimmedTitle : null,
@@ -105,6 +113,7 @@ class AudioMetadataTagReader implements TagReader {
       lyrics: metadata.lyrics != null && metadata.lyrics!.trim().isNotEmpty
           ? metadata.lyrics!.trim()
           : null,
+      genre: joinedGenres.isNotEmpty ? joinedGenres : null,
     );
   }
 }

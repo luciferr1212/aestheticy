@@ -1,10 +1,12 @@
 import 'dart:math';
 
+import 'package:aestheticy/features/smart_playlists/smart_playlist_models.dart';
 import 'package:aestheticy/library/album_identity.dart';
 import 'package:aestheticy/library/file_path_utils.dart';
 import 'package:aestheticy/library/history_models.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/text_normalizer.dart';
 import 'package:aestheticy/library/track_identity_models.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
@@ -32,6 +34,8 @@ class FakeLibraryRepository implements LibraryRepository {
   final Map<int, ({String name, int createdAt, int updatedAt})> _playlists = {};
   final List<({int id, int playlistId, int position, String path, int addedAt})>
       _playlistItems = [];
+  final Map<String, SmartPlaylist> _smartPlaylists = {};
+  int _nextSmartId = 1;
 
   @override
   Future<LibraryFolder> addFolder(String path) async {
@@ -203,20 +207,76 @@ class FakeLibraryRepository implements LibraryRepository {
   @override
   Future<void> rebuildArtistLinks() async {}
 
+  bool _ignoreLeadingArticles = true;
+  SortScriptOrder _scriptOrder = SortScriptOrder.latinFirst;
+
+  @override
+  Future<void> syncSortPreferences({
+    bool ignoreLeadingArticles = true,
+    SortScriptOrder scriptOrder = SortScriptOrder.latinFirst,
+  }) async {
+    _ignoreLeadingArticles = ignoreLeadingArticles;
+    _scriptOrder = scriptOrder;
+  }
+
   @override
   Future<List<Track>> listTracks({TrackSort sort = TrackSort.titleAsc, int? limit, int? offset}) async {
     final list = _tracks.values.toList();
-    list.sort((a, b) => (a.title ?? '').compareTo(b.title ?? ''));
+    list.sort((a, b) {
+      return switch (sort) {
+        TrackSort.titleAsc => SortKey.compare(
+            a.title ?? a.path,
+            b.title ?? b.path,
+            ignoreLeadingArticles: _ignoreLeadingArticles,
+            scriptOrder: _scriptOrder,
+          ),
+        TrackSort.titleDesc => -SortKey.compare(
+            a.title ?? a.path,
+            b.title ?? b.path,
+            ignoreLeadingArticles: _ignoreLeadingArticles,
+            scriptOrder: _scriptOrder,
+          ),
+        TrackSort.artistAsc => SortKey.compare(
+            a.artist ?? '',
+            b.artist ?? '',
+            ignoreLeadingArticles: _ignoreLeadingArticles,
+            scriptOrder: _scriptOrder,
+          ),
+        TrackSort.artistDesc => -SortKey.compare(
+            a.artist ?? '',
+            b.artist ?? '',
+            ignoreLeadingArticles: _ignoreLeadingArticles,
+            scriptOrder: _scriptOrder,
+          ),
+        TrackSort.albumAsc => SortKey.compare(
+            a.album ?? '',
+            b.album ?? '',
+            ignoreLeadingArticles: _ignoreLeadingArticles,
+            scriptOrder: _scriptOrder,
+          ),
+        TrackSort.albumDesc => -SortKey.compare(
+            a.album ?? '',
+            b.album ?? '',
+            ignoreLeadingArticles: _ignoreLeadingArticles,
+            scriptOrder: _scriptOrder,
+          ),
+        TrackSort.addedAtAsc => a.addedAt.compareTo(b.addedAt),
+        TrackSort.addedAtDesc => b.addedAt.compareTo(a.addedAt),
+      };
+    });
     return list;
   }
 
   @override
   Future<List<Track>> search(String query) async {
-    final q = query.toLowerCase();
+    final norm = TextNormalizer.normalizeForSearch(query);
+    if (norm.isEmpty) return [];
+    final terms = norm.split(' ').where((t) => t.isNotEmpty).toList();
     return _tracks.values.where((t) {
-      return (t.title ?? '').toLowerCase().contains(q) ||
-          (t.artist ?? '').toLowerCase().contains(q) ||
-          (t.album ?? '').toLowerCase().contains(q);
+      final hay = TextNormalizer.normalizeForSearch(
+        '${t.title ?? ''} ${t.artist ?? ''} ${t.album ?? ''} ${t.albumArtist ?? ''}',
+      );
+      return terms.every(hay.contains);
     }).toList();
   }
 
@@ -1111,6 +1171,287 @@ class FakeLibraryRepository implements LibraryRepository {
 
   @override
   Future<List<TrackIdentity>> listTrackIdentities() async => const [];
+
+  @override
+  Future<void> ensureBuiltInSmartPlaylists() async {
+    final now = DateTime.now();
+    final nowMs = now.millisecondsSinceEpoch;
+    for (final def in SmartPlaylistBuiltIns.definitions(now)) {
+      final id = 'builtin_${def.builtinKey}';
+      if (_smartPlaylists.values.any((s) => s.builtinKey == def.builtinKey)) {
+        continue;
+      }
+      _smartPlaylists[id] = SmartPlaylist(
+        id: id,
+        name: def.defaultName,
+        rulesJson: def.rules.toJsonString(),
+        rules: def.rules,
+        builtinKey: def.builtinKey,
+        sortField: def.rules.sort.field.wireName,
+        sortDir: def.rules.sort.dir.wireName,
+        limitCount: def.rules.limit,
+        createdMs: nowMs,
+        updatedMs: nowMs,
+        position: def.position,
+      );
+    }
+  }
+
+  @override
+  Future<List<SmartPlaylist>> listSmartPlaylists({
+    bool includeHidden = false,
+  }) async {
+    final list = _smartPlaylists.values
+        .where((s) => includeHidden || !s.isHidden)
+        .toList()
+      ..sort((a, b) {
+        final builtInCmp = (a.isBuiltIn ? 0 : 1).compareTo(b.isBuiltIn ? 0 : 1);
+        if (builtInCmp != 0) return builtInCmp;
+        final posCmp = a.position.compareTo(b.position);
+        return posCmp != 0 ? posCmp : a.createdMs.compareTo(b.createdMs);
+      });
+    final out = <SmartPlaylist>[];
+    for (final sp in list) {
+      final count = sp.hasInvalidRules ? 0 : await countSmartPlaylistRules(sp.rules!);
+      out.add(sp.copyWith(trackCount: count));
+    }
+    return out;
+  }
+
+  @override
+  Future<SmartPlaylist?> getSmartPlaylist(String id) async {
+    final sp = _smartPlaylists[id];
+    if (sp == null) return null;
+    final count = sp.hasInvalidRules ? 0 : await countSmartPlaylistRules(sp.rules!);
+    return sp.copyWith(trackCount: count);
+  }
+
+  @override
+  Future<SmartPlaylist> createSmartPlaylist({
+    required String name,
+    required SmartPlaylistRules rules,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Smart playlist name must not be empty');
+    }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final pos = _nextSmartId++;
+    final id = 'sp_$pos';
+    final count = await countSmartPlaylistRules(rules);
+    final created = SmartPlaylist(
+      id: id,
+      name: trimmed,
+      rulesJson: rules.toJsonString(),
+      rules: rules,
+      sortField: rules.sort.field.wireName,
+      sortDir: rules.sort.dir.wireName,
+      limitCount: rules.limit,
+      createdMs: nowMs,
+      updatedMs: nowMs,
+      position: pos,
+      trackCount: count,
+    );
+    _smartPlaylists[id] = created;
+    return created;
+  }
+
+  @override
+  Future<void> updateSmartPlaylist({
+    required String id,
+    required String name,
+    required SmartPlaylistRules rules,
+  }) async {
+    final existing = _smartPlaylists[id];
+    if (existing == null) return;
+    _smartPlaylists[id] = existing.copyWith(
+      name: name.trim(),
+      rulesJson: rules.toJsonString(),
+      rules: rules,
+      sortField: rules.sort.field.wireName,
+      sortDir: rules.sort.dir.wireName,
+      limitCount: rules.limit,
+      updatedMs: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  @override
+  Future<void> setSmartPlaylistHidden(String id, bool hidden) async {
+    final existing = _smartPlaylists[id];
+    if (existing == null) return;
+    _smartPlaylists[id] = existing.copyWith(isHidden: hidden);
+  }
+
+  @override
+  Future<void> deleteSmartPlaylist(String id) async {
+    final existing = _smartPlaylists[id];
+    if (existing == null) return;
+    if (existing.isBuiltIn) {
+      throw StateError('Built-in smart playlists cannot be deleted');
+    }
+    _smartPlaylists.remove(id);
+  }
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylist(String id) async {
+    final sp = _smartPlaylists[id];
+    if (sp == null || sp.hasInvalidRules) return const [];
+    return evaluateSmartPlaylistRules(sp.rules!);
+  }
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylistRules(
+    SmartPlaylistRules rules,
+  ) async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    bool matchesRule(Track t, SmartRule r) {
+      final pathKey = FilePathUtils.canonicalKey(t.path);
+      switch (r.field) {
+        case SmartField.title:
+        case SmartField.artist:
+        case SmartField.album:
+        case SmartField.genre:
+        case SmartField.format:
+          final rawField = switch (r.field) {
+            SmartField.title => t.title ?? '',
+            SmartField.artist => t.artist ?? '',
+            SmartField.album => t.album ?? '',
+            SmartField.genre => t.genre ?? '',
+            SmartField.format => t.path.contains('.')
+                ? t.path.split('.').last.toLowerCase()
+                : '',
+            _ => '',
+          };
+          final hay = TextNormalizer.normalize(rawField);
+          final needle = TextNormalizer.normalize((r.value as String?) ?? '');
+          return switch (r.op) {
+            SmartOp.contains => hay.contains(needle),
+            SmartOp.notContains => !hay.contains(needle),
+            SmartOp.equals => hay == needle,
+            SmartOp.startsWith => hay.startsWith(needle),
+            _ => false,
+          };
+        case SmartField.year:
+        case SmartField.durationSec:
+        case SmartField.rating:
+        case SmartField.playCount:
+        case SmartField.skipCount:
+          final num? lhs = switch (r.field) {
+            SmartField.year => t.year,
+            SmartField.durationSec => t.durationMs / 1000.0,
+            SmartField.rating => _ratings[t.path] ?? 0,
+            SmartField.playCount => _playEvents
+                .where(
+                  (e) =>
+                      e.counted && FilePathUtils.canonicalKey(e.uri) == pathKey,
+                )
+                .length,
+            SmartField.skipCount => _playEvents
+                .where(
+                  (e) =>
+                      e.endedReason == 'skipped' &&
+                      FilePathUtils.canonicalKey(e.uri) == pathKey,
+                )
+                .length,
+            _ => null,
+          };
+          if (lhs == null) return false;
+          if (r.op == SmartOp.between && r.value is List) {
+            final vals = r.value as List;
+            final lo = min((vals[0] as num), (vals[1] as num));
+            final hi = max((vals[0] as num), (vals[1] as num));
+            return lhs >= lo && lhs <= hi;
+          }
+          final rhs = r.value as num;
+          return switch (r.op) {
+            SmartOp.eq => lhs == rhs,
+            SmartOp.neq => lhs != rhs,
+            SmartOp.gt => lhs > rhs,
+            SmartOp.gte => lhs >= rhs,
+            SmartOp.lt => lhs < rhs,
+            SmartOp.lte => lhs <= rhs,
+            _ => false,
+          };
+        case SmartField.dateAdded:
+        case SmartField.lastPlayed:
+          int? ts;
+          if (r.field == SmartField.dateAdded) {
+            ts = t.addedAt.millisecondsSinceEpoch;
+          } else {
+            for (final e in _playEvents) {
+              if (e.counted && FilePathUtils.canonicalKey(e.uri) == pathKey) {
+                final ms = e.startedAt.millisecondsSinceEpoch;
+                if (ts == null || ms > ts) ts = ms;
+              }
+            }
+          }
+          if (r.op == SmartOp.neverPlayed) return (ts ?? 0) <= 0;
+          final v = (r.value as num).round();
+          if (r.op == SmartOp.withinLastDays) {
+            final cutoff = nowMs - (v * Duration.millisecondsPerDay);
+            return ts != null && ts >= cutoff;
+          }
+          if (r.op == SmartOp.notPlayedInDays) {
+            final cutoff = nowMs - (v * Duration.millisecondsPerDay);
+            return ts == null || ts <= cutoff;
+          }
+          if (r.op == SmartOp.before) return ts != null && ts < v;
+          if (r.op == SmartOp.after) return ts != null && ts >= v;
+          return false;
+        case SmartField.isFavorite:
+          final fav = _favorites.contains(t.path);
+          return r.op == SmartOp.isTrue ? fav : !fav;
+        case SmartField.inPlaylist:
+          final pid = r.value as int;
+          final inList = _playlistItems.any(
+            (pi) =>
+                pi.playlistId == pid &&
+                FilePathUtils.canonicalKey(pi.path) == pathKey,
+          );
+          return r.op == SmartOp.neq ? !inList : inList;
+      }
+    }
+
+    final matched = _tracks.values.where((t) {
+      if (rules.rules.isEmpty) return true;
+      return rules.match == SmartMatchMode.any
+          ? rules.rules.any((r) => matchesRule(t, r))
+          : rules.rules.every((r) => matchesRule(t, r));
+    }).toList();
+
+    matched.sort((a, b) {
+      int cmp;
+      switch (rules.sort.field) {
+        case SmartField.title:
+          cmp = SortKey.compare(a.title ?? '', b.title ?? '');
+        case SmartField.artist:
+          cmp = SortKey.compare(a.artist ?? '', b.artist ?? '');
+        case SmartField.album:
+          cmp = SortKey.compare(a.album ?? '', b.album ?? '');
+        case SmartField.year:
+          cmp = (a.year ?? 0).compareTo(b.year ?? 0);
+        case SmartField.durationSec:
+          cmp = a.durationMs.compareTo(b.durationMs);
+        case SmartField.dateAdded:
+          cmp = a.addedAt.compareTo(b.addedAt);
+        case SmartField.rating:
+          cmp = (_ratings[a.path] ?? 0).compareTo(_ratings[b.path] ?? 0);
+        default:
+          cmp = (a.id ?? 0).compareTo(b.id ?? 0);
+      }
+      return rules.sort.dir == SmartSortDir.desc ? -cmp : cmp;
+    });
+
+    final cap =
+        (rules.limit ?? kSmartPlaylistMaxResults).clamp(1, kSmartPlaylistMaxResults);
+    return matched.take(cap).toList();
+  }
+
+  @override
+  Future<int> countSmartPlaylistRules(SmartPlaylistRules rules) async {
+    final res = await evaluateSmartPlaylistRules(rules);
+    return res.length;
+  }
 
   @override
   Future<void> close() async {}

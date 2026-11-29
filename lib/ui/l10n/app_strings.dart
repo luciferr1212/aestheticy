@@ -1,54 +1,14 @@
 import 'package:flutter/widgets.dart';
 
+import '../common/bidi_text.dart';
 import '../settings/settings_scope.dart';
+
+export '../common/bidi_text.dart';
 
 /// Bidirectional text direction resolver.
 ///
-/// Determines [TextDirection] by scanning for the first strong directional character.
-/// Non-directional characters (whitespace, digits, punctuation, and symbols) are skipped.
-TextDirection textDirectionFor(String text) {
-  if (text.isEmpty) {
-    return TextDirection.ltr;
-  }
-
-  for (final rune in text.runes) {
-    // Skip ASCII control codes, spaces, common punctuation, and digits
-    if (rune <= 0x0040) {
-      continue;
-    }
-    // Skip ASCII brackets, symbols
-    if (rune >= 0x005B && rune <= 0x0060) {
-      continue;
-    }
-    if (rune >= 0x007B && rune <= 0x00BF) {
-      continue;
-    }
-    // Skip general punctuation, superscripts, currency, math symbols
-    if (rune >= 0x2000 && rune <= 0x2BFF) {
-      continue;
-    }
-    // Skip Arabic numbers and format characters
-    if (rune >= 0x0660 && rune <= 0x066C) {
-      continue;
-    }
-
-    // Strong RTL ranges: Arabic, Hebrew, Syriac, Thaana, Samaritan, etc.
-    if ((rune >= 0x0590 && rune <= 0x05FF) || // Hebrew
-        (rune >= 0x0600 && rune <= 0x06FF) || // Arabic
-        (rune >= 0x0750 && rune <= 0x077F) || // Arabic Supplement
-        (rune >= 0x08A0 && rune <= 0x08FF) || // Arabic Extended-A
-        (rune >= 0xFB50 && rune <= 0xFDFF) || // Arabic Presentation Forms-A
-        (rune >= 0xFE70 && rune <= 0xFEFF)) {
-      // Arabic Presentation Forms-B
-      return TextDirection.rtl;
-    }
-
-    // Strong Latin / Greek / Cyrillic / CJK / etc.
-    return TextDirection.ltr;
-  }
-
-  return TextDirection.ltr;
-}
+/// Delegates to [detectTextDirection] (first strong character).
+TextDirection textDirectionFor(String text) => detectTextDirection(text);
 
 /// Pure function determining the greeting localization key for a given [DateTime].
 ///
@@ -884,6 +844,88 @@ abstract final class AppStrings {
     'settings.showIntro': 'Welcome animation',
     'settings.showIntroHint':
         'Play the handwritten welcome intro once when the app opens.',
+    'settings.ignoreLeadingArticles': 'Ignore leading articles when sorting',
+    'settings.ignoreLeadingArticlesHint':
+        'Sort titles and names ignoring leading "the", "a", "an", and "ال".',
+    'settings.sortScriptOrder': 'Mixed-script sort order',
+    'settings.sortScriptOrderHint':
+        'Choose whether Arabic or Latin titles appear first when sorted.',
+    'settings.sortScriptFollowLanguage': 'Follow language',
+    'settings.sortScriptLatinFirst': 'Latin first',
+    'settings.sortScriptArabicFirst': 'Arabic first',
+    'smartPlaylists.sectionTitle': 'Smart playlists',
+    'smartPlaylists.new': 'New smart playlist',
+    'smartPlaylists.edit': 'Edit rules',
+    'smartPlaylists.duplicate': 'Duplicate',
+    'smartPlaylists.delete': 'Delete',
+    'smartPlaylists.hide': 'Hide',
+    'smartPlaylists.unhideAll': 'Show hidden',
+    'smartPlaylists.cantLoadRules': "Can't load rules",
+    'smartPlaylists.addToQueue': 'Add to queue',
+    'smartPlaylists.deleteConfirmTitle': 'Delete smart playlist',
+    'smartPlaylists.deleteConfirmBody':
+        'Delete "{name}"? Your library files will not be affected.',
+    'smartPlaylists.emptyMatches': 'No tracks match these rules yet.',
+    'smartPlaylists.editorTitleNew': 'New smart playlist',
+    'smartPlaylists.editorTitleEdit': 'Edit smart playlist',
+    'smartPlaylists.nameLabel': 'Playlist name',
+    'smartPlaylists.matchLabel': 'Match',
+    'smartPlaylists.matchAll': 'All rules',
+    'smartPlaylists.matchAny': 'Any rule',
+    'smartPlaylists.addRule': 'Add rule',
+    'smartPlaylists.removeRule': 'Remove rule',
+    'smartPlaylists.sortBy': 'Sort by',
+    'smartPlaylists.limitLabel': 'Limit (optional)',
+    'smartPlaylists.limitHint': 'Up to 5,000 tracks',
+    'smartPlaylists.livePreview': 'Matching tracks: {count}',
+    'smartPlaylists.save': 'Save',
+    'smartPlaylists.builtinBadge': 'Built-in',
+    'smartPlaylists.valueLabel': 'Value',
+    'smartPlaylists.daysHint': 'Days',
+    'smartPlaylists.and': 'and',
+    'smartPlaylists.selectPlaylist': 'Select playlist',
+    'smartPlaylists.copySuffix': 'Copy',
+    'smartPlaylists.dir.asc': 'Ascending',
+    'smartPlaylists.dir.desc': 'Descending',
+    'smartPlaylists.builtin.recentlyAdded': 'Recently added (30 days)',
+    'smartPlaylists.builtin.mostPlayed': 'Most played',
+    'smartPlaylists.builtin.neverPlayed': 'Never played',
+    'smartPlaylists.builtin.favorites': 'Favorites',
+    'smartPlaylists.builtin.topRated': 'Top rated (4–5 stars)',
+    'smartPlaylists.builtin.notPlayed90d': 'Not played in 90 days',
+    'smartPlaylists.builtin.addedThisYear': 'Added this year',
+    'smartPlaylists.field.title': 'Title',
+    'smartPlaylists.field.artist': 'Artist',
+    'smartPlaylists.field.album': 'Album',
+    'smartPlaylists.field.genre': 'Genre',
+    'smartPlaylists.field.year': 'Year',
+    'smartPlaylists.field.duration_sec': 'Duration (sec)',
+    'smartPlaylists.field.format': 'Format',
+    'smartPlaylists.field.date_added': 'Date added',
+    'smartPlaylists.field.rating': 'Rating (0–5)',
+    'smartPlaylists.field.is_favorite': 'Favorite',
+    'smartPlaylists.field.play_count': 'Play count',
+    'smartPlaylists.field.last_played': 'Last played',
+    'smartPlaylists.field.skip_count': 'Skip count',
+    'smartPlaylists.field.in_playlist': 'In playlist',
+    'smartPlaylists.op.contains': 'contains',
+    'smartPlaylists.op.not_contains': 'does not contain',
+    'smartPlaylists.op.equals': 'equals',
+    'smartPlaylists.op.starts_with': 'starts with',
+    'smartPlaylists.op.eq': 'is',
+    'smartPlaylists.op.neq': 'is not',
+    'smartPlaylists.op.gt': 'greater than',
+    'smartPlaylists.op.gte': 'at least',
+    'smartPlaylists.op.lt': 'less than',
+    'smartPlaylists.op.lte': 'at most',
+    'smartPlaylists.op.between': 'between',
+    'smartPlaylists.op.within_last_days': 'within last days',
+    'smartPlaylists.op.before': 'before',
+    'smartPlaylists.op.after': 'after',
+    'smartPlaylists.op.never_played': 'never played',
+    'smartPlaylists.op.not_played_in_days': 'not played in days',
+    'smartPlaylists.op.is_true': 'is true',
+    'smartPlaylists.op.is_false': 'is false',
   };
 
   /// Modern Standard Arabic (العربية الفصحى) dictionary.
@@ -1701,6 +1743,88 @@ abstract final class AppStrings {
     'settings.showIntro': 'الترحيب عند التشغيل',
     'settings.showIntroHint':
         'عرض ترحيب خطّي هادئ مرة واحدة عند فتح التطبيق.',
+    'settings.ignoreLeadingArticles': 'تجاهل أدوات التعريف عند الترتيب',
+    'settings.ignoreLeadingArticlesHint':
+        'ترتيب العناوين مع تجاهل "ال" في العربية و"the / a / an" في الإنجليزية دون تغيير النص.',
+    'settings.sortScriptOrder': 'أولوية ترتيب النصوص المختلطة',
+    'settings.sortScriptOrderHint':
+        'تحديد ما إذا كانت العناوين العربية أم اللاتينية تظهر أولاً عند الترتيب.',
+    'settings.sortScriptFollowLanguage': 'حسب اللغة',
+    'settings.sortScriptLatinFirst': 'اللاتينية أولاً',
+    'settings.sortScriptArabicFirst': 'العربية أولاً',
+    'smartPlaylists.sectionTitle': 'قوائم ذكية',
+    'smartPlaylists.new': 'قائمة ذكية جديدة',
+    'smartPlaylists.edit': 'تعديل القواعد',
+    'smartPlaylists.duplicate': 'تكرار',
+    'smartPlaylists.delete': 'حذف',
+    'smartPlaylists.hide': 'إخفاء',
+    'smartPlaylists.unhideAll': 'إظهار المخفية',
+    'smartPlaylists.cantLoadRules': 'تعذر تحميل القواعد',
+    'smartPlaylists.addToQueue': 'إضافة إلى قائمة الانتظار',
+    'smartPlaylists.deleteConfirmTitle': 'حذف القائمة الذكية',
+    'smartPlaylists.deleteConfirmBody':
+        'هل تريد حذف "{name}"؟ لن تتأثر ملفات مكتبتك.',
+    'smartPlaylists.emptyMatches': 'لا توجد مقاطع تطابق هذه القواعد بعد.',
+    'smartPlaylists.editorTitleNew': 'قائمة ذكية جديدة',
+    'smartPlaylists.editorTitleEdit': 'تعديل القائمة الذكية',
+    'smartPlaylists.nameLabel': 'اسم القائمة',
+    'smartPlaylists.matchLabel': 'المطابقة',
+    'smartPlaylists.matchAll': 'كل القواعد',
+    'smartPlaylists.matchAny': 'أي قاعدة',
+    'smartPlaylists.addRule': 'إضافة قاعدة',
+    'smartPlaylists.removeRule': 'حذف القاعدة',
+    'smartPlaylists.sortBy': 'ترتيب حسب',
+    'smartPlaylists.limitLabel': 'الحد الأقصى (اختياري)',
+    'smartPlaylists.limitHint': 'حتى ٥٠٠٠ مقطع',
+    'smartPlaylists.livePreview': 'المقاطع المطابقة: {count}',
+    'smartPlaylists.save': 'حفظ',
+    'smartPlaylists.builtinBadge': 'مضمنة',
+    'smartPlaylists.valueLabel': 'القيمة',
+    'smartPlaylists.daysHint': 'أيام',
+    'smartPlaylists.and': 'و',
+    'smartPlaylists.selectPlaylist': 'اختر قائمة',
+    'smartPlaylists.copySuffix': 'نسخة',
+    'smartPlaylists.dir.asc': 'تصاعدي',
+    'smartPlaylists.dir.desc': 'تنازلي',
+    'smartPlaylists.builtin.recentlyAdded': 'أضيفت حديثاً (٣٠ يوماً)',
+    'smartPlaylists.builtin.mostPlayed': 'الأكثر تشغيلاً',
+    'smartPlaylists.builtin.neverPlayed': 'لم تُشغّل أبداً',
+    'smartPlaylists.builtin.favorites': 'المفضلة',
+    'smartPlaylists.builtin.topRated': 'الأعلى تقييماً (٤-٥ نجوم)',
+    'smartPlaylists.builtin.notPlayed90d': 'لم تُشغّل منذ ٩٠ يوماً',
+    'smartPlaylists.builtin.addedThisYear': 'أضيفت هذا العام',
+    'smartPlaylists.field.title': 'العنوان',
+    'smartPlaylists.field.artist': 'الفنان',
+    'smartPlaylists.field.album': 'الألبوم',
+    'smartPlaylists.field.genre': 'النوع',
+    'smartPlaylists.field.year': 'السنة',
+    'smartPlaylists.field.duration_sec': 'المدة (ثوانٍ)',
+    'smartPlaylists.field.format': 'الصيغة',
+    'smartPlaylists.field.date_added': 'تاريخ الإضافة',
+    'smartPlaylists.field.rating': 'التقييم (٠-٥)',
+    'smartPlaylists.field.is_favorite': 'في المفضلة',
+    'smartPlaylists.field.play_count': 'عدد مرات التشغيل',
+    'smartPlaylists.field.last_played': 'آخر تشغيل',
+    'smartPlaylists.field.skip_count': 'عدد مرات التخطي',
+    'smartPlaylists.field.in_playlist': 'في قائمة تشغيل',
+    'smartPlaylists.op.contains': 'يحتوي على',
+    'smartPlaylists.op.not_contains': 'لا يحتوي على',
+    'smartPlaylists.op.equals': 'يطابق',
+    'smartPlaylists.op.starts_with': 'يبدأ بـ',
+    'smartPlaylists.op.eq': 'يساوي',
+    'smartPlaylists.op.neq': 'لا يساوي',
+    'smartPlaylists.op.gt': 'أكبر من',
+    'smartPlaylists.op.gte': 'على الأقل',
+    'smartPlaylists.op.lt': 'أقل من',
+    'smartPlaylists.op.lte': 'على الأكثر',
+    'smartPlaylists.op.between': 'بين',
+    'smartPlaylists.op.within_last_days': 'خلال آخر أيام',
+    'smartPlaylists.op.before': 'قبل',
+    'smartPlaylists.op.after': 'بعد',
+    'smartPlaylists.op.never_played': 'لم يُشغّل أبداً',
+    'smartPlaylists.op.not_played_in_days': 'لم يُشغّل منذ أيام',
+    'smartPlaylists.op.is_true': 'صحيح',
+    'smartPlaylists.op.is_false': 'غير صحيح',
   };
 
   /// Resolves [key] for [language].

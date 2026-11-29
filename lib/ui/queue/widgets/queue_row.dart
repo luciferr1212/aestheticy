@@ -182,22 +182,20 @@ class _QueueRowState extends State<QueueRow> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            BidiText(
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              textDirection: textDirectionFor(title),
                               style: isCurrent
                                   ? AppTypography.bodyStrong
                                       .copyWith(color: AppColors.accent)
                                   : AppTypography.bodyStrong
                                       .copyWith(color: AppColors.text),
                             ),
-                            Text(
+                            BidiText(
                               artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              textDirection: textDirectionFor(artist),
                               style: AppTypography.caption.copyWith(
                                 color: AppColors.textSecondary,
                               ),
@@ -211,11 +209,10 @@ class _QueueRowState extends State<QueueRow> {
                         // Album
                         Expanded(
                           flex: 3,
-                          child: Text(
+                          child: BidiText(
                             album,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textDirection: textDirectionFor(album),
                             style: AppTypography.caption
                                 .copyWith(color: AppColors.textMuted),
                           ),

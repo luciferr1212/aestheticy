@@ -1,4 +1,5 @@
 import '../../library/models.dart';
+import '../../library/sort_key.dart';
 import '../../library/text_normalizer.dart';
 import 'release_kind.dart';
 
@@ -150,9 +151,7 @@ class ArtistPageModel {
       return aKnown ? -1 : 1;
     }
 
-    final normA = TextNormalizer.normalize(a.album);
-    final normB = TextNormalizer.normalize(b.album);
-    final normCmp = normA.compareTo(normB);
+    final normCmp = SortKey.compare(a.album, b.album);
     if (normCmp != 0) return normCmp;
 
     final lowerCmp = a.album.toLowerCase().compareTo(b.album.toLowerCase());
@@ -215,9 +214,9 @@ class ArtistPageModel {
       ];
 
   /// Filters [tracks] by [query] using normalized title and album matching
-  /// (case-insensitive and Arabic/Latin diacritic tolerant).
+  /// (case-insensitive, Arabic/Latin diacritic tolerant, optional leading "ال").
   List<Track> filterTracks(String query) {
-    final normalized = TextNormalizer.normalize(query);
+    final normalized = TextNormalizer.normalizeForSearch(query);
     if (normalized.isEmpty) return tracks;
 
     final terms =
@@ -225,7 +224,7 @@ class ArtistPageModel {
     if (terms.isEmpty) return tracks;
 
     return tracks.where((track) {
-      final haystack = TextNormalizer.normalize(
+      final haystack = TextNormalizer.normalizeForSearch(
         '${track.title ?? ''} ${track.album ?? ''}',
       );
       return terms.every(haystack.contains);

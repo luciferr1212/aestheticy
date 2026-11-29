@@ -7,7 +7,7 @@ import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/file_path_utils.dart';
 
 /// Current schema version for `userdata.db`.
-const int kUserDataSchemaVersion = 3;
+const int kUserDataSchemaVersion = 4;
 
 /// Thrown when the mandatory pre-migration backup before upgrading `userdata.db`
 /// fails, signaling callers to enter [UserDataAccessMode.safeReadOnly].
@@ -64,6 +64,9 @@ class UserDataMigrator {
     }
     if (currentVersion < 3) {
       _migrateToV3(db);
+    }
+    if (currentVersion < 4) {
+      _migrateToV4(db);
     }
   }
 
@@ -375,6 +378,42 @@ class UserDataMigrator {
       AppLogger.instance.error(
         'UserDataMigrator',
         'UserData schema migration transaction failed',
+        e,
+        st,
+      );
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  static void _migrateToV4(Database db) {
+    db.execute('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS userdata.smart_playlists (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          rules_json TEXT NOT NULL,
+          builtin_key TEXT NULL UNIQUE,
+          sort_field TEXT,
+          sort_dir TEXT,
+          limit_count INTEGER NULL,
+          created_ms INTEGER,
+          updated_ms INTEGER,
+          position INTEGER,
+          is_hidden INTEGER NOT NULL DEFAULT 0
+        );
+      ''');
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS userdata.idx_smart_playlists_position '
+        'ON smart_playlists(position, created_ms);',
+      );
+      db.execute('PRAGMA userdata.user_version = 4;');
+      db.execute('COMMIT;');
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'UserDataMigrator',
+        'UserData v4 schema migration transaction failed',
         e,
         st,
       );

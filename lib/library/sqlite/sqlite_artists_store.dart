@@ -3,6 +3,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite/sqlite_row_mappers.dart';
 import 'package:aestheticy/library/text_normalizer.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
@@ -27,7 +28,15 @@ class SqliteArtistsStore {
     }
   }
 
-  Future<List<ArtistSummary>> listArtists({int? limit, int? offset}) async {
+  Future<List<ArtistSummary>> listArtists({
+    int? limit,
+    int? offset,
+    bool? ignoreLeadingArticles,
+    SortScriptOrder? scriptOrder,
+  }) async {
+    final cfg = SchemaMigrator.readSortConfig(_db);
+    final effectiveIgnore = ignoreLeadingArticles ?? cfg.ignoreLeadingArticles;
+    final effectiveScript = scriptOrder ?? cfg.scriptOrder;
     final u = _userSchema();
     final sql = StringBuffer('''
       SELECT
@@ -55,9 +64,12 @@ class SqliteArtistsStore {
       FROM main.track_artists ta
       JOIN main.tracks t ON t.id = ta.track_id
       GROUP BY ta.artist_key
-      ORDER BY artist_name COLLATE NOCASE ASC
+      ORDER BY sort_key(artist_name, ?, ?) ASC
     ''');
-    final params = <Object?>[];
+    final params = <Object?>[
+      effectiveIgnore ? 1 : 0,
+      effectiveScript.name,
+    ];
     if (limit != null) {
       sql.write(' LIMIT ?');
       params.add(limit);
@@ -96,7 +108,7 @@ class SqliteArtistsStore {
         OR ta.artist_key = normalize_text(?)
         OR ta.artist_name = ?
       )
-      ORDER BY COALESCE(t.year, 0) DESC, COALESCE(t.album, '') COLLATE NOCASE ASC, COALESCE(t.disc_no, 1) ASC, COALESCE(t.track_no, 0) ASC;
+      ORDER BY COALESCE(t.year, 0) DESC, t.album_sort_key ASC, COALESCE(t.disc_no, 1) ASC, COALESCE(t.track_no, 0) ASC, t.title_sort_key ASC;
       ''',
       [artistKey, artistKey, artist, artist, artist],
     );
@@ -105,7 +117,7 @@ class SqliteArtistsStore {
   }
 
   Future<List<ArtistSummary>> searchArtists(String query, {int? limit}) async {
-    final normalized = TextNormalizer.normalize(query);
+    final normalized = TextNormalizer.normalizeForSearch(query);
     if (normalized.isEmpty) return [];
 
     final terms = normalized
@@ -117,7 +129,7 @@ class SqliteArtistsStore {
     final whereClauses = terms
         .map(
           (_) =>
-              "(normalize_text(ta.artist_name) LIKE ? ESCAPE '\\' OR ta.artist_key LIKE ? ESCAPE '\\')",
+              "(normalize_search_text(ta.artist_name) LIKE ? ESCAPE '\\' OR normalize_search_text(ta.artist_key) LIKE ? ESCAPE '\\')",
         )
         .join(' AND ');
 
@@ -149,7 +161,7 @@ class SqliteArtistsStore {
       JOIN main.tracks t ON t.id = ta.track_id
       WHERE $whereClauses
       GROUP BY ta.artist_key
-      ORDER BY artist_name COLLATE NOCASE ASC
+      ORDER BY sort_key(artist_name) ASC
       LIMIT ?;
     ''';
 

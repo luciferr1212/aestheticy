@@ -4,6 +4,7 @@ import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/file_path_utils.dart';
 import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite/sqlite_row_mappers.dart';
 import 'package:aestheticy/library/text_normalizer.dart';
 
@@ -109,14 +110,17 @@ class SqliteTracksStore {
   Future<void> upsertTracks(List<Track> tracks) async {
     if (tracks.isEmpty) return;
 
+    final sortCfg = SchemaMigrator.readSortConfig(_db);
+
     _db.execute('BEGIN IMMEDIATE TRANSACTION;');
     try {
       final stmt = _db.prepare('''
         INSERT INTO main.tracks (
           path, folder_id, title, artist, album_artist, album,
           track_no, disc_no, year, duration_ms, mtime_ms, size_bytes,
-          cover_key, added_at, search_text
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          cover_key, genre, added_at, search_text,
+          title_sort_key, artist_sort_key, album_sort_key
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(path) DO UPDATE SET
           folder_id = excluded.folder_id,
           title = excluded.title,
@@ -130,12 +134,35 @@ class SqliteTracksStore {
           mtime_ms = excluded.mtime_ms,
           size_bytes = excluded.size_bytes,
           cover_key = excluded.cover_key,
-          search_text = excluded.search_text;
+          genre = excluded.genre,
+          search_text = excluded.search_text,
+          title_sort_key = excluded.title_sort_key,
+          artist_sort_key = excluded.artist_sort_key,
+          album_sort_key = excluded.album_sort_key;
       ''');
 
       for (final track in tracks) {
-        final searchText = TextNormalizer.normalize(
+        final searchText = TextNormalizer.normalizeForSearch(
           '${track.title ?? ''} ${track.artist ?? ''} ${track.album ?? ''} ${track.albumArtist ?? ''}',
+        );
+        final effectiveTitle =
+            (track.title != null && track.title!.trim().isNotEmpty)
+                ? track.title!
+                : track.path;
+        final titleSortKey = SortKey.compute(
+          effectiveTitle,
+          ignoreLeadingArticles: sortCfg.ignoreLeadingArticles,
+          scriptOrder: sortCfg.scriptOrder,
+        );
+        final artistSortKey = SortKey.compute(
+          track.artist ?? '',
+          ignoreLeadingArticles: sortCfg.ignoreLeadingArticles,
+          scriptOrder: sortCfg.scriptOrder,
+        );
+        final albumSortKey = SortKey.compute(
+          track.album ?? '',
+          ignoreLeadingArticles: sortCfg.ignoreLeadingArticles,
+          scriptOrder: sortCfg.scriptOrder,
         );
 
         stmt.execute([
@@ -152,8 +179,12 @@ class SqliteTracksStore {
           track.mtimeMs,
           track.sizeBytes,
           track.coverKey,
+          track.genre,
           track.addedAt.millisecondsSinceEpoch,
           searchText,
+          titleSortKey,
+          artistSortKey,
+          albumSortKey,
         ]);
       }
 
@@ -216,24 +247,65 @@ class SqliteTracksStore {
     TrackSort sort = TrackSort.titleAsc,
     int? limit,
     int? offset,
+    bool? ignoreLeadingArticles,
+    SortScriptOrder? scriptOrder,
   }) async {
-    final orderBy = switch (sort) {
-      TrackSort.titleAsc => 'COALESCE(title, path) COLLATE NOCASE ASC',
-      TrackSort.titleDesc => 'COALESCE(title, path) COLLATE NOCASE DESC',
-      TrackSort.artistAsc =>
-        'COALESCE(artist, \'\') COLLATE NOCASE ASC, COALESCE(title, path) COLLATE NOCASE ASC',
-      TrackSort.artistDesc =>
-        'COALESCE(artist, \'\') COLLATE NOCASE DESC, COALESCE(title, path) COLLATE NOCASE ASC',
-      TrackSort.albumAsc =>
-        'COALESCE(album, \'\') COLLATE NOCASE ASC, COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC',
-      TrackSort.albumDesc =>
-        'COALESCE(album, \'\') COLLATE NOCASE DESC, COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC',
-      TrackSort.addedAtAsc => 'added_at ASC, id ASC',
-      TrackSort.addedAtDesc => 'added_at DESC, id DESC',
-    };
+    final storedCfg = SchemaMigrator.readSortConfig(_db);
+    final effectiveIgnore = ignoreLeadingArticles ?? storedCfg.ignoreLeadingArticles;
+    final effectiveScript = scriptOrder ?? storedCfg.scriptOrder;
+    final useStoredColumns =
+        storedCfg.ignoreLeadingArticles == effectiveIgnore &&
+        storedCfg.scriptOrder == effectiveScript;
+    final ignoreParam = effectiveIgnore ? 1 : 0;
+    final scriptParam = effectiveScript.name;
+
+    final params = <Object?>[];
+    String orderBy;
+    if (useStoredColumns) {
+      orderBy = switch (sort) {
+        TrackSort.titleAsc => 'title_sort_key ASC, id ASC',
+        TrackSort.titleDesc => 'title_sort_key DESC, id DESC',
+        TrackSort.artistAsc => 'artist_sort_key ASC, title_sort_key ASC',
+        TrackSort.artistDesc => 'artist_sort_key DESC, title_sort_key ASC',
+        TrackSort.albumAsc =>
+          'album_sort_key ASC, COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC, title_sort_key ASC',
+        TrackSort.albumDesc =>
+          'album_sort_key DESC, COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC, title_sort_key ASC',
+        TrackSort.addedAtAsc => 'added_at ASC, id ASC',
+        TrackSort.addedAtDesc => 'added_at DESC, id DESC',
+      };
+    } else {
+      switch (sort) {
+        case TrackSort.titleAsc:
+          orderBy = "sort_key(COALESCE(NULLIF(TRIM(title), ''), path), ?, ?) ASC, id ASC";
+          params.addAll([ignoreParam, scriptParam]);
+        case TrackSort.titleDesc:
+          orderBy = "sort_key(COALESCE(NULLIF(TRIM(title), ''), path), ?, ?) DESC, id DESC";
+          params.addAll([ignoreParam, scriptParam]);
+        case TrackSort.artistAsc:
+          orderBy =
+              "sort_key(COALESCE(artist, ''), ?, ?) ASC, sort_key(COALESCE(NULLIF(TRIM(title), ''), path), ?, ?) ASC";
+          params.addAll([ignoreParam, scriptParam, ignoreParam, scriptParam]);
+        case TrackSort.artistDesc:
+          orderBy =
+              "sort_key(COALESCE(artist, ''), ?, ?) DESC, sort_key(COALESCE(NULLIF(TRIM(title), ''), path), ?, ?) ASC";
+          params.addAll([ignoreParam, scriptParam, ignoreParam, scriptParam]);
+        case TrackSort.albumAsc:
+          orderBy =
+              "sort_key(COALESCE(album, ''), ?, ?) ASC, COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC";
+          params.addAll([ignoreParam, scriptParam]);
+        case TrackSort.albumDesc:
+          orderBy =
+              "sort_key(COALESCE(album, ''), ?, ?) DESC, COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC";
+          params.addAll([ignoreParam, scriptParam]);
+        case TrackSort.addedAtAsc:
+          orderBy = 'added_at ASC, id ASC';
+        case TrackSort.addedAtDesc:
+          orderBy = 'added_at DESC, id DESC';
+      }
+    }
 
     final sql = StringBuffer('SELECT * FROM main.tracks ORDER BY $orderBy');
-    final params = <Object?>[];
 
     if (limit != null) {
       sql.write(' LIMIT ?');
@@ -249,7 +321,7 @@ class SqliteTracksStore {
   }
 
   Future<List<Track>> search(String query) async {
-    final normalized = TextNormalizer.normalize(query);
+    final normalized = TextNormalizer.normalizeForSearch(query);
     if (normalized.isEmpty) return [];
 
     final terms = normalized
@@ -263,7 +335,7 @@ class SqliteTracksStore {
     final sql = '''
       SELECT * FROM main.tracks
       WHERE ${whereClauses.join(' AND ')}
-      ORDER BY COALESCE(title, path) COLLATE NOCASE ASC
+      ORDER BY title_sort_key ASC, id ASC
       LIMIT 100;
     ''';
 

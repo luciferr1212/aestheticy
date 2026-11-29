@@ -300,6 +300,45 @@ class SettingsLibrarySection extends StatelessWidget {
             },
           ),
         ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+        SettingsRow(
+          title: context.t('settings.ignoreLeadingArticles'),
+          description: context.t('settings.ignoreLeadingArticlesHint'),
+          control: Switch(
+            key: const Key('settings_ignore_articles_switch'),
+            value: settings.ignoreLeadingArticles,
+            activeThumbColor: AppColors.accent,
+            onChanged: (val) {
+              settingsStore
+                  .update((s) => s.copyWith(ignoreLeadingArticles: val));
+            },
+          ),
+        ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+        SettingsRow(
+          title: context.t('settings.sortScriptOrder'),
+          description: context.t('settings.sortScriptOrderHint'),
+          control: SettingsSegmentedControl<String>(
+            value: settings.sortScriptOrder,
+            options: [
+              SettingsSegmentedOption(
+                value: 'followLanguage',
+                label: context.t('settings.sortScriptFollowLanguage'),
+              ),
+              SettingsSegmentedOption(
+                value: 'latinFirst',
+                label: context.t('settings.sortScriptLatinFirst'),
+              ),
+              SettingsSegmentedOption(
+                value: 'arabicFirst',
+                label: context.t('settings.sortScriptArabicFirst'),
+              ),
+            ],
+            onChanged: (val) {
+              settingsStore.update((s) => s.copyWith(sortScriptOrder: val));
+            },
+          ),
+        ),
         SettingsLibraryHealthControls(
           repository: repository,
           settingsStore: settingsStore,

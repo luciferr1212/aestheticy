@@ -60,20 +60,18 @@ class LyricsSidePanelToolbar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
+                      BidiText(
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textDirection: textDirectionFor(title),
                         style: AppTypography.bodyStrong.copyWith(
                           color: AppColors.text,
                         ),
                       ),
-                      Text(
+                      BidiText(
                         artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textDirection: textDirectionFor(artist),
                         style: AppTypography.caption.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -174,20 +172,18 @@ class LyricsHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    BidiText(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textDirection: textDirectionFor(title),
                       style: AppTypography.title.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    Text(
+                    BidiText(
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textDirection: textDirectionFor(artist),
                       style: AppTypography.caption.copyWith(
                         color: AppColors.textSecondary,
                       ),

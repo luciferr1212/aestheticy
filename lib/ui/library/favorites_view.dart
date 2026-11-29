@@ -115,18 +115,19 @@ class _FavoritesViewState extends State<FavoritesView> {
   }
 
   List<Track> _sortFavorites(List<Track> list, String sortKey, bool reversed) {
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     final sorted = List<Track>.from(list);
     sorted.sort((a, b) {
       int cmp;
       switch (sortKey) {
         case 'title':
-          cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
         case 'artist':
-          cmp = compareLocaleAware(a.artist ?? '', b.artist ?? '');
+          cmp = cmpText(a.artist ?? '', b.artist ?? '');
           break;
         case 'album':
-          cmp = compareLocaleAware(a.album ?? '', b.album ?? '');
+          cmp = cmpText(a.album ?? '', b.album ?? '');
           break;
         case 'duration':
           cmp = a.durationMs.compareTo(b.durationMs);
@@ -134,7 +135,7 @@ class _FavoritesViewState extends State<FavoritesView> {
         case 'recentlyAdded':
         default:
           cmp = b.addedAt.compareTo(a.addedAt);
-          if (cmp == 0) cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          if (cmp == 0) cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
       }
       return reversed ? -cmp : cmp;

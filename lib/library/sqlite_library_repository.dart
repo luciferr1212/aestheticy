@@ -9,9 +9,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/diagnostics/app_logger.dart';
+import 'package:aestheticy/features/smart_playlists/smart_playlist_models.dart';
 import 'package:aestheticy/library/history_models.dart';
 import 'package:aestheticy/library/library_repository.dart';
+import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite/database_protection.dart';
 import 'package:aestheticy/library/sqlite/legacy_userdata_migrator.dart';
 import 'package:aestheticy/library/sqlite/sqlite_albums_store.dart';
@@ -21,6 +24,7 @@ import 'package:aestheticy/library/sqlite/sqlite_db_initializer.dart';
 import 'package:aestheticy/library/sqlite/sqlite_history_analytics.dart';
 import 'package:aestheticy/library/sqlite/sqlite_history_store.dart';
 import 'package:aestheticy/library/sqlite/sqlite_identity_store.dart';
+import 'package:aestheticy/library/sqlite/sqlite_smart_playlists_store.dart';
 import 'package:aestheticy/library/sqlite/sqlite_tracks_store.dart';
 import 'package:aestheticy/library/sqlite/userdata_backup_service.dart';
 import 'package:aestheticy/library/sqlite/userdata_migrator.dart';
@@ -53,6 +57,7 @@ class SqliteLibraryRepository implements LibraryRepository {
   late final SqliteHistoryStore _history;
   late final SqliteHistoryAnalytics _historyAnalytics;
   late final SqliteIdentityStore _identity;
+  late final SqliteSmartPlaylistsStore _smartPlaylists;
 
   SqliteLibraryRepository._(
     this._db, {
@@ -95,6 +100,11 @@ class SqliteLibraryRepository implements LibraryRepository {
       userSchema: schemaProvider,
     );
     _identity = SqliteIdentityStore(
+      _db,
+      userSchema: schemaProvider,
+      accessMode: modeProvider,
+    );
+    _smartPlaylists = SqliteSmartPlaylistsStore(
       _db,
       userSchema: schemaProvider,
       accessMode: modeProvider,
@@ -233,6 +243,11 @@ class SqliteLibraryRepository implements LibraryRepository {
       DatabaseProtection.enableWalForFileDbs(db, hasFileUserData: true);
       final effectiveUpgradeHook = onBeforeUserDataUpgrade ??
           (fromVersion, toVersion) {
+            if (migrationHooks?.failBackup?.call() == true) {
+              throw const UserDataUpgradeBackupException(
+                'Simulated pre-migration userdata backup failure',
+              );
+            }
             final created = SqliteUserDataBackupService(
               backupsUserDataDir: resolvedUserDataBackupsDir,
               userDataDbPath: resolvedUserDataPath,
@@ -774,6 +789,65 @@ class SqliteLibraryRepository implements LibraryRepository {
   @override
   Future<List<TrackIdentity>> listTrackIdentities() =>
       _identity.listIdentities();
+
+  @override
+  Future<void> syncSortPreferences({
+    bool ignoreLeadingArticles = true,
+    SortScriptOrder scriptOrder = SortScriptOrder.latinFirst,
+  }) async {
+    SchemaMigrator.rebuildSortKeysSync(
+      _db,
+      ignoreLeadingArticles: ignoreLeadingArticles,
+      scriptOrder: scriptOrder,
+    );
+  }
+
+  @override
+  Future<void> ensureBuiltInSmartPlaylists() =>
+      _smartPlaylists.ensureBuiltIns();
+
+  @override
+  Future<List<SmartPlaylist>> listSmartPlaylists({bool includeHidden = false}) =>
+      _smartPlaylists.listSmartPlaylists(includeHidden: includeHidden);
+
+  @override
+  Future<SmartPlaylist?> getSmartPlaylist(String id) =>
+      _smartPlaylists.getSmartPlaylist(id);
+
+  @override
+  Future<SmartPlaylist> createSmartPlaylist({
+    required String name,
+    required SmartPlaylistRules rules,
+  }) =>
+      _smartPlaylists.createSmartPlaylist(name: name, rules: rules);
+
+  @override
+  Future<void> updateSmartPlaylist({
+    required String id,
+    required String name,
+    required SmartPlaylistRules rules,
+  }) =>
+      _smartPlaylists.updateSmartPlaylist(id: id, name: name, rules: rules);
+
+  @override
+  Future<void> setSmartPlaylistHidden(String id, bool hidden) =>
+      _smartPlaylists.setSmartPlaylistHidden(id, hidden);
+
+  @override
+  Future<void> deleteSmartPlaylist(String id) =>
+      _smartPlaylists.deleteSmartPlaylist(id);
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylist(String id) =>
+      _smartPlaylists.evaluateSmartPlaylist(id);
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylistRules(SmartPlaylistRules rules) =>
+      _smartPlaylists.evaluateRules(rules);
+
+  @override
+  Future<int> countSmartPlaylistRules(SmartPlaylistRules rules) =>
+      _smartPlaylists.countRulesMatches(rules);
 
   @override
   Future<void> close() async {

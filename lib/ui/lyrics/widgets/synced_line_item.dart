@@ -247,10 +247,8 @@ class _SyncedLineItemState extends State<SyncedLineItem> {
                             sweepEnd: endAlign,
                             canSweep: widget.canSweep,
                           )
-                        : Text(
+                        : BidiText(
                             widget.line.text,
-                            textAlign: TextAlign.start,
-                            textDirection: lineDirection,
                             style: baseStyle,
                           ),
                   ),

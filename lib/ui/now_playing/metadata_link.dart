@@ -210,10 +210,7 @@ abstract final class MetadataNavHelper {
         final displayName = context.displayArtist(sa.name);
         return PopupMenuItem<SplitArtist>(
           value: sa,
-          child: Text(
-            displayName,
-            textDirection: textDirectionFor(displayName),
-          ),
+          child: BidiText(displayName),
         );
       }).toList(),
     );

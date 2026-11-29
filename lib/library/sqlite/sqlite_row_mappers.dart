@@ -94,6 +94,7 @@ class SqliteRowMappers {
       mtimeMs: row['mtime_ms'] as int,
       sizeBytes: row['size_bytes'] as int,
       coverKey: row['cover_key'] as String?,
+      genre: row.containsKey('genre') ? row['genre'] as String? : null,
       addedAt: DateTime.fromMillisecondsSinceEpoch(
         row['added_at'] as int,
         isUtc: true,

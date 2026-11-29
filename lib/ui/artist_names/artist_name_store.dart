@@ -164,16 +164,16 @@ class ArtistNameStore extends ChangeNotifier {
   }
 
   /// Returns original names of up to [limit] entries where [query] matches
-  /// [original], [en], or [ar] (normalized with [TextNormalizer.normalize], contains).
+  /// [original], [en], or [ar] (normalized with [TextNormalizer.normalizeForSearch], contains).
   List<String> findOriginalNamesMatching(String query, {int limit = 5}) {
-    final normQuery = TextNormalizer.normalize(query);
+    final normQuery = TextNormalizer.normalizeForSearch(query);
     if (normQuery.isEmpty) return const [];
 
     final results = <String>[];
     for (final entry in _entries.values) {
-      final normOrig = TextNormalizer.normalize(entry.original);
-      final normEn = TextNormalizer.normalize(entry.en);
-      final normAr = TextNormalizer.normalize(entry.ar);
+      final normOrig = TextNormalizer.normalizeForSearch(entry.original);
+      final normEn = TextNormalizer.normalizeForSearch(entry.en);
+      final normAr = TextNormalizer.normalizeForSearch(entry.ar);
 
       if (normOrig.contains(normQuery) ||
           (normEn.isNotEmpty && normEn.contains(normQuery)) ||
@@ -188,7 +188,7 @@ class ArtistNameStore extends ChangeNotifier {
   /// Returns original artist names and substituted queries derived from
   /// display-only translation entries matching [query].
   List<String> expandedSearchQueries(String query) {
-    final normQuery = TextNormalizer.normalize(query);
+    final normQuery = TextNormalizer.normalizeForSearch(query);
     if (normQuery.isEmpty) return const [];
 
     final queryTokens =
@@ -222,11 +222,11 @@ class ArtistNameStore extends ChangeNotifier {
     }
 
     for (final entry in _entries.values) {
-      checkField(TextNormalizer.normalize(entry.ar), entry.original);
-      checkField(TextNormalizer.normalize(entry.en), entry.original);
+      checkField(TextNormalizer.normalizeForSearch(entry.ar), entry.original);
+      checkField(TextNormalizer.normalizeForSearch(entry.en), entry.original);
     }
 
-    expanded.removeWhere((q) => TextNormalizer.normalize(q) == normQuery);
+    expanded.removeWhere((q) => TextNormalizer.normalizeForSearch(q) == normQuery);
     return expanded.toList();
   }
 

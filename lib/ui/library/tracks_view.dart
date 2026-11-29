@@ -193,14 +193,15 @@ class _TracksViewState extends State<TracksView> {
   }
 
   void _applySort(List<Track> list, String sortKey, bool reversed) {
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     list.sort((a, b) {
       int cmp;
       switch (sortKey) {
         case 'artist':
-          cmp = compareLocaleAware(a.artist ?? '', b.artist ?? '');
+          cmp = cmpText(a.artist ?? '', b.artist ?? '');
           break;
         case 'album':
-          cmp = compareLocaleAware(a.album ?? '', b.album ?? '');
+          cmp = cmpText(a.album ?? '', b.album ?? '');
           break;
         case 'duration':
           cmp = a.durationMs.compareTo(b.durationMs);
@@ -210,7 +211,7 @@ class _TracksViewState extends State<TracksView> {
           break;
         case 'title':
         default:
-          cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
       }
       return reversed ? -cmp : cmp;

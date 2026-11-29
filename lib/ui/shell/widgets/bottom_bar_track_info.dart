@@ -95,11 +95,10 @@ class BottomBarTrackInfo extends StatelessWidget {
                         Row(
                           children: [
                             Flexible(
-                              child: Text(
+                              child: BidiText(
                                 title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                textDirection: textDirectionFor(title),
                                 style: AppTypography.bodyStrong.copyWith(
                                   color: hasTrack
                                       ? AppColors.text

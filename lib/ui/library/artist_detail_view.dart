@@ -214,31 +214,32 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
     String sortKey,
     bool reversed,
   ) {
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     final sorted = List<Track>.from(list);
     sorted.sort((a, b) {
       int cmp;
       switch (sortKey) {
         case 'album':
-          cmp = compareLocaleAware(a.album ?? '', b.album ?? '');
-          if (cmp == 0) cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          cmp = cmpText(a.album ?? '', b.album ?? '');
+          if (cmp == 0) cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
         case 'mostPlayed':
           final aCount = _playCounts[a.path] ?? 0;
           final bCount = _playCounts[b.path] ?? 0;
           cmp = aCount.compareTo(bCount);
-          if (cmp == 0) cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          if (cmp == 0) cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
         case 'recentlyAdded':
           cmp = a.addedAt.compareTo(b.addedAt);
-          if (cmp == 0) cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          if (cmp == 0) cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
         case 'duration':
           cmp = a.durationMs.compareTo(b.durationMs);
-          if (cmp == 0) cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          if (cmp == 0) cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
         case 'title':
         default:
-          cmp = compareLocaleAware(a.title ?? '', b.title ?? '');
+          cmp = cmpText(a.title ?? '', b.title ?? '');
           break;
       }
       return reversed ? -cmp : cmp;

@@ -111,10 +111,9 @@ class PlainLyricsView extends StatelessWidget {
                                   ? 5
                                   : 6),
                         ),
-                        child: Text(
+                        child: BidiText(
                           line.text,
                           textAlign: TextAlign.center,
-                          textDirection: textDirectionFor(line.text),
                           style: AppTypography.title.copyWith(
                             fontSize: plainFontSize,
                             fontWeight: FontWeight.normal,

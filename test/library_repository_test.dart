@@ -594,10 +594,13 @@ void main() {
         VALUES ('C:\\\\Music\\\\2.mp3', 1, 'Duet', 'Fairouz; Ziad Rahbani', 'Album 2', 100, 10, 10, 1000, 'duet fairouz ziad');
       ''');
 
-      // 3. Apply migration (migrates to current schema version 4)
+      // 3. Apply migration (migrates to current schema version)
       SchemaMigrator.apply(rawDb);
 
-      expect(rawDb.select('PRAGMA user_version;').first.values.first, 4);
+      expect(
+        rawDb.select('PRAGMA user_version;').first.values.first,
+        kLibrarySchemaVersion,
+      );
 
       // 4. Verify track_artists populated
       final rows = rawDb.select('SELECT track_id, artist_key, artist_name FROM track_artists ORDER BY track_id, artist_name;');

@@ -92,19 +92,17 @@ class NowPlayingUpNextList extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          BidiText(
                             trackTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textDirection: textDirectionFor(trackTitle),
                             style: AppTypography.bodyStrong
                                 .copyWith(color: AppColors.text),
                           ),
-                          Text(
+                          BidiText(
                             trackArtist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textDirection: textDirectionFor(trackArtist),
                             style: AppTypography.caption
                                 .copyWith(color: AppColors.textSecondary),
                           ),

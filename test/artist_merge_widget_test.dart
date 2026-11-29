@@ -19,6 +19,8 @@ import 'package:aestheticy/ui/settings/settings_store.dart';
 import 'package:aestheticy/ui/shell/app_navigator.dart';
 import 'package:aestheticy/library/history_models.dart';
 import 'package:aestheticy/library/track_identity_models.dart';
+import 'package:aestheticy/features/smart_playlists/smart_playlist_models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/ui/shell/app_shell.dart';
 
 class FailingMergeRepository implements LibraryRepository {
@@ -361,6 +363,63 @@ class FailingMergeRepository implements LibraryRepository {
   @override
   Future<List<TrackIdentity>> listTrackIdentities() =>
       _inner.listTrackIdentities();
+
+  @override
+  Future<void> syncSortPreferences({
+    bool ignoreLeadingArticles = true,
+    SortScriptOrder scriptOrder = SortScriptOrder.latinFirst,
+  }) =>
+      _inner.syncSortPreferences(
+        ignoreLeadingArticles: ignoreLeadingArticles,
+        scriptOrder: scriptOrder,
+      );
+
+  @override
+  Future<void> ensureBuiltInSmartPlaylists() =>
+      _inner.ensureBuiltInSmartPlaylists();
+
+  @override
+  Future<List<SmartPlaylist>> listSmartPlaylists({bool includeHidden = false}) =>
+      _inner.listSmartPlaylists(includeHidden: includeHidden);
+
+  @override
+  Future<SmartPlaylist?> getSmartPlaylist(String id) =>
+      _inner.getSmartPlaylist(id);
+
+  @override
+  Future<SmartPlaylist> createSmartPlaylist({
+    required String name,
+    required SmartPlaylistRules rules,
+  }) =>
+      _inner.createSmartPlaylist(name: name, rules: rules);
+
+  @override
+  Future<void> updateSmartPlaylist({
+    required String id,
+    required String name,
+    required SmartPlaylistRules rules,
+  }) =>
+      _inner.updateSmartPlaylist(id: id, name: name, rules: rules);
+
+  @override
+  Future<void> setSmartPlaylistHidden(String id, bool hidden) =>
+      _inner.setSmartPlaylistHidden(id, hidden);
+
+  @override
+  Future<void> deleteSmartPlaylist(String id) =>
+      _inner.deleteSmartPlaylist(id);
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylist(String id) =>
+      _inner.evaluateSmartPlaylist(id);
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylistRules(SmartPlaylistRules rules) =>
+      _inner.evaluateSmartPlaylistRules(rules);
+
+  @override
+  Future<int> countSmartPlaylistRules(SmartPlaylistRules rules) =>
+      _inner.countSmartPlaylistRules(rules);
 
   @override
   Future<void> close() => _inner.close();

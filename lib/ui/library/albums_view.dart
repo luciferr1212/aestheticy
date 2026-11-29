@@ -155,7 +155,7 @@ class _AlbumsViewState extends State<AlbumsView> {
     }
 
     if (nameStore != null && settings.artistNameMode != 'asTagged') {
-      final normQuery = TextNormalizer.normalize(query);
+      final normQuery = TextNormalizer.normalizeForSearch(query);
       final terms = normQuery.split(' ').where((t) => t.isNotEmpty).toList();
       if (terms.isNotEmpty) {
         for (final album in _albums) {
@@ -167,7 +167,7 @@ class _AlbumsViewState extends State<AlbumsView> {
               nameStore.displayArtist(rawArtist, settings: settings);
           final entry = nameStore.getEntry(rawArtist);
           if (displayed == rawArtist && entry == null) continue;
-          final normCombined = TextNormalizer.normalize(
+          final normCombined = TextNormalizer.normalizeForSearch(
             '${album.album} $rawArtist $displayed ${entry?.ar ?? ''} ${entry?.en ?? ''}',
           );
           if (terms.every((t) => normCombined.contains(t))) {
@@ -282,11 +282,12 @@ class _AlbumsViewState extends State<AlbumsView> {
             ))
         .toList();
 
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     // Default order: songCount descending, then stable locale-aware name
     items.sort((a, b) {
       final cmp = b.songCount.compareTo(a.songCount);
       if (cmp != 0) return cmp;
-      return compareLocaleAware(a.name, b.name);
+      return cmpText(a.name, b.name);
     });
 
     final customOrder = widget.settingsStore.settings.albumsArtistChipsOrder;
@@ -330,10 +331,11 @@ class _AlbumsViewState extends State<AlbumsView> {
             ))
         .toList();
 
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     items.sort((a, b) {
       final cmp = b.songCount.compareTo(a.songCount);
       if (cmp != 0) return cmp;
-      return compareLocaleAware(a.name, b.name);
+      return cmpText(a.name, b.name);
     });
 
     return items;
@@ -344,7 +346,7 @@ class _AlbumsViewState extends State<AlbumsView> {
     if (_selectedArtistKeys.isNotEmpty) {
       base = _artistAlbums;
       if (_searchQuery.isNotEmpty) {
-        final normQuery = TextNormalizer.normalize(_searchQuery);
+        final normQuery = TextNormalizer.normalizeForSearch(_searchQuery);
         final terms =
             normQuery.split(' ').where((t) => t.isNotEmpty).toList();
         base = base.where((a) {
@@ -354,7 +356,7 @@ class _AlbumsViewState extends State<AlbumsView> {
           final nameStore = ArtistNameScope.maybeOf(context);
           final entry =
               rawArtist.isNotEmpty ? nameStore?.getEntry(rawArtist) : null;
-          final normCombined = TextNormalizer.normalize(
+          final normCombined = TextNormalizer.normalizeForSearch(
             '${a.album} $displayedArtist $rawArtist ${a.albumArtist ?? ''} ${entry?.ar ?? ''} ${entry?.en ?? ''}',
           );
           return terms.every((t) => normCombined.contains(t));
@@ -368,19 +370,20 @@ class _AlbumsViewState extends State<AlbumsView> {
 
     final sortKey = widget.settingsStore.settings.albumSort;
     final isReversed = widget.settingsStore.settings.albumsSortReversed;
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
 
     switch (sortKey) {
       case 'title':
-        list.sort((a, b) => compareLocaleAware(a.album, b.album));
+        list.sort((a, b) => cmpText(a.album, b.album));
       case 'artist':
         list.sort((a, b) {
           final artistA =
               context.displayArtist(a.displayArtist ?? a.albumArtist);
           final artistB =
               context.displayArtist(b.displayArtist ?? b.albumArtist);
-          final cmp = compareLocaleAware(artistA, artistB);
+          final cmp = cmpText(artistA, artistB);
           if (cmp != 0) return cmp;
-          return compareLocaleAware(a.album, b.album);
+          return cmpText(a.album, b.album);
         });
       case 'year':
         list.sort((a, b) => isReversed
@@ -393,7 +396,7 @@ class _AlbumsViewState extends State<AlbumsView> {
           final bMs = b.addedAt?.millisecondsSinceEpoch ?? 0;
           final cmp = isReversed ? bMs.compareTo(aMs) : aMs.compareTo(bMs);
           if (cmp != 0) return cmp;
-          return compareLocaleAware(a.album, b.album);
+          return cmpText(a.album, b.album);
         });
     }
 
@@ -584,9 +587,12 @@ class _AlbumsViewState extends State<AlbumsView> {
     }
 
     if (currentSort == 'year') {
+      final sortSettings = widget.settingsStore.settings;
       final groups = groupAlbumsByYear(
         albums,
-        reversed: widget.settingsStore.settings.albumsSortReversed,
+        reversed: sortSettings.albumsSortReversed,
+        ignoreLeadingArticles: sortSettings.ignoreLeadingArticles,
+        scriptOrder: sortSettings.effectiveSortScriptOrder,
         artistResolver: (a) =>
             context.displayArtist(a.displayArtist ?? a.albumArtist),
       );

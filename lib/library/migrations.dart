@@ -5,13 +5,22 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/artist_splitter.dart';
+import 'package:aestheticy/library/sort_key.dart';
+import 'package:aestheticy/library/text_normalizer.dart';
 
 /// Target schema version for `library.db`.
-const int kLibrarySchemaVersion = 4;
+const int kLibrarySchemaVersion = 5;
 
 /// Runs database migrations for `library.db` (`main`) up to
 /// [kLibrarySchemaVersion].
 class SchemaMigrator {
+  /// Default `sort_ignore_articles` value stored in `main.library_meta`.
+  static const bool defaultIgnoreLeadingArticles = true;
+
+  /// Default `sort_script_order` value stored in `main.library_meta`.
+  static const SortScriptOrder defaultSortScriptOrder =
+      SortScriptOrder.latinFirst;
+
   /// Applies any pending migrations on `main` of [db] and configures connection
   /// pragmas.
   ///
@@ -36,6 +45,9 @@ class SchemaMigrator {
     }
     if (currentVersion < 4) {
       _migrateToV4(db);
+    }
+    if (currentVersion < 5) {
+      _migrateToV5(db);
     }
   }
 
@@ -148,6 +160,260 @@ class SchemaMigrator {
       db.execute('COMMIT;');
     } catch (e, st) {
       AppLogger.instance.error('SchemaMigrator', 'Migration to v4 failed', e, st);
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  static void _migrateToV5(Database db) {
+    db.execute('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      final existingCols = db
+          .select('PRAGMA main.table_info(tracks);')
+          .map((r) => r['name'] as String)
+          .toSet();
+      if (!existingCols.contains('genre')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN genre TEXT;');
+      }
+      if (!existingCols.contains('title_sort_key')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN title_sort_key TEXT;');
+      }
+      if (!existingCols.contains('artist_sort_key')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN artist_sort_key TEXT;');
+      }
+      if (!existingCols.contains('album_sort_key')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN album_sort_key TEXT;');
+      }
+
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS main.library_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+      ''');
+      db.execute(
+        "INSERT OR IGNORE INTO main.library_meta (key, value) VALUES ('sort_ignore_articles', '1');",
+      );
+      db.execute(
+        "INSERT OR IGNORE INTO main.library_meta (key, value) VALUES ('sort_script_order', 'latinFirst');",
+      );
+
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS main.idx_tracks_title_sort_key ON tracks(title_sort_key);',
+      );
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS main.idx_tracks_artist_sort_key ON tracks(artist_sort_key);',
+      );
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS main.idx_tracks_album_sort_key ON tracks(album_sort_key);',
+      );
+      db.execute('COMMIT;');
+    } catch (e, st) {
+      AppLogger.instance.error('SchemaMigrator', 'Migration to v5 schema failed', e, st);
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
+
+    // Backfill stored sort keys and updated search_text in batches.
+    _backfillV5TracksInBatches(db);
+
+    db.execute('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      db.execute('PRAGMA main.user_version = 5;');
+      db.execute('COMMIT;');
+    } catch (e, st) {
+      AppLogger.instance.error('SchemaMigrator', 'Migration to v5 version bump failed', e, st);
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  static void _backfillV5TracksInBatches(
+    Database db, {
+    int batchSize = 2000,
+  }) {
+    var lastId = 0;
+    while (true) {
+      final rows = db.select(
+        '''
+        SELECT id, path, title, artist, album_artist, album
+        FROM main.tracks
+        WHERE id > ?
+        ORDER BY id ASC
+        LIMIT ?;
+        ''',
+        [lastId, batchSize],
+      );
+      if (rows.isEmpty) break;
+
+      db.execute('BEGIN IMMEDIATE TRANSACTION;');
+      try {
+        final stmt = db.prepare('''
+          UPDATE main.tracks
+          SET title_sort_key = ?,
+              artist_sort_key = ?,
+              album_sort_key = ?,
+              search_text = ?
+          WHERE id = ?;
+        ''');
+        try {
+          for (final row in rows) {
+            final id = row['id'] as int;
+            lastId = id;
+            final path = row['path'] as String;
+            final title = row['title'] as String?;
+            final artist = row['artist'] as String?;
+            final albumArtist = row['album_artist'] as String?;
+            final album = row['album'] as String?;
+
+            final titleSort = SortKey.compute(
+              (title != null && title.trim().isNotEmpty) ? title : path,
+              ignoreLeadingArticles: defaultIgnoreLeadingArticles,
+              scriptOrder: defaultSortScriptOrder,
+            );
+            final artistSort = SortKey.compute(
+              artist ?? '',
+              ignoreLeadingArticles: defaultIgnoreLeadingArticles,
+              scriptOrder: defaultSortScriptOrder,
+            );
+            final albumSort = SortKey.compute(
+              album ?? '',
+              ignoreLeadingArticles: defaultIgnoreLeadingArticles,
+              scriptOrder: defaultSortScriptOrder,
+            );
+            final searchText = TextNormalizer.normalizeForSearch(
+              '${title ?? ''} ${artist ?? ''} ${album ?? ''} ${albumArtist ?? ''}',
+            );
+            stmt.execute([titleSort, artistSort, albumSort, searchText, id]);
+          }
+        } finally {
+          stmt.close();
+        }
+        db.execute('COMMIT;');
+      } catch (e, st) {
+        AppLogger.instance.error('SchemaMigrator', 'v5 track backfill batch failed', e, st);
+        db.execute('ROLLBACK;');
+        rethrow;
+      }
+    }
+  }
+
+  /// Reads the currently persisted sort-key configuration from `main.library_meta`.
+  static ({bool ignoreLeadingArticles, SortScriptOrder scriptOrder})
+      readSortConfig(Database db) {
+    final hasMeta = _tableExistsInSchema(db, 'main', 'library_meta');
+    if (!hasMeta) {
+      return (
+        ignoreLeadingArticles: defaultIgnoreLeadingArticles,
+        scriptOrder: defaultSortScriptOrder,
+      );
+    }
+    final rows = db.select(
+      "SELECT key, value FROM main.library_meta WHERE key IN ('sort_ignore_articles', 'sort_script_order');",
+    );
+    var ignore = defaultIgnoreLeadingArticles;
+    var order = defaultSortScriptOrder;
+    for (final r in rows) {
+      final key = r['key'] as String;
+      final val = r['value'] as String;
+      if (key == 'sort_ignore_articles') {
+        ignore = val != '0';
+      } else if (key == 'sort_script_order') {
+        order = SortScriptOrder.fromName(val);
+      }
+    }
+    return (ignoreLeadingArticles: ignore, scriptOrder: order);
+  }
+
+  /// Recomputes stored `title_sort_key`, `artist_sort_key`, and `album_sort_key`
+  /// in `main.tracks` if [ignoreLeadingArticles] or [scriptOrder] changed.
+  static void rebuildSortKeysSync(
+    Database db, {
+    required bool ignoreLeadingArticles,
+    required SortScriptOrder scriptOrder,
+    int batchSize = 2000,
+  }) {
+    final current = readSortConfig(db);
+    if (current.ignoreLeadingArticles == ignoreLeadingArticles &&
+        current.scriptOrder == scriptOrder) {
+      return;
+    }
+
+    var lastId = 0;
+    while (true) {
+      final rows = db.select(
+        '''
+        SELECT id, path, title, artist, album
+        FROM main.tracks
+        WHERE id > ?
+        ORDER BY id ASC
+        LIMIT ?;
+        ''',
+        [lastId, batchSize],
+      );
+      if (rows.isEmpty) break;
+
+      db.execute('BEGIN IMMEDIATE TRANSACTION;');
+      try {
+        final stmt = db.prepare('''
+          UPDATE main.tracks
+          SET title_sort_key = ?,
+              artist_sort_key = ?,
+              album_sort_key = ?
+          WHERE id = ?;
+        ''');
+        try {
+          for (final row in rows) {
+            final id = row['id'] as int;
+            lastId = id;
+            final path = row['path'] as String;
+            final title = row['title'] as String?;
+            final artist = row['artist'] as String?;
+            final album = row['album'] as String?;
+
+            stmt.execute([
+              SortKey.compute(
+                (title != null && title.trim().isNotEmpty) ? title : path,
+                ignoreLeadingArticles: ignoreLeadingArticles,
+                scriptOrder: scriptOrder,
+              ),
+              SortKey.compute(
+                artist ?? '',
+                ignoreLeadingArticles: ignoreLeadingArticles,
+                scriptOrder: scriptOrder,
+              ),
+              SortKey.compute(
+                album ?? '',
+                ignoreLeadingArticles: ignoreLeadingArticles,
+                scriptOrder: scriptOrder,
+              ),
+              id,
+            ]);
+          }
+        } finally {
+          stmt.close();
+        }
+        db.execute('COMMIT;');
+      } catch (e, st) {
+        AppLogger.instance.error('SchemaMigrator', 'rebuildSortKeys batch failed', e, st);
+        db.execute('ROLLBACK;');
+        rethrow;
+      }
+    }
+
+    db.execute('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      db.execute(
+        "INSERT OR REPLACE INTO main.library_meta (key, value) VALUES ('sort_ignore_articles', ?);",
+        [ignoreLeadingArticles ? '1' : '0'],
+      );
+      db.execute(
+        "INSERT OR REPLACE INTO main.library_meta (key, value) VALUES ('sort_script_order', ?);",
+        [scriptOrder.name],
+      );
+      db.execute('COMMIT;');
+    } catch (e, st) {
+      AppLogger.instance.error('SchemaMigrator', 'rebuildSortKeys meta update failed', e, st);
       db.execute('ROLLBACK;');
       rethrow;
     }

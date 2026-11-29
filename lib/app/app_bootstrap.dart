@@ -254,14 +254,22 @@ class AppBootstrap {
     onStep?.call('playEvents.init');
     await repository.closeInterruptedPlayEvents();
 
+    late final UserCollections userCollections;
+    var collectionsInitialized = false;
     final playRecorder = PlayRecorder(
       controller: controller,
       repository: repository,
+      onHistoryRecorded: () {
+        if (collectionsInitialized) {
+          unawaited(userCollections.refreshSmartPlaylists());
+        }
+      },
     );
 
     onStep?.call('collections.init');
-    final userCollections = UserCollections(repository: repository);
+    userCollections = UserCollections(repository: repository);
     await userCollections.init();
+    collectionsInitialized = true;
 
     onStep?.call('platform.init');
     final platform = PlatformServices.create();

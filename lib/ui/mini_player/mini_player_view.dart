@@ -289,22 +289,20 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
+                        BidiText(
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textDirection: textDirectionFor(title),
                           style: AppTypography.title.copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
+                        BidiText(
                           artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textDirection: textDirectionFor(artist),
                           style: AppTypography.caption.copyWith(
                             fontSize: 11,
                             color: AppColors.textSecondary,
@@ -527,22 +525,20 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    BidiText(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textDirection: textDirectionFor(title),
                       style: AppTypography.title.copyWith(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    BidiText(
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textDirection: textDirectionFor(artist),
                       style: AppTypography.caption.copyWith(
                         fontSize: 12,
                         color: AppColors.textSecondary,

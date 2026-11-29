@@ -385,27 +385,28 @@ class _ArtistsViewState extends State<ArtistsView> {
     String sortKey,
     bool reversed,
   ) {
+    final cmpText = sortComparatorFor(widget.settingsStore.settings);
     final sorted = List<ArtistSummary>.from(list);
     sorted.sort((a, b) {
       int cmp;
       switch (sortKey) {
         case 'mostSongs':
           cmp = a.trackCount.compareTo(b.trackCount);
-          if (cmp == 0) cmp = compareLocaleAware(a.name, b.name);
+          if (cmp == 0) cmp = cmpText(a.name, b.name);
           break;
         case 'mostAlbums':
           cmp = a.albumCount.compareTo(b.albumCount);
-          if (cmp == 0) cmp = compareLocaleAware(a.name, b.name);
+          if (cmp == 0) cmp = cmpText(a.name, b.name);
           break;
         case 'recentlyAdded':
           final aTime = a.addedAt?.millisecondsSinceEpoch ?? 0;
           final bTime = b.addedAt?.millisecondsSinceEpoch ?? 0;
           cmp = aTime.compareTo(bTime);
-          if (cmp == 0) cmp = compareLocaleAware(a.name, b.name);
+          if (cmp == 0) cmp = cmpText(a.name, b.name);
           break;
         case 'name':
         default:
-          cmp = compareLocaleAware(a.name, b.name);
+          cmp = cmpText(a.name, b.name);
           break;
       }
       return reversed ? -cmp : cmp;
@@ -613,11 +614,10 @@ class _ArtistListTile extends StatelessWidget {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: BidiText(
                           displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textDirection: textDirectionFor(displayName),
                           style: AppTypography.bodyStrong.copyWith(
                             color: AppColors.text,
                           ),
@@ -783,12 +783,11 @@ class _ArtistTile extends StatelessWidget {
                   child: Builder(
                     builder: (context) {
                       final displayName = context.displayArtist(artist.name);
-                      return Text(
+                      return BidiText(
                         displayName,
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textDirection: textDirectionFor(displayName),
                         style: AppTypography.bodyStrong.copyWith(
                           color: AppColors.text,
                         ),

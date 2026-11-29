@@ -269,10 +269,8 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 8),
-                    Text(
+                    BidiText(
                       playlist?.name ?? '',
-                      textDirection:
-                          textDirectionFor(playlist?.name ?? ''),
                       style: AppTypography.display
                           .copyWith(letterSpacing: -0.5),
                     ),

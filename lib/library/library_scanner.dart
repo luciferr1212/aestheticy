@@ -318,6 +318,7 @@ class LibraryScanner {
               mtimeMs: item.mtimeMs,
               sizeBytes: item.sizeBytes,
               coverKey: item.coverKey,
+              genre: item.genre,
               addedAt: DateTime.now().toUtc(),
             );
           }).toList();
@@ -459,6 +460,7 @@ class _ScannedTrackItem {
   final int mtimeMs;
   final int sizeBytes;
   final String? coverKey;
+  final String? genre;
 
   const _ScannedTrackItem({
     required this.path,
@@ -473,6 +475,7 @@ class _ScannedTrackItem {
     required this.mtimeMs,
     required this.sizeBytes,
     this.coverKey,
+    this.genre,
   });
 }
 
@@ -722,6 +725,7 @@ void _scanWorkerEntry(_WorkerConfig config) async {
             mtimeMs: mtimeMs,
             sizeBytes: sizeBytes,
             coverKey: coverKey,
+            genre: tags.genre,
           ));
 
           processedCount++;

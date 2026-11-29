@@ -69,6 +69,9 @@ class PlayRecorder {
   /// Interval at which [sendHeartbeat] persists `listened_ms` during playback.
   final Duration heartbeatInterval;
 
+  /// Optional callback notified after a play/skip event is persisted.
+  final void Function()? onHistoryRecorded;
+
   final List<StreamSubscription<dynamic>> _subs = [];
   _PlaybackSession? _session;
   AudioSource? _lastSource;
@@ -91,6 +94,7 @@ class PlayRecorder {
     AppLogger? logger,
     String? sessionId,
     this.heartbeatInterval = kDefaultHeartbeatInterval,
+    this.onHistoryRecorded,
   })  : clock = clock ?? DateTime.now,
         logger = logger ?? AppLogger.instance,
         sessionId = sessionId ?? SqliteIdentityStore.generateUid() {
@@ -431,6 +435,7 @@ class PlayRecorder {
 
     sess.insertFuture = repository.insertPlayEvent(event).then((id) {
       sess.playEventId = id;
+      if (id > 0) onHistoryRecorded?.call();
       return id;
     }).catchError((Object e, StackTrace st) {
       logger?.error('PlayRecorder', 'Failed to insert counted play event: $e', e, st);
@@ -465,6 +470,7 @@ class PlayRecorder {
               completed: sess.isCompleted,
               endedReason: endedReason,
             );
+            onHistoryRecorded?.call();
           }
         } catch (e, st) {
           logger?.error('PlayRecorder', 'Failed to update play event: $e', e, st);

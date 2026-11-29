@@ -204,21 +204,19 @@ class _HomeMediaCardState extends State<_HomeMediaCard> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
+                    BidiText(
                       widget.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textDirection: textDirectionFor(widget.title),
                       style:
                           AppTypography.bodyStrong.copyWith(color: AppColors.text),
                     ),
                     if (widget.subtitle.isNotEmpty) ...[
                       const SizedBox(height: 2),
-                      Text(
+                      BidiText(
                         widget.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textDirection: textDirectionFor(widget.subtitle),
                         style: AppTypography.caption
                             .copyWith(color: AppColors.textSecondary),
                       ),

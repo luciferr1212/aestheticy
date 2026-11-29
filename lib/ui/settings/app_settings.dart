@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../audio/audio_models.dart';
+import '../../library/sort_key.dart';
 import '../glass/glass_quality.dart';
 
 part 'app_settings_codec.dart';
@@ -173,8 +174,21 @@ class AppSettings {
   /// Whether Aestheticy watches available library folders for changes.
   final bool watchLibraryFolders;
 
+  /// Whether leading articles (`the`, `a`, `an`, `"ال"`) are ignored in sorting.
+  final bool ignoreLeadingArticles;
+
+  /// Script priority when sorting mixed Latin and Arabic text
+  /// (`'followLanguage'`, `'latinFirst'`, or `'arabicFirst'`).
+  final String sortScriptOrder;
+
   /// Hidden feature flag overrides parsed from `ui_settings.json` (no UI).
   final Map<String, bool> featureFlags;
+
+  /// Resolves the active [SortScriptOrder] from [sortScriptOrder] and [language].
+  SortScriptOrder get effectiveSortScriptOrder => SortScriptOrder.resolve(
+        settingValue: sortScriptOrder,
+        language: language,
+      );
 
   /// Whether smooth volume fade transitions are enabled around playback changes.
   bool get smoothTransitions => transitionSmoothness != 'off';
@@ -250,6 +264,8 @@ class AppSettings {
     String openFilesBehavior = 'replaceQueueAndPlay',
     this.startMinimized = false,
     this.watchLibraryFolders = true,
+    this.ignoreLeadingArticles = true,
+    String sortScriptOrder = 'followLanguage',
     this.featureFlags = const {},
   }) : replayGainPreampDb = replayGainPreampDb < -15.0
             ? -15.0
@@ -280,7 +296,11 @@ class AppSettings {
         sidePanelTab = sidePanelTab == 'lyrics' ? 'lyrics' : 'queue',
         openFilesBehavior = openFilesBehavior == 'addToQueue'
             ? 'addToQueue'
-            : 'replaceQueueAndPlay';
+            : 'replaceQueueAndPlay',
+        sortScriptOrder = (sortScriptOrder == 'latinFirst' ||
+                sortScriptOrder == 'arabicFirst')
+            ? sortScriptOrder
+            : 'followLanguage';
 
   static double _clampPreamp(num? value) {
     if (value == null) return 0.0;
@@ -354,6 +374,8 @@ class AppSettings {
     String? openFilesBehavior,
     bool? startMinimized,
     bool? watchLibraryFolders,
+    bool? ignoreLeadingArticles,
+    String? sortScriptOrder,
     Map<String, bool>? featureFlags,
   }) {
     String resolvedSmoothness = this.transitionSmoothness;
@@ -438,6 +460,14 @@ class AppSettings {
               : 'replaceQueueAndPlay'),
       startMinimized: startMinimized ?? this.startMinimized,
       watchLibraryFolders: watchLibraryFolders ?? this.watchLibraryFolders,
+      ignoreLeadingArticles:
+          ignoreLeadingArticles ?? this.ignoreLeadingArticles,
+      sortScriptOrder: sortScriptOrder == null
+          ? this.sortScriptOrder
+          : ((sortScriptOrder == 'latinFirst' ||
+                  sortScriptOrder == 'arabicFirst')
+              ? sortScriptOrder
+              : 'followLanguage'),
       featureFlags: featureFlags ?? this.featureFlags,
     );
   }
@@ -510,6 +540,8 @@ class AppSettings {
           openFilesBehavior == other.openFilesBehavior &&
           startMinimized == other.startMinimized &&
           watchLibraryFolders == other.watchLibraryFolders &&
+          ignoreLeadingArticles == other.ignoreLeadingArticles &&
+          sortScriptOrder == other.sortScriptOrder &&
           mapEquals(featureFlags, other.featureFlags);
 
   @override
@@ -569,6 +601,8 @@ class AppSettings {
         openFilesBehavior,
         startMinimized,
         watchLibraryFolders,
+        ignoreLeadingArticles,
+        sortScriptOrder,
         Object.hashAllUnordered(
           featureFlags.entries.map((e) => Object.hash(e.key, e.value)),
         ),

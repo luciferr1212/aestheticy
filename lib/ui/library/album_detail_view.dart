@@ -211,9 +211,8 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 8),
-                    Text(
+                    BidiText(
                       _album.album,
-                      textDirection: textDirectionFor(_album.album),
                       style: AppTypography.display.copyWith(letterSpacing: -0.5),
                     ),
                     const SizedBox(height: 6),
@@ -221,9 +220,8 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
                       builder: (context) {
                         final artist = context.displayArtist(
                             _album.displayArtist ?? _album.albumArtist);
-                        return Text(
+                        return BidiText(
                           artist,
-                          textDirection: textDirectionFor(artist),
                           style: AppTypography.title.copyWith(
                             color: AppColors.textSecondary,
                             fontWeight: FontWeight.w500,
@@ -366,16 +364,13 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
                                               ),
                                               const SizedBox(width: 12),
                                               Expanded(
-                                                child: Text(
+                                                child: BidiText(
                                                   track.title ??
                                                       context.t(
                                                           'library.unknownTitle'),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  textDirection:
-                                                      textDirectionFor(
-                                                          track.title ?? ''),
                                                   style: AppTypography.body
                                                       .copyWith(
                                                     color: isCurrent

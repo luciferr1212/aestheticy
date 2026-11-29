@@ -122,7 +122,7 @@ void main() {
       );
       addTearDown(repo.close);
 
-      expect(kUserDataSchemaVersion, equals(3));
+      expect(kUserDataSchemaVersion, equals(4));
       final userVersion = repo.rawDatabase
           .select('PRAGMA userdata.user_version;')
           .first

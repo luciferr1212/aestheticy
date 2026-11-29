@@ -126,11 +126,10 @@ class ArtistDetailHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  BidiText(
                     displayName,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    textDirection: textDirectionFor(displayName),
                     style: AppTypography.display.copyWith(letterSpacing: -0.5),
                   ),
                   const SizedBox(height: 4),

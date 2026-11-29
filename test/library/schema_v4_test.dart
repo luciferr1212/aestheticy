@@ -28,7 +28,7 @@ void main() {
       SqliteDbInitializer.init(db, attachMemoryUserData: true);
 
       final versionRow = db.select('PRAGMA main.user_version;');
-      expect(versionRow.first.values.first, equals(4));
+      expect(versionRow.first.values.first, equals(kLibrarySchemaVersion));
       final userVersionRow = db.select('PRAGMA userdata.user_version;');
       expect(userVersionRow.first.values.first, equals(kUserDataSchemaVersion));
 
@@ -152,7 +152,7 @@ void main() {
       UserDataMigrator.apply(dbToMigrate);
 
       final versionRow = dbToMigrate.select('PRAGMA main.user_version;');
-      expect(versionRow.first.values.first, equals(4));
+      expect(versionRow.first.values.first, equals(kLibrarySchemaVersion));
       final userVersionRow = dbToMigrate.select('PRAGMA userdata.user_version;');
       expect(userVersionRow.first.values.first, equals(kUserDataSchemaVersion));
 

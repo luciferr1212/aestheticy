@@ -391,20 +391,18 @@ class _RankedRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  BidiText(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textDirection: textDirectionFor(title),
                     style: AppTypography.bodyStrong.copyWith(
                       color: AppColors.text,
                     ),
                   ),
-                  Text(
+                  BidiText(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textDirection: textDirectionFor(subtitle),
                     style: AppTypography.caption.copyWith(
                       color: AppColors.textSecondary,
                     ),

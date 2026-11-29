@@ -83,13 +83,13 @@ void main() {
           .first
           .values
           .first as int;
-      expect(v, equals(3));
+      expect(v, equals(kUserDataSchemaVersion));
 
-      // Verify pre-v2-to-v3 backup exists
+      // Verify pre-v2-to-v4 backup exists
       final userBackups = Directory(p.join(backupsDir.path, 'userdata'))
           .listSync()
           .whereType<File>()
-          .where((f) => p.basename(f.path).contains('pre-v2-to-v3'))
+          .where((f) => p.basename(f.path).contains('pre-v2-to-v$kUserDataSchemaVersion'))
           .toList();
       expect(userBackups, hasLength(1));
 

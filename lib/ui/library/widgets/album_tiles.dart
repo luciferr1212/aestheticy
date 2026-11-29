@@ -93,11 +93,10 @@ class SquareAlbumTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
+            BidiText(
               album.album,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textDirection: textDirectionFor(album.album),
               style: AppTypography.bodyStrong.copyWith(color: AppColors.text),
             ),
             const SizedBox(height: 2),
@@ -105,11 +104,10 @@ class SquareAlbumTile extends StatelessWidget {
               builder: (context) {
                 final artist =
                     context.displayArtist(album.displayArtist ?? album.albumArtist);
-                return Text(
+                return BidiText(
                   artist,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textDirection: textDirectionFor(artist),
                   style: AppTypography.caption
                       .copyWith(color: AppColors.textSecondary),
                 );
@@ -170,11 +168,10 @@ class WideAlbumTile extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      BidiText(
                         album.album,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textDirection: textDirectionFor(album.album),
                         style: AppTypography.bodyStrong
                             .copyWith(color: AppColors.text),
                       ),
@@ -183,11 +180,10 @@ class WideAlbumTile extends StatelessWidget {
                         builder: (context) {
                           final artist = context.displayArtist(
                               album.displayArtist ?? album.albumArtist);
-                          return Text(
+                          return BidiText(
                             artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textDirection: textDirectionFor(artist),
                             style: AppTypography.caption
                                 .copyWith(color: AppColors.textSecondary),
                           );
@@ -261,11 +257,10 @@ class ListAlbumTile extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 flex: 3,
-                child: Text(
+                child: BidiText(
                   album.album,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textDirection: textDirectionFor(album.album),
                   style: AppTypography.bodyStrong.copyWith(color: AppColors.text),
                 ),
               ),
@@ -275,11 +270,10 @@ class ListAlbumTile extends StatelessWidget {
                   builder: (context) {
                     final artist = context.displayArtist(
                         album.displayArtist ?? album.albumArtist);
-                    return Text(
+                    return BidiText(
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textDirection: textDirectionFor(artist),
                       style: AppTypography.body
                           .copyWith(color: AppColors.textSecondary),
                     );

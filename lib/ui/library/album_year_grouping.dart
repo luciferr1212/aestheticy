@@ -1,4 +1,5 @@
 import '../../library/models.dart';
+import '../../library/sort_key.dart';
 import 'sort_direction_button.dart';
 
 /// A section of albums sharing the same release [year] (or `null` for unknown).
@@ -24,6 +25,8 @@ class AlbumYearGroup {
 List<AlbumYearGroup> groupAlbumsByYear(
   List<AlbumSummary> albums, {
   bool reversed = false,
+  bool ignoreLeadingArticles = true,
+  SortScriptOrder scriptOrder = SortScriptOrder.latinFirst,
   String Function(AlbumSummary)? artistResolver,
 }) {
   final byYear = <int, List<AlbumSummary>>{};
@@ -42,9 +45,19 @@ List<AlbumYearGroup> groupAlbumsByYear(
       artistResolver?.call(album) ?? album.displayArtist ?? album.albumArtist ?? '';
 
   int compareWithinGroup(AlbumSummary a, AlbumSummary b) {
-    final artistCmp = compareLocaleAware(resolveArtist(a), resolveArtist(b));
+    final artistCmp = compareLocaleAware(
+      resolveArtist(a),
+      resolveArtist(b),
+      ignoreLeadingArticles: ignoreLeadingArticles,
+      scriptOrder: scriptOrder,
+    );
     if (artistCmp != 0) return artistCmp;
-    return compareLocaleAware(a.album, b.album);
+    return compareLocaleAware(
+      a.album,
+      b.album,
+      ignoreLeadingArticles: ignoreLeadingArticles,
+      scriptOrder: scriptOrder,
+    );
   }
 
   final years = byYear.keys.toList()

@@ -7,6 +7,7 @@ import '../../diagnostics/app_logger.dart';
 import '../../library/library_repository.dart';
 import '../../library/models.dart';
 import '../../library/user_data_access_mode.dart';
+import '../smart_playlists/smart_playlist_models.dart';
 
 /// State coordinator for user favorites, ratings, and playlists.
 ///
@@ -26,6 +27,7 @@ class UserCollections extends ChangeNotifier {
   final List<Track> _favoriteTracks = [];
   final Map<String, int> _ratings = {};
   List<PlaylistSummary> _playlists = [];
+  List<SmartPlaylist> _smartPlaylists = [];
   bool _loaded = false;
 
   /// Creates a [UserCollections] instance wired to [repository].
@@ -54,6 +56,17 @@ class UserCollections extends ChangeNotifier {
   /// Synchronously returns all playlist summaries.
   List<PlaylistSummary> get playlists => List.unmodifiable(_playlists);
 
+  /// Synchronously returns visible smart playlists (built-in + user-created).
+  List<SmartPlaylist> get smartPlaylists => List.unmodifiable(_smartPlaylists);
+
+  /// Looks up a cached smart playlist by [id], or `null` if not loaded.
+  SmartPlaylist? smartPlaylistById(String id) {
+    for (final sp in _smartPlaylists) {
+      if (sp.id == id) return sp;
+    }
+    return null;
+  }
+
   /// Fast testing initialization for benchmark tests.
   @visibleForTesting
   void initForTesting(List<Track> favorites) {
@@ -68,10 +81,12 @@ class UserCollections extends ChangeNotifier {
   /// Loads initial collections data from the repository.
   Future<void> init() async {
     try {
+      await repository.ensureBuiltInSmartPlaylists();
       final favTracks = await repository.favoriteTracks();
       final favPaths = await repository.favoritePaths();
       final rates = await repository.allRatings();
       final pls = await repository.listPlaylists();
+      final smart = await repository.listSmartPlaylists();
 
       _favoriteTracks.clear();
       _favoriteTracks.addAll(favTracks);
@@ -83,6 +98,7 @@ class UserCollections extends ChangeNotifier {
       _ratings.addAll(rates);
 
       _playlists = pls;
+      _smartPlaylists = smart;
       _loaded = true;
       notifyListeners();
     } catch (e, st) {
@@ -141,6 +157,7 @@ class UserCollections extends ChangeNotifier {
           }
         }
       }
+      await refreshSmartPlaylists();
     } catch (e, st) {
       // Revert optimistic update
       if (wasFavorite) {
@@ -200,6 +217,7 @@ class UserCollections extends ChangeNotifier {
 
     try {
       await repository.setRating(path, stars);
+      await refreshSmartPlaylists();
     } catch (e, st) {
       // Revert optimistic update
       if (oldStars == 0) {
@@ -353,6 +371,7 @@ class UserCollections extends ChangeNotifier {
     try {
       final added = await repository.addToPlaylist(id, paths);
       _playlists = await repository.listPlaylists();
+      _smartPlaylists = await repository.listSmartPlaylists();
       notifyListeners();
       return added;
     } catch (e, st) {
@@ -387,6 +406,7 @@ class UserCollections extends ChangeNotifier {
     try {
       await repository.removePlaylistEntries(id, entryIds);
       _playlists = await repository.listPlaylists();
+      _smartPlaylists = await repository.listSmartPlaylists();
       notifyListeners();
     } catch (e, st) {
       AppLogger.instance.warning(
@@ -448,26 +468,125 @@ class UserCollections extends ChangeNotifier {
     }
   }
 
-  /// Refreshes playlist summaries from repository.
+  /// Refreshes playlist summaries and smart playlists from repository.
   Future<void> refreshPlaylists() async {
     _playlists = await repository.listPlaylists();
+    _smartPlaylists = await repository.listSmartPlaylists();
     notifyListeners();
+  }
+
+  /// Re-evaluates smart playlist metadata and track counts.
+  Future<void> refreshSmartPlaylists() async {
+    _smartPlaylists = await repository.listSmartPlaylists();
+    notifyListeners();
+  }
+
+  /// Creates a user-authored smart playlist.
+  Future<SmartPlaylist> createSmartPlaylist({
+    required String name,
+    required SmartPlaylistRules rules,
+  }) async {
+    try {
+      final created =
+          await repository.createSmartPlaylist(name: name, rules: rules);
+      _smartPlaylists = await repository.listSmartPlaylists();
+      notifyListeners();
+      return created;
+    } catch (e, st) {
+      _reportSmartPlaylistError('create smart playlist "$name"', e, st);
+      rethrow;
+    }
+  }
+
+  /// Updates an existing smart playlist.
+  Future<void> updateSmartPlaylist({
+    required String id,
+    required String name,
+    required SmartPlaylistRules rules,
+  }) async {
+    try {
+      await repository.updateSmartPlaylist(id: id, name: name, rules: rules);
+      _smartPlaylists = await repository.listSmartPlaylists();
+      notifyListeners();
+    } catch (e, st) {
+      _reportSmartPlaylistError('update smart playlist $id', e, st);
+      rethrow;
+    }
+  }
+
+  /// Hides or unhides a smart playlist (allowed for built-ins).
+  Future<void> setSmartPlaylistHidden(String id, bool hidden) async {
+    try {
+      await repository.setSmartPlaylistHidden(id, hidden);
+      _smartPlaylists = await repository.listSmartPlaylists();
+      notifyListeners();
+    } catch (e, st) {
+      _reportSmartPlaylistError('toggle visibility for smart playlist $id', e, st);
+      rethrow;
+    }
+  }
+
+  /// Deletes a user-authored smart playlist.
+  Future<void> deleteSmartPlaylist(String id) async {
+    try {
+      await repository.deleteSmartPlaylist(id);
+      _smartPlaylists = await repository.listSmartPlaylists();
+      notifyListeners();
+    } catch (e, st) {
+      _reportSmartPlaylistError('delete smart playlist $id', e, st);
+      rethrow;
+    }
+  }
+
+  /// Evaluates tracks matching the smart playlist identified by [id].
+  Future<List<Track>> evaluateSmartPlaylist(String id) =>
+      repository.evaluateSmartPlaylist(id);
+
+  /// Evaluates live match count for [rules] in the editor sheet.
+  Future<int> countSmartPlaylistRules(SmartPlaylistRules rules) =>
+      repository.countSmartPlaylistRules(rules);
+
+  void _reportSmartPlaylistError(String action, Object e, StackTrace st) {
+    AppLogger.instance.warning(
+      'Collections',
+      'Failed to $action: $e',
+      e,
+      st,
+    );
+    if (e is UserDataReadOnlyException) {
+      onError?.call(
+        DatabaseFailure(
+          code: 'userdata_read_only',
+          messageKey: e.messageKey,
+          cause: e,
+          stackTrace: st,
+        ),
+      );
+      onReadOnlyBlocked?.call(e.messageKey);
+    } else {
+      onError?.call(
+        AppError.fromException(e, st, 'error.userDataActionFailed'),
+      );
+    }
   }
 
   /// Revalidates favorites, ratings, and playlist summaries in memory without
   /// clearing existing data first (stale-while-revalidate).
   Future<void> refresh() async {
     try {
+      await repository.ensureBuiltInSmartPlaylists();
       final favTracks = await repository.favoriteTracks();
       final favPaths = await repository.favoritePaths();
       final rates = await repository.allRatings();
       final pls = await repository.listPlaylists();
+      final smart = await repository.listSmartPlaylists();
 
       final changed = !_loaded ||
           !listEquals(_favoriteTracks, favTracks) ||
           !setEquals(_favorites, favPaths) ||
           !mapEquals(_ratings, rates) ||
-          !listEquals(_playlists, pls);
+          !listEquals(_playlists, pls) ||
+          !_smartListsEqual(_smartPlaylists, smart);
 
       _favoriteTracks
         ..clear()
@@ -479,6 +598,7 @@ class UserCollections extends ChangeNotifier {
         ..clear()
         ..addAll(rates);
       _playlists = pls;
+      _smartPlaylists = smart;
       _loaded = true;
 
       if (changed) {
@@ -495,6 +615,26 @@ class UserCollections extends ChangeNotifier {
         AppError.fromException(e, st, 'error.userDataActionFailed'),
       );
     }
+  }
+
+  static bool _smartListsEqual(
+    List<SmartPlaylist> a,
+    List<SmartPlaylist> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.id != y.id ||
+          x.name != y.name ||
+          x.rulesJson != y.rulesJson ||
+          x.trackCount != y.trackCount ||
+          x.isHidden != y.isHidden ||
+          x.updatedMs != y.updatedMs) {
+        return false;
+      }
+    }
+    return true;
   }
 }
 

@@ -7,10 +7,12 @@ import 'package:aestheticy/audio/fake_audio_engine.dart';
 import 'package:aestheticy/audio/playback_controller.dart';
 import 'package:aestheticy/audio/playback_queue.dart';
 import 'package:aestheticy/features/audio_lab/audio_lab_screen.dart';
+import 'package:aestheticy/features/smart_playlists/smart_playlist_models.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/library_scanner.dart';
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/scan_service.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite_library_repository.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
 import 'package:aestheticy/ui/glass/glass_quality.dart';
@@ -388,6 +390,56 @@ class FakeVirtualLibraryRepository implements LibraryRepository {
 
   @override
   Future<List<TrackIdentity>> listTrackIdentities() async => const [];
+
+  @override
+  Future<void> syncSortPreferences({
+    bool ignoreLeadingArticles = true,
+    SortScriptOrder scriptOrder = SortScriptOrder.latinFirst,
+  }) async {}
+
+  @override
+  Future<void> ensureBuiltInSmartPlaylists() async {}
+
+  @override
+  Future<List<SmartPlaylist>> listSmartPlaylists({
+    bool includeHidden = false,
+  }) async =>
+      const [];
+
+  @override
+  Future<SmartPlaylist?> getSmartPlaylist(String id) async => null;
+
+  @override
+  Future<SmartPlaylist> createSmartPlaylist({
+    required String name,
+    required SmartPlaylistRules rules,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> updateSmartPlaylist({
+    required String id,
+    required String name,
+    required SmartPlaylistRules rules,
+  }) async {}
+
+  @override
+  Future<void> setSmartPlaylistHidden(String id, bool hidden) async {}
+
+  @override
+  Future<void> deleteSmartPlaylist(String id) async {}
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylist(String id) async => const [];
+
+  @override
+  Future<List<Track>> evaluateSmartPlaylistRules(
+    SmartPlaylistRules rules,
+  ) async =>
+      const [];
+
+  @override
+  Future<int> countSmartPlaylistRules(SmartPlaylistRules rules) async => 0;
 
   @override
   Future<void> close() async {}

@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../diagnostics/app_logger.dart';
 import '../../library/library_repository.dart';
-import '../../library/text_normalizer.dart';
+import '../../library/sort_key.dart';
 import '../l10n/app_strings.dart';
+import '../settings/app_settings.dart';
 
 /// Small consistent model representing ascending or descending sort direction.
 enum SortDirection {
@@ -118,11 +119,36 @@ class SortDirectionButton extends StatelessWidget {
   }
 }
 
-/// Helper for stable, locale-aware string comparison for Arabic and Latin text.
-int compareLocaleAware(String a, String b) {
-  final normA = TextNormalizer.normalize(a);
-  final normB = TextNormalizer.normalize(b);
-  return normA.compareTo(normB);
+/// Helper for stable, multilingual string comparison for Arabic, Latin, and numeric text.
+int compareLocaleAware(
+  String a,
+  String b, {
+  bool ignoreLeadingArticles = true,
+  SortScriptOrder scriptOrder = SortScriptOrder.latinFirst,
+}) {
+  final keyA = SortKey.compute(
+    a,
+    ignoreLeadingArticles: ignoreLeadingArticles,
+    scriptOrder: scriptOrder,
+  );
+  final keyB = SortKey.compute(
+    b,
+    ignoreLeadingArticles: ignoreLeadingArticles,
+    scriptOrder: scriptOrder,
+  );
+  return keyA.compareTo(keyB);
+}
+
+/// Returns a string comparator bound to the sorting preferences in [settings].
+int Function(String a, String b) sortComparatorFor(AppSettings settings) {
+  final ignoreArticles = settings.ignoreLeadingArticles;
+  final scriptOrder = settings.effectiveSortScriptOrder;
+  return (a, b) => SortKey.compare(
+        a,
+        b,
+        ignoreLeadingArticles: ignoreArticles,
+        scriptOrder: scriptOrder,
+      );
 }
 
 /// Clean abstract interface for retrieving track play counts.

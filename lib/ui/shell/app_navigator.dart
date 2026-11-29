@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../diagnostics/app_logger.dart';
+import '../../features/smart_playlists/smart_playlist_models.dart';
 import '../../features/wrapped/recap.dart';
 import '../../library/models.dart';
 
@@ -54,6 +55,9 @@ enum AppDestination {
   /// Detail view for a specific playlist.
   playlistDetail,
 
+  /// Detail view for a specific rule-based smart playlist.
+  smartPlaylistDetail,
+
   /// Favorites library screen.
   favorites,
 
@@ -93,6 +97,12 @@ class NavEntry {
   /// Selected playlist model when available.
   final PlaylistSummary? playlist;
 
+  /// Selected smart playlist ID when destination is [AppDestination.smartPlaylistDetail].
+  final String? smartPlaylistId;
+
+  /// Selected smart playlist model when available.
+  final SmartPlaylist? smartPlaylist;
+
   /// Selected recap period kind when destination is [AppDestination.wrapped].
   final RecapPeriodKind? wrappedKind;
 
@@ -115,6 +125,8 @@ class NavEntry {
     this.artist,
     this.playlistId,
     this.playlist,
+    this.smartPlaylistId,
+    this.smartPlaylist,
     this.wrappedKind,
     this.wrappedYear,
     this.wrappedMonth,
@@ -127,6 +139,7 @@ class NavEntry {
     String? albumId,
     String? artistId,
     int? playlistId,
+    String? smartPlaylistId,
     RecapPeriodKind? wrappedKind,
     int? wrappedYear,
     int? wrappedMonth,
@@ -135,6 +148,10 @@ class NavEntry {
     if (destination == AppDestination.albumDetail && this.albumId != albumId) return false;
     if (destination == AppDestination.artistDetail && this.artistId != artistId) return false;
     if (destination == AppDestination.playlistDetail && this.playlistId != playlistId) return false;
+    if (destination == AppDestination.smartPlaylistDetail &&
+        this.smartPlaylistId != smartPlaylistId) {
+      return false;
+    }
     if (destination == AppDestination.wrapped &&
         (this.wrappedKind != wrappedKind ||
             this.wrappedYear != wrappedYear ||
@@ -194,6 +211,12 @@ class AppNavigator extends ChangeNotifier {
   /// Selected playlist model when available.
   PlaylistSummary? get selectedPlaylist => currentEntry.playlist;
 
+  /// Selected smart playlist ID when [current] is [AppDestination.smartPlaylistDetail].
+  String? get selectedSmartPlaylistId => currentEntry.smartPlaylistId;
+
+  /// Selected smart playlist model when available.
+  SmartPlaylist? get selectedSmartPlaylist => currentEntry.smartPlaylist;
+
   /// Whether navigating back is possible.
   bool get canGoBack => _historyIndex > 0;
 
@@ -226,6 +249,7 @@ class AppNavigator extends ChangeNotifier {
       albumId: entry.albumId,
       artistId: entry.artistId,
       playlistId: entry.playlistId,
+      smartPlaylistId: entry.smartPlaylistId,
       wrappedKind: entry.wrappedKind,
       wrappedYear: entry.wrappedYear,
       wrappedMonth: entry.wrappedMonth,
@@ -241,6 +265,7 @@ class AppNavigator extends ChangeNotifier {
         albumId: entry.albumId,
         artistId: entry.artistId,
         playlistId: entry.playlistId,
+        smartPlaylistId: entry.smartPlaylistId,
         wrappedKind: entry.wrappedKind,
         wrappedYear: entry.wrappedYear,
         wrappedMonth: entry.wrappedMonth,
@@ -311,6 +336,18 @@ class AppNavigator extends ChangeNotifier {
         destination: AppDestination.playlistDetail,
         playlistId: id,
         playlist: playlist,
+      ),
+    );
+  }
+
+  /// Navigates to the detail screen for the given smart playlist.
+  void openSmartPlaylistDetail(String id, {SmartPlaylist? smartPlaylist}) {
+    _pushEntry(
+      NavEntry(
+        id: 'nav_${_idSeq++}',
+        destination: AppDestination.smartPlaylistDetail,
+        smartPlaylistId: id,
+        smartPlaylist: smartPlaylist,
       ),
     );
   }

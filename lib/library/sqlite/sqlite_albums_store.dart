@@ -1,7 +1,9 @@
 import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/library/album_identity.dart';
+import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite/sqlite_row_mappers.dart';
 import 'package:aestheticy/library/text_normalizer.dart';
 
@@ -16,7 +18,15 @@ class SqliteAlbumsStore {
     String Function()? userSchema,
   }) : _userSchema = userSchema ?? (() => 'userdata');
 
-  Future<List<AlbumSummary>> listAlbums({int? limit, int? offset}) async {
+  Future<List<AlbumSummary>> listAlbums({
+    int? limit,
+    int? offset,
+    bool? ignoreLeadingArticles,
+    SortScriptOrder? scriptOrder,
+  }) async {
+    final cfg = SchemaMigrator.readSortConfig(_db);
+    final effectiveIgnore = ignoreLeadingArticles ?? cfg.ignoreLeadingArticles;
+    final effectiveScript = scriptOrder ?? cfg.scriptOrder;
     final sql = StringBuffer('''
       SELECT
         album_identity_key(album, album_artist, artist, path) AS album_key,
@@ -30,9 +40,12 @@ class SqliteAlbumsStore {
         MAX(added_at) AS latest_added_at
       FROM main.tracks
       GROUP BY album_key
-      ORDER BY album_name COLLATE NOCASE ASC
+      ORDER BY sort_key(album_name, ?, ?) ASC
     ''');
-    final params = <Object?>[];
+    final params = <Object?>[
+      effectiveIgnore ? 1 : 0,
+      effectiveScript.name,
+    ];
     if (limit != null) {
       sql.write(' LIMIT ?');
       params.add(limit);
@@ -79,11 +92,7 @@ class SqliteAlbumsStore {
     }
 
     final result = seen.values.toList()
-      ..sort((a, b) {
-        final cmp = a.album.toLowerCase().compareTo(b.album.toLowerCase());
-        if (cmp != 0) return cmp;
-        return a.album.compareTo(b.album);
-      });
+      ..sort((a, b) => SortKey.compare(a.album, b.album));
     return result;
   }
 
@@ -131,7 +140,7 @@ class SqliteAlbumsStore {
           SELECT album_key FROM matching_album_keys
         )
       GROUP BY album_key
-      ORDER BY album_name COLLATE NOCASE ASC;
+      ORDER BY sort_key(album_name) ASC;
       ''',
       [
         ...artistKeys,
@@ -169,7 +178,7 @@ class SqliteAlbumsStore {
       '''
       SELECT * FROM main.tracks
       WHERE album_identity_key(album, album_artist, artist, path) = ?
-      ORDER BY COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC, title COLLATE NOCASE ASC;
+      ORDER BY COALESCE(disc_no, 1) ASC, COALESCE(track_no, 0) ASC, title_sort_key ASC;
       ''',
       [targetKey],
     );
@@ -178,7 +187,7 @@ class SqliteAlbumsStore {
   }
 
   Future<List<AlbumSummary>> searchAlbums(String query, {int? limit}) async {
-    final normalized = TextNormalizer.normalize(query);
+    final normalized = TextNormalizer.normalizeForSearch(query);
     if (normalized.isEmpty) return [];
 
     final terms = normalized
@@ -222,7 +231,7 @@ class SqliteAlbumsStore {
       searchable_albums AS (
         SELECT
           ar.*,
-          normalize_text(
+          normalize_search_text(
             ar.album_name || ' ' ||
             ar.raw_artists_text || ' ' ||
             COALESCE(aar.linked_artists_text, '')
@@ -242,7 +251,7 @@ class SqliteAlbumsStore {
         latest_added_at
       FROM searchable_albums
       WHERE $whereClauses
-      ORDER BY album_name COLLATE NOCASE ASC
+      ORDER BY sort_key(album_name) ASC
       LIMIT ?;
     ''';
 

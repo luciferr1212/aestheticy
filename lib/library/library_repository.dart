@@ -1,8 +1,10 @@
 /// Repository interface defining the music library data access contract.
 library;
 
+import 'package:aestheticy/features/smart_playlists/smart_playlist_models.dart';
 import 'package:aestheticy/library/history_models.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/track_identity_models.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
 
@@ -316,6 +318,52 @@ abstract class LibraryRepository {
 
   /// Lists all known `track_identity` records.
   Future<List<TrackIdentity>> listTrackIdentities();
+
+  /// Updates stored library sort keys when [ignoreLeadingArticles] or
+  /// [scriptOrder] changes.
+  Future<void> syncSortPreferences({
+    bool ignoreLeadingArticles = true,
+    SortScriptOrder scriptOrder = SortScriptOrder.latinFirst,
+  }) async {}
+
+  // ── Smart Playlists ──────────────────────────────────────────────────
+
+  /// Idempotently creates missing built-in smart playlists by `builtin_key`.
+  Future<void> ensureBuiltInSmartPlaylists();
+
+  /// Lists smart playlists (including built-ins and user playlists).
+  Future<List<SmartPlaylist>> listSmartPlaylists({bool includeHidden = false});
+
+  /// Fetches a single smart playlist by [id], or `null` if absent.
+  Future<SmartPlaylist?> getSmartPlaylist(String id);
+
+  /// Creates a new user-authored smart playlist.
+  Future<SmartPlaylist> createSmartPlaylist({
+    required String name,
+    required SmartPlaylistRules rules,
+  });
+
+  /// Updates an existing smart playlist.
+  Future<void> updateSmartPlaylist({
+    required String id,
+    required String name,
+    required SmartPlaylistRules rules,
+  });
+
+  /// Shows or hides a smart playlist (used to hide built-ins without deletion).
+  Future<void> setSmartPlaylistHidden(String id, bool hidden);
+
+  /// Deletes a user-authored smart playlist (throws on built-ins).
+  Future<void> deleteSmartPlaylist(String id);
+
+  /// Evaluates a persisted smart playlist by [id].
+  Future<List<Track>> evaluateSmartPlaylist(String id);
+
+  /// Evaluates transient [rules] (used for rule preview or ad-hoc queries).
+  Future<List<Track>> evaluateSmartPlaylistRules(SmartPlaylistRules rules);
+
+  /// Counts matches for [rules] up to `rules.limit` / 5,000 cap.
+  Future<int> countSmartPlaylistRules(SmartPlaylistRules rules);
 
   /// Closes the underlying database connection and releases resources.
   Future<void> close();

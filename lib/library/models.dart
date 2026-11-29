@@ -74,6 +74,9 @@ class Track {
   /// Artwork identifier or file path for cover art.
   final String? coverKey;
 
+  /// Genre tag, if available.
+  final String? genre;
+
   /// Timestamp when the track was added to the library.
   final DateTime addedAt;
 
@@ -93,6 +96,7 @@ class Track {
     required this.mtimeMs,
     required this.sizeBytes,
     this.coverKey,
+    this.genre,
     required this.addedAt,
   });
 
@@ -112,6 +116,7 @@ class Track {
     int? mtimeMs,
     int? sizeBytes,
     String? coverKey,
+    String? genre,
     DateTime? addedAt,
   }) {
     return Track(
@@ -129,6 +134,7 @@ class Track {
       mtimeMs: mtimeMs ?? this.mtimeMs,
       sizeBytes: sizeBytes ?? this.sizeBytes,
       coverKey: coverKey ?? this.coverKey,
+      genre: genre ?? this.genre,
       addedAt: addedAt ?? this.addedAt,
     );
   }
@@ -152,6 +158,7 @@ class Track {
           mtimeMs == other.mtimeMs &&
           sizeBytes == other.sizeBytes &&
           coverKey == other.coverKey &&
+          genre == other.genre &&
           addedAt == other.addedAt;
 
   @override
@@ -170,6 +177,7 @@ class Track {
       mtimeMs.hashCode ^
       sizeBytes.hashCode ^
       coverKey.hashCode ^
+      genre.hashCode ^
       addedAt.hashCode;
 
   @override

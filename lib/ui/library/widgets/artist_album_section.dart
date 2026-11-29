@@ -309,11 +309,10 @@ class _ArtistAlbumCardState extends State<ArtistAlbumCard> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
+                BidiText(
                   album.album,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textDirection: textDirectionFor(album.album),
                   style: AppTypography.bodyStrong.copyWith(
                     color: AppColors.text,
                   ),

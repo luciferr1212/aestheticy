@@ -473,11 +473,10 @@ class TrackTableRowTile extends StatelessWidget {
                         child: Row(
                           children: [
                             Flexible(
-                              child: Text(
+                              child: BidiText(
                                 title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                textDirection: textDirectionFor(title),
                                 style: AppTypography.body.copyWith(
                                   color: isCurrent
                                       ? AppColors.accent
@@ -516,11 +515,10 @@ class TrackTableRowTile extends StatelessWidget {
                       if (showArtist)
                         Expanded(
                           flex: 3,
-                          child: Text(
+                          child: BidiText(
                             artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textDirection: textDirectionFor(artist),
                             style: AppTypography.body.copyWith(
                               color: AppColors.textSecondary,
                             ),
@@ -529,11 +527,10 @@ class TrackTableRowTile extends StatelessWidget {
                       if (showAlbum)
                         Expanded(
                           flex: 3,
-                          child: Text(
+                          child: BidiText(
                             album,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textDirection: textDirectionFor(album),
                             style: AppTypography.body.copyWith(
                               color: AppColors.textMuted,
                             ),

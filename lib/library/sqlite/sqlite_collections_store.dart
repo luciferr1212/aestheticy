@@ -231,7 +231,7 @@ class SqliteCollectionsStore {
       LEFT JOIN $u.playlist_items pi ON p.id = pi.playlist_id
       LEFT JOIN main.tracks t ON pi.path = t.path
       GROUP BY p.id
-      ORDER BY p.name COLLATE NOCASE ASC;
+      ORDER BY sort_key(p.name) ASC;
     ''';
     final rows = _db.select(sql);
     return rows
@@ -261,7 +261,7 @@ class SqliteCollectionsStore {
       SELECT pi.id AS entry_id, pi.position, pi.path,
              t.id AS t_id, t.path AS t_path, t.folder_id, t.title, t.artist, t.album_artist,
              t.album, t.track_no, t.disc_no, t.year, t.duration_ms, t.mtime_ms, t.size_bytes,
-             t.cover_key, t.added_at
+             t.cover_key, t.genre, t.added_at
       FROM $u.playlist_items pi
       LEFT JOIN main.tracks t ON normalize_file_path(pi.path) = normalize_file_path(t.path)
       WHERE pi.playlist_id = ?
@@ -287,6 +287,7 @@ class SqliteCollectionsStore {
           mtimeMs: r['mtime_ms'] as int,
           sizeBytes: r['size_bytes'] as int,
           coverKey: r['cover_key'] as String?,
+          genre: r.containsKey('genre') ? r['genre'] as String? : null,
           addedAt: DateTime.fromMillisecondsSinceEpoch(
             r['added_at'] as int,
             isUtc: true,
