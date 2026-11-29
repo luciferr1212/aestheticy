@@ -12,6 +12,7 @@ import '../../shell/volume_wheel_region.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import 'audio_quality_badge.dart';
 
 /// Transport controls row (shuffle, previous, play/pause, next, repeat).
 class NowPlayingTransportRow extends StatelessWidget {
@@ -239,29 +240,19 @@ class NowPlayingStreamInfoPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (info.isLossless == true) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  margin: const EdgeInsetsDirectional.only(end: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.accentFill,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    context.t('nowPlaying.lossless'),
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.accent,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 10,
-                    ),
-                  ),
+              AudioQualityBadge(
+                streamInfo: info,
+                margin: const EdgeInsetsDirectional.only(end: 6),
+              ),
+              Flexible(
+                child: Text(
+                  parts.isEmpty
+                      ? context.t('nowPlaying.standardAudio')
+                      : parts.join(' · '),
+                  style:
+                      AppTypography.caption.copyWith(color: AppColors.textMuted),
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ],
-              Text(
-                parts.isEmpty
-                    ? context.t('nowPlaying.standardAudio')
-                    : parts.join(' · '),
-                style: AppTypography.caption.copyWith(color: AppColors.textMuted),
               ),
             ],
           ),

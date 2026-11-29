@@ -28,7 +28,14 @@ class FakeAudioEngine extends AudioEngine {
   bool _muted = false;
   double _speed = 1.0;
   AudioDevice _currentDevice = AudioDevice.auto;
+  String _selectedDeviceId = AudioDevice.auto.id;
+  bool _wasSelectedDevicePresent = true;
   bool _exclusiveMode = false;
+
+  /// When true, calling [play] while an explicitly selected device is absent
+  /// from [fakeDevices] emits [AudioErrorCode.deviceUnavailable] instead of
+  /// playing.
+  bool failOnMissingDevice = false;
   bool _eqEnabled = false;
   List<double> _eqGains = List<double>.filled(10, 0.0);
   double _preamp = 0.0;
@@ -47,14 +54,31 @@ class FakeAudioEngine extends AudioEngine {
   final _volumeCtrl = StreamController<double>.broadcast();
   final _errorCtrl = StreamController<AudioError>.broadcast();
   final _devicesCtrl = StreamController<List<AudioDevice>>.broadcast();
+  final _deviceLossCtrl = StreamController<AudioDevice>.broadcast();
   final _streamInfoCtrl = StreamController<AudioStreamInfo?>.broadcast();
 
   // ── Test helpers ────────────────────────────────────────────────────
 
   /// Updates fake devices and emits on the stream.
   void simulateDevices(List<AudioDevice> newDevices) {
+    final prevDevice = _currentDevice;
     fakeDevices = List<AudioDevice>.from(newDevices);
     _devicesCtrl.add(devices);
+
+    if (_selectedDeviceId != AudioDevice.auto.id) {
+      final match = fakeDevices.where((d) => d.id == _selectedDeviceId).firstOrNull;
+      final isPresent = match != null;
+      if (_wasSelectedDevicePresent && !isPresent) {
+        final lost = prevDevice.id == _selectedDeviceId
+            ? prevDevice
+            : AudioDevice(id: _selectedDeviceId, name: _selectedDeviceId);
+        _deviceLossCtrl.add(lost);
+      } else if (!_wasSelectedDevicePresent && isPresent) {
+        // Silently restore device metadata when it returns; never auto-resume.
+        _currentDevice = match;
+      }
+      _wasSelectedDevicePresent = isPresent;
+    }
   }
 
   /// How many times [open] has been called.
@@ -154,6 +178,7 @@ class FakeAudioEngine extends AudioEngine {
     await _volumeCtrl.close();
     await _errorCtrl.close();
     await _devicesCtrl.close();
+    await _deviceLossCtrl.close();
     await _streamInfoCtrl.close();
   }
 
@@ -200,6 +225,16 @@ class FakeAudioEngine extends AudioEngine {
 
   @override
   Future<void> play() async {
+    if (failOnMissingDevice &&
+        _selectedDeviceId != AudioDevice.auto.id &&
+        !fakeDevices.any((d) => d.id == _selectedDeviceId)) {
+      _errorCtrl.add(AudioError(
+        code: AudioErrorCode.deviceUnavailable,
+        message: 'Output device $_selectedDeviceId is unavailable',
+        isFatal: true,
+      ));
+      return;
+    }
     if (_state == PlaybackState.completed) {
       _position = Duration.zero;
       _positionCtrl.add(_position);
@@ -299,6 +334,9 @@ class FakeAudioEngine extends AudioEngine {
   }
 
   @override
+  Stream<AudioDevice> get deviceLossStream => _deviceLossCtrl.stream;
+
+  @override
   List<AudioDevice> get devices => List<AudioDevice>.unmodifiable(fakeDevices);
 
   @override
@@ -311,7 +349,9 @@ class FakeAudioEngine extends AudioEngine {
 
   @override
   Future<void> selectDevice(String id) async {
+    _selectedDeviceId = id;
     final match = fakeDevices.where((d) => d.id == id).firstOrNull;
+    _wasSelectedDevicePresent = id == AudioDevice.auto.id || match != null;
     _currentDevice = match ?? AudioDevice(id: id, name: id);
   }
 

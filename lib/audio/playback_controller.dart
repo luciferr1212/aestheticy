@@ -65,6 +65,11 @@ class PlaybackController {
   final _errorCtrl = StreamController<AudioError>.broadcast();
   final _seekCtrl = StreamController<Duration>.broadcast();
   final _queueChangeCtrl = StreamController<void>.broadcast();
+  final _deviceLossCtrl = StreamController<AudioDevice>.broadcast();
+
+  /// Whether playback automatically pauses immediately if an explicitly
+  /// selected output device disconnects or becomes unavailable.
+  bool pauseOnDeviceLoss = true;
 
   PlaybackState _currentState = PlaybackState.idle;
   Duration _currentPosition = Duration.zero;
@@ -72,6 +77,7 @@ class PlaybackController {
   String? _lastEmittedUri;
   int _consecutiveFatalErrors = 0;
   bool _isAdvancing = false;
+  bool _isHandlingDeviceLoss = false;
   bool _disposed = false;
 
   late final PlaybackFadeHandler _fadeHandler;
@@ -159,6 +165,7 @@ class PlaybackController {
       _checkArmedResume(dur);
     }));
     _subs.add(engine.errorStream.listen(_onError));
+    _subs.add(engine.deviceLossStream.listen(_onDeviceLost));
   }
 
   void _checkArmedResume([Duration? dur]) {
@@ -184,6 +191,7 @@ class PlaybackController {
     await _errorCtrl.close();
     await _seekCtrl.close();
     await _queueChangeCtrl.close();
+    await _deviceLossCtrl.close();
   }
 
   // ── Streams ─────────────────────────────────────────────────────────
@@ -206,6 +214,10 @@ class PlaybackController {
 
   /// Emits whenever the playback queue is modified.
   Stream<void> get queueChangeStream => _queueChangeCtrl.stream;
+
+  /// Emits the lost [AudioDevice] when playback is paused because an
+  /// explicitly selected output device disappeared or became unavailable.
+  Stream<AudioDevice> get deviceLossStream => _deviceLossCtrl.stream;
 
   /// Notifies listeners that the queue has changed.
   void notifyQueueChanged() {
@@ -301,13 +313,13 @@ class PlaybackController {
       if (!profile.isOff && profile.resumeFadeIn > Duration.zero) {
         await _fadeHandler.setFadeGain(0.0);
         if (_fadeHandler.isStale(gen)) return;
-        await engine.play();
-        if (_fadeHandler.isStale(gen)) return;
+        final played = await _playEngineSafe(gen);
+        if (!played || _fadeHandler.isStale(gen)) return;
         _fadeHandler.startFadeIn(profile.resumeFadeIn, gen, profile);
       } else {
         await _fadeHandler.ensureUnityFadeGain();
         if (_fadeHandler.isStale(gen)) return;
-        await engine.play();
+        await _playEngineSafe(gen);
       }
       return;
     }
@@ -423,6 +435,27 @@ class PlaybackController {
     final gen = _fadeHandler.beginTransition();
     final profile = _fadeHandler.fadeProfile;
     return _fadeHandler.enqueueTransition(() => _pauseInternal(gen, profile));
+  }
+
+  /// Pauses playback immediately with no fade transition (e.g. device loss).
+  Future<void> pauseImmediately() async {
+    if (_disposed) return;
+    _fadeHandler.beginTransition();
+    await _fadeHandler.ensureUnityFadeGain();
+    try {
+      await engine.pause();
+    } catch (e, st) {
+      AppLogger.instance.warn(
+        'PlaybackController',
+        'Failed pausing engine immediately on device loss',
+        e,
+        st,
+      );
+    }
+    if (!_disposed && _currentState == PlaybackState.playing) {
+      _currentState = PlaybackState.paused;
+      _stateCtrl.add(PlaybackState.paused);
+    }
   }
 
   Future<void> _pauseInternal(int gen, FadeProfile profile) async {
@@ -556,6 +589,9 @@ class PlaybackController {
       );
       if (!_disposed && !_fadeHandler.isStale(gen)) {
         await _fadeHandler.setFadeGain(1.0);
+        final selected = engine.currentDevice;
+        final isMissingDevice = selected.id != AudioDevice.auto.id &&
+            !engine.devices.any((d) => d.id == selected.id);
         // Schedule asynchronously outside enqueueTransition so _onError
         // can safely advance past the broken track without deadlocking.
         Timer.run(() {
@@ -563,7 +599,9 @@ class PlaybackController {
             unawaited(
               _onError(
                 AudioError(
-                  code: AudioErrorCode.engineFailure,
+                  code: isMissingDevice
+                      ? AudioErrorCode.deviceUnavailable
+                      : AudioErrorCode.engineFailure,
                   message: 'Failed opening track: $e',
                   isFatal: true,
                 ),
@@ -601,6 +639,10 @@ class PlaybackController {
   Future<void> _onError(AudioError error) async {
     if (_disposed) return;
     _errorCtrl.add(error);
+    if (error.code == AudioErrorCode.deviceUnavailable) {
+      await _handleDeviceUnavailable();
+      return;
+    }
     // Do not skip track for non-fatal errors (e.g. lyrics/subtitle file errors).
     if (!error.isFatal) {
       return;
@@ -624,6 +666,69 @@ class PlaybackController {
     }
 
     await _autoAdvance();
+  }
+
+  Future<bool> _playEngineSafe(int gen) async {
+    try {
+      await engine.play();
+      return true;
+    } catch (e, st) {
+      AppLogger.instance.error(
+        'PlaybackController',
+        'Engine play failed',
+        e,
+        st,
+      );
+      if (!_disposed && !_fadeHandler.isStale(gen)) {
+        await _fadeHandler.setFadeGain(1.0);
+        final selected = engine.currentDevice;
+        final isMissingDevice = selected.id != AudioDevice.auto.id &&
+            !engine.devices.any((d) => d.id == selected.id);
+        Timer.run(() {
+          if (!_disposed) {
+            unawaited(
+              _onError(
+                AudioError(
+                  code: isMissingDevice
+                      ? AudioErrorCode.deviceUnavailable
+                      : AudioErrorCode.engineFailure,
+                  message: 'Playback failed: $e',
+                  isFatal: true,
+                ),
+              ),
+            );
+          }
+        });
+      }
+      return false;
+    }
+  }
+
+  Future<void> _onDeviceLost(AudioDevice device) async {
+    if (_disposed || !pauseOnDeviceLoss || _isHandlingDeviceLoss) return;
+    if (_currentState != PlaybackState.playing) return;
+    _isHandlingDeviceLoss = true;
+    try {
+      await pauseImmediately();
+      if (!_disposed) {
+        _deviceLossCtrl.add(device);
+      }
+    } finally {
+      _isHandlingDeviceLoss = false;
+    }
+  }
+
+  Future<void> _handleDeviceUnavailable() async {
+    if (_disposed || _isHandlingDeviceLoss) return;
+    _isHandlingDeviceLoss = true;
+    try {
+      await pauseImmediately();
+      if (!_disposed) {
+        _deviceLossCtrl.add(engine.currentDevice);
+      }
+    } finally {
+      _isHandlingDeviceLoss = false;
+    }
   }
 
   Future<void> _autoAdvance() async {

@@ -116,6 +116,10 @@ abstract class AudioEngine {
   /// All output devices currently detected.
   Stream<List<AudioDevice>> get devicesStream;
 
+  /// Emits when an explicitly selected output device disconnects/disappears.
+  /// Never emits for automatic device selection (`AudioDevice.auto.id`).
+  Stream<AudioDevice> get deviceLossStream => const Stream<AudioDevice>.empty();
+
   /// The latest known list of detected output devices (never empty or null).
   List<AudioDevice> get devices;
 

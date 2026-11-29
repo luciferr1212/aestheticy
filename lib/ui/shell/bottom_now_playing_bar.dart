@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../audio/playback_controller.dart';
 import '../glass/glass_surface.dart';
 import '../mini_player/mini_player_controller.dart';
+import '../now_playing/widgets/audio_quality_badge.dart';
 import '../settings/settings_store.dart';
 import 'app_navigator.dart';
 import 'side_panel_controller.dart';
@@ -53,6 +54,9 @@ class BottomNowPlayingBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isTight = constraints.maxWidth < 500;
+          final textScale = MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
+          final showQualityBadge =
+              !isTight && constraints.maxWidth >= 820 * textScale;
           final gap = isTight ? 4.0 : 8.0;
 
           return Row(
@@ -98,13 +102,16 @@ class BottomNowPlayingBar extends StatelessWidget {
                     ),
                   ),
                 )
-              else
+              else ...[
+                if (showQualityBadge)
+                  BottomBarQualityBadge(engine: controller.engine),
                 BottomBarEndControls(
                   controller: controller,
                   navigator: navigator,
                   miniPlayerController: miniPlayerController,
                   sidePanelController: sidePanelController,
                 ),
+              ],
             ],
           );
         },

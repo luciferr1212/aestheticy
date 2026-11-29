@@ -245,6 +245,20 @@ void main() {
       // Initially null -> 'Standard audio'
       expect(find.text('Standard audio'), findsOneWidget);
 
+      // Emit CD-quality lossless stream info
+      engine.emitStreamInfo(const AudioStreamInfo(
+        codec: 'flac',
+        sampleRate: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 850.0,
+        isLossless: true,
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('FLAC · 44.1 kHz · 16-bit · Stereo · 850 kbps'), findsOneWidget);
+      expect(find.text('Lossless'), findsOneWidget);
+
       // Emit high-res lossless stream info
       engine.emitStreamInfo(const AudioStreamInfo(
         codec: 'flac',
@@ -257,7 +271,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('FLAC · 48 kHz · 24-bit · Stereo · 920 kbps'), findsOneWidget);
-      expect(find.text('Lossless'), findsOneWidget);
+      expect(find.text('Hi-Res'), findsOneWidget);
 
       // Emit lossy info
       engine.emitStreamInfo(const AudioStreamInfo(
@@ -271,6 +285,7 @@ void main() {
 
       expect(find.text('MP3 · 44.1 kHz · Stereo · 320 kbps'), findsOneWidget);
       expect(find.text('Lossless'), findsNothing);
+      expect(find.text('Hi-Res'), findsNothing);
     });
 
     testWidgets('Ticking seekbar emits position events with ZERO rebuilds of metadata area', (tester) async {

@@ -140,6 +140,23 @@ class SettingsAudioSection extends StatelessWidget {
         ),
         const Divider(color: AppColors.borderSubtle, height: 24),
 
+        // Pause when output device disconnects
+        SettingsRow(
+          title: context.t('settings.pauseOnDeviceLoss'),
+          description: context.t('settings.pauseOnDeviceLossHint'),
+          control: Switch(
+            key: const Key('settings_pause_on_device_loss_switch'),
+            value: settings.pauseOnDeviceLoss,
+            activeThumbColor: AppColors.accent,
+            onChanged: (val) {
+              applier.settingsStore.update(
+                (s) => s.copyWith(pauseOnDeviceLoss: val),
+              );
+            },
+          ),
+        ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+
         // Exclusive mode
         SettingsRow(
           title: context.t('settings.exclusiveMode'),

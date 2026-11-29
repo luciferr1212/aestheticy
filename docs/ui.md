@@ -929,6 +929,13 @@ Phase 4, Prompt 3 introduces a native desktop Mini Player mode and real Windows 
 - **Non-Drawable Unicode Fallback:** Strings with characters outside ASCII 32–126 (e.g., Arabic `"أهلاً بك في"`, emoji, combining marks) render in the app's normal font matched to the optical width budget and reveal via a soft `ShaderMask` gradient wipe (RTL for RTL scripts, plain fade under `reduceMotion`), with zero blur.
 - **Integration & Settings:** Mounted once per launch in a `Stack` above `AppShell` in `AestheticyApp` (main window only, never in `MiniPlayerView`, never delaying bootstrap). Click, `Escape`, or `Enter` skips with a 200 ms fade without consuming `Space` or media keys. Controlled by `AppSettings.showIntro` (default `true`, toggle in Settings Playback section) and `AestheticyApp.introEnabled` test override.
 
+---
+
+## 39. Phase 4, QW1 — Output Device Loss Notice & Stream Quality Badge
+- **Device Loss Notice & Picker (`app_shell.dart`, `output_device_picker_dialog.dart`, `settings_playback_sections.dart`):** `SettingsAudioSection` exposes the localized `Pause when output device disconnects` toggle (`settings_pause_on_device_loss_switch`, backed by `AppSettings.pauseOnDeviceLoss`, default `true`). When `PlaybackController.deviceLossStream` emits (explicit device disconnected while playing, or `AudioErrorCode.deviceUnavailable` on `Play`), `AppShell` displays a floating `SnackBar` (`device_loss_snackbar`: `"Output device disconnected, playback paused"`) with a `"Choose device"` action that opens `OutputDevicePickerDialog` (`output_device_picker_dialog`) for quick device switching via `AudioSettingsApplier`.
+- **Stream Quality Badge (`audio_quality_badge.dart`, `now_playing_controls.dart`, `bottom_now_playing_bar.dart`):** `AudioQualityBadge` renders calm localized tier pills (`Lossless` / `بدون فقدان`, `Hi-Res` / `دقة عالية`, `DSD`) from `AudioQualityClassifier` with a tooltip explaining the format, codec, and localized sample rate (`context.localizeDigitsText`). Displayed next to stream technical info inside `NowPlayingStreamInfoPill` and inside `BottomNowPlayingBar` (`BottomBarQualityBadge`) when `constraints.maxWidth >= 820 * textScale`, hiding cleanly on narrow widths without overflowing or rebuilding `BottomBarTrackInfo`.
+
+
 
 
 

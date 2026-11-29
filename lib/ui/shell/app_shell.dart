@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../audio/audio_engine.dart';
+import '../../audio/audio_models.dart';
 import '../../audio/playback_controller.dart';
 import '../../core/result.dart';
 import '../../diagnostics/app_logger.dart';
@@ -33,6 +34,7 @@ import '../settings/app_shortcuts.dart';
 import '../settings/audio_settings_applier.dart';
 import '../settings/settings_store.dart';
 import '../settings/shortcuts_cheat_sheet_dialog.dart';
+import '../settings/widgets/output_device_picker_dialog.dart';
 import 'ambient_background.dart';
 import 'app_navigator.dart';
 import 'bottom_now_playing_bar.dart';
@@ -173,6 +175,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _isSyncingFullScreen = false;
   bool _fullScreenSyncRequested = false;
   int _lastLibraryVersion = 0;
+  StreamSubscription<AudioDevice>? _deviceLossSub;
 
   @override
   void initState() {
@@ -219,7 +222,44 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     widget.navigator.addListener(_onNavigatorChange);
     widget.scanService.addListener(_onScanChange);
     widget.settingsStore.addListener(_onSettingsChange);
+    _deviceLossSub = widget.controller.deviceLossStream.listen(_onDeviceLost);
     WidgetsBinding.instance.addPostFrameCallback((_) => _handleStartupReport());
+  }
+
+  void _onDeviceLost(AudioDevice _) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('device_loss_snackbar'),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 96),
+        duration: const Duration(seconds: 8),
+        content: Text(context.t('audio.deviceLostNotice')),
+        action: SnackBarAction(
+          label: context.t('audio.chooseDeviceAction'),
+          onPressed: _openOutputDevicePicker,
+        ),
+      ),
+    );
+  }
+
+  void _openOutputDevicePicker() {
+    if (!mounted) return;
+    final applier = widget.audioSettingsApplier ??
+        AudioSettingsApplier(
+          engine: widget.engine,
+          settingsStore: widget.settingsStore,
+        );
+    unawaited(
+      showOutputDevicePickerDialog(
+        context,
+        engine: widget.engine,
+        applier: applier,
+      ),
+    );
   }
 
   void _showReadOnlyBlockedNotice(String messageKey) {
@@ -328,6 +368,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     widget.navigator.removeListener(_onNavigatorChange);
     widget.scanService.removeListener(_onScanChange);
     widget.settingsStore.removeListener(_onSettingsChange);
+    unawaited(_deviceLossSub?.cancel());
     super.dispose();
   }
 

@@ -351,6 +351,8 @@ class _AestheticyAppState extends State<AestheticyApp> {
 
   void _syncPlaybackTransitionSetting() {
     _playbackController.fadeProfile = _settingsStore.settings.fadeProfile;
+    _playbackController.pauseOnDeviceLoss =
+        _settingsStore.settings.pauseOnDeviceLoss;
   }
 
   void _onMiniPlayerModeChanged() {

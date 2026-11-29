@@ -118,6 +118,8 @@ class MpvAudioEngine extends AudioEngine {
   double _replayGainPreamp = 0.0;
   bool _exclusiveMode = false;
   AudioDevice _currentDevice = AudioDevice.auto;
+  String _selectedDeviceId = AudioDevice.auto.id;
+  bool _wasSelectedDevicePresent = true;
   List<AudioDevice> _cachedDevices = const [AudioDevice.auto];
   AudioStreamInfo? _currentStreamInfo;
   double _volume = 1.0;
@@ -142,6 +144,7 @@ class MpvAudioEngine extends AudioEngine {
   final _volumeCtrl = StreamController<double>.broadcast();
   final _errorCtrl = StreamController<AudioError>.broadcast();
   final _devicesCtrl = StreamController<List<AudioDevice>>.broadcast();
+  final _deviceLossCtrl = StreamController<AudioDevice>.broadcast();
   final _streamInfoCtrl = StreamController<AudioStreamInfo?>.broadcast();
 
   final List<StreamSubscription<dynamic>> _subs = [];
@@ -288,8 +291,7 @@ class MpvAudioEngine extends AudioEngine {
                 name: d.description.isNotEmpty ? d.description : d.name,
               ))
           .toList();
-      _cachedDevices = mapped.isNotEmpty ? mapped : const [AudioDevice.auto];
-      _devicesCtrl.add(_cachedDevices);
+      _updateDevices(mapped);
     }));
 
     // playlist  →  detects when mpv moves to the next preloaded playlist entry (gapless)
@@ -305,7 +307,13 @@ class MpvAudioEngine extends AudioEngine {
 
     // audio device  →  mpv property `audio-device`
     _subs.add(p.stream.audioDevice.listen((d) {
-      _currentDevice = AudioDevice(id: d.name, name: d.description);
+      if (_selectedDeviceId == AudioDevice.auto.id ||
+          d.name == _selectedDeviceId) {
+        _currentDevice = AudioDevice(
+          id: d.name,
+          name: d.description.isNotEmpty ? d.description : d.name,
+        );
+      }
     }));
 
     // stream info  →  combined from audioParams, audioBitrate, fileFormat, currentAudioTrack
@@ -377,6 +385,7 @@ class MpvAudioEngine extends AudioEngine {
     await _volumeCtrl.close();
     await _errorCtrl.close();
     await _devicesCtrl.close();
+    await _deviceLossCtrl.close();
     await _streamInfoCtrl.close();
   }
 
@@ -599,6 +608,49 @@ class MpvAudioEngine extends AudioEngine {
   }
 
   @override
+  Stream<AudioDevice> get deviceLossStream => _deviceLossCtrl.stream;
+
+  void _updateDevices(List<AudioDevice> next) {
+    final prevCurrent = _currentDevice;
+    _cachedDevices = next.isNotEmpty ? next : const [AudioDevice.auto];
+    _devicesCtrl.add(_cachedDevices);
+
+    if (_selectedDeviceId == AudioDevice.auto.id) {
+      return;
+    }
+    final match =
+        _cachedDevices.where((d) => d.id == _selectedDeviceId).firstOrNull;
+    final isPresent = match != null;
+    if (_wasSelectedDevicePresent && !isPresent) {
+      final lost = prevCurrent.id == _selectedDeviceId
+          ? prevCurrent
+          : AudioDevice(id: _selectedDeviceId, name: _selectedDeviceId);
+      _deviceLossCtrl.add(lost);
+    } else if (!_wasSelectedDevicePresent && isPresent) {
+      // Device reconnected: re-bind silently so the next Play uses it,
+      // without ever auto-resuming playback.
+      _currentDevice = match;
+      final p = _player;
+      if (p != null) {
+        unawaited(
+          p
+              .setAudioDevice(
+                  mpv.Device(name: match.id, description: match.name))
+              .catchError((Object e, StackTrace st) {
+            AppLogger.instance.warn(
+              'MpvAudioEngine',
+              'Failed restoring reconnected audio device',
+              e,
+              st,
+            );
+          }),
+        );
+      }
+    }
+    _wasSelectedDevicePresent = isPresent;
+  }
+
+  @override
   List<AudioDevice> get devices => List<AudioDevice>.unmodifiable(_cachedDevices);
 
   @override
@@ -616,8 +668,7 @@ class MpvAudioEngine extends AudioEngine {
           return AudioDevice(id: id, name: desc.isNotEmpty ? desc : id);
         }).toList();
         if (list.isNotEmpty) {
-          _cachedDevices = list;
-          _devicesCtrl.add(_cachedDevices);
+          _updateDevices(list);
           return;
         }
       }
@@ -632,15 +683,13 @@ class MpvAudioEngine extends AudioEngine {
     }
 
     final stateDevices = p.state.audioDevices;
-    if (stateDevices.isNotEmpty) {
-      _cachedDevices = stateDevices
-          .map((d) => AudioDevice(
-                id: d.name,
-                name: d.description.isNotEmpty ? d.description : d.name,
-              ))
-          .toList();
-    }
-    _devicesCtrl.add(_cachedDevices);
+    final mapped = stateDevices
+        .map((d) => AudioDevice(
+              id: d.name,
+              name: d.description.isNotEmpty ? d.description : d.name,
+            ))
+        .toList();
+    _updateDevices(mapped);
   }
 
   @override
@@ -648,6 +697,10 @@ class MpvAudioEngine extends AudioEngine {
 
   @override
   Future<void> selectDevice(String id) async {
+    _selectedDeviceId = id;
+    final match = _cachedDevices.where((d) => d.id == id).firstOrNull;
+    _wasSelectedDevicePresent = id == AudioDevice.auto.id || match != null;
+    _currentDevice = match ?? AudioDevice(id: id, name: id);
     // player.setAudioDevice()  →  mpv property `audio-device`
     await _player!.setAudioDevice(mpv.Device(name: id, description: ''));
   }

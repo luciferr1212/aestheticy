@@ -174,6 +174,7 @@ class AppBootstrap {
     final glassController = GlassController();
     settingsStore.bindGlassController(glassController);
     final localeController = LocaleController(settingsStore: settingsStore);
+    controller.pauseOnDeviceLoss = settingsStore.settings.pauseOnDeviceLoss;
 
     onStep?.call('audioSettings.apply');
     final audioSettingsApplier = AudioSettingsApplier(

@@ -95,6 +95,10 @@ class AppSettings {
   /// Selected audio output device ID ('auto' for default).
   final String outputDeviceId;
 
+  /// Whether playback automatically pauses immediately when an explicitly
+  /// selected output device disconnects.
+  final bool pauseOnDeviceLoss;
+
   /// Whether exclusive audio output mode is enabled.
   final bool exclusiveMode;
 
@@ -209,6 +213,7 @@ class AppSettings {
     this.uiFont = 'system',
     this.artistNameMode = 'followLanguage',
     this.outputDeviceId = 'auto',
+    this.pauseOnDeviceLoss = true,
     this.exclusiveMode = false,
     this.replayGainMode = 'off',
     double replayGainPreampDb = 0.0,
@@ -306,6 +311,7 @@ class AppSettings {
     String? uiFont,
     String? artistNameMode,
     String? outputDeviceId,
+    bool? pauseOnDeviceLoss,
     bool? exclusiveMode,
     String? replayGainMode,
     double? replayGainPreampDb,
@@ -376,6 +382,7 @@ class AppSettings {
       uiFont: uiFont ?? this.uiFont,
       artistNameMode: artistNameMode ?? this.artistNameMode,
       outputDeviceId: outputDeviceId ?? this.outputDeviceId,
+      pauseOnDeviceLoss: pauseOnDeviceLoss ?? this.pauseOnDeviceLoss,
       exclusiveMode: exclusiveMode ?? this.exclusiveMode,
       replayGainMode: replayGainMode ?? this.replayGainMode,
       replayGainPreampDb: replayGainPreampDb != null
@@ -441,6 +448,7 @@ class AppSettings {
       'uiFont': uiFont,
       'artistNameMode': artistNameMode,
       'outputDeviceId': outputDeviceId,
+      'pauseOnDeviceLoss': pauseOnDeviceLoss,
       'exclusiveMode': exclusiveMode,
       'replayGainMode': replayGainMode,
       'replayGainPreampDb': replayGainPreampDb,
@@ -652,6 +660,10 @@ class AppSettings {
             ? rawOutputDeviceId
             : 'auto';
 
+    final rawPauseOnDeviceLoss = json['pauseOnDeviceLoss'];
+    final pauseOnDeviceLoss =
+        rawPauseOnDeviceLoss is bool ? rawPauseOnDeviceLoss : true;
+
     final rawExclusive = json['exclusiveMode'];
     final exclusiveMode = rawExclusive is bool ? rawExclusive : false;
 
@@ -798,6 +810,7 @@ class AppSettings {
       uiFont: uiFont,
       artistNameMode: artistNameMode,
       outputDeviceId: outputDeviceId,
+      pauseOnDeviceLoss: pauseOnDeviceLoss,
       exclusiveMode: exclusiveMode,
       replayGainMode: replayGainMode,
       replayGainPreampDb: replayGainPreampDb,
@@ -859,6 +872,7 @@ class AppSettings {
           uiFont == other.uiFont &&
           artistNameMode == other.artistNameMode &&
           outputDeviceId == other.outputDeviceId &&
+          pauseOnDeviceLoss == other.pauseOnDeviceLoss &&
           exclusiveMode == other.exclusiveMode &&
           replayGainMode == other.replayGainMode &&
           replayGainPreampDb == other.replayGainPreampDb &&
@@ -914,6 +928,7 @@ class AppSettings {
         uiFont,
         artistNameMode,
         outputDeviceId,
+        pauseOnDeviceLoss,
         exclusiveMode,
         replayGainMode,
         replayGainPreampDb,
