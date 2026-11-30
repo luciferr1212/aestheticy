@@ -294,6 +294,10 @@ class _AestheticyAppState extends State<AestheticyApp> {
       shouldAbort: () => _disposed || !mounted,
     );
     _settingsStore = widget.settingsStore ?? SettingsStore();
+    if (widget.scanService == null) {
+      _scanService.repairLegacyTagEncodingProvider =
+          () => _settingsStore.settings.repairLegacyTagEncoding;
+    }
     _lastObservedLibraryVersion = _scanService.libraryVersion;
     _lastWatchSetting = _settingsStore.settings.watchLibraryFolders;
     if (widget.folderWatcher != null) {

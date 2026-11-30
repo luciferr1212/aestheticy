@@ -201,9 +201,9 @@ class SqliteIdentityStore {
         for (final track in tracks) {
           final canonical = FilePathUtils.canonicalKey(track.path);
           if (canonical.isEmpty) continue;
-          final titleKey = _normOrNull(track.title);
-          final artistKey = _normOrNull(track.artist);
-          final albumKey = _normOrNull(track.album);
+          final titleKey = _normOrNull(track.rawTitle ?? track.title);
+          final artistKey = _normOrNull(track.rawArtist ?? track.artist);
+          final albumKey = _normOrNull(track.rawAlbum ?? track.album);
           final existing = existingByCanonical[canonical];
 
           if (existing != null) {
@@ -289,10 +289,26 @@ class SqliteIdentityStore {
     final nowMs = (now ?? DateTime.now()).toUtc().millisecondsSinceEpoch;
     final log = logger ?? AppLogger.instance;
 
-    final trackRows = _db.select('''
-      SELECT path, title, artist, album, duration_ms, size_bytes
+    final hasRawCols = _hasColumn('main', 'tracks', 'raw_title');
+    final trackRows = _db.select(
+      hasRawCols
+          ? '''
+      SELECT path,
+             COALESCE(raw_title, title) AS id_title,
+             COALESCE(raw_artist, artist) AS id_artist,
+             COALESCE(raw_album, album) AS id_album,
+             duration_ms, size_bytes
       FROM main.tracks;
-    ''');
+    '''
+          : '''
+      SELECT path,
+             title AS id_title,
+             artist AS id_artist,
+             album AS id_album,
+             duration_ms, size_bytes
+      FROM main.tracks;
+    ''',
+    );
     final tracksByCanonical = <String, _TrackCandidate>{};
     for (final r in trackRows) {
       final path = r['path'] as String;
@@ -303,9 +319,9 @@ class SqliteIdentityStore {
         canonicalPath: canonical,
         sizeBytes: r['size_bytes'] as int,
         durationMs: r['duration_ms'] as int,
-        titleKey: _normOrNull(r['title'] as String?),
-        artistKey: _normOrNull(r['artist'] as String?),
-        albumKey: _normOrNull(r['album'] as String?),
+        titleKey: _normOrNull(r['id_title'] as String?),
+        artistKey: _normOrNull(r['id_artist'] as String?),
+        albumKey: _normOrNull(r['id_album'] as String?),
       );
     }
 

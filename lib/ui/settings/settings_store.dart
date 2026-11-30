@@ -15,7 +15,7 @@ import 'app_settings.dart';
 
 /// Single source of truth managing UI settings persistence and in-memory state.
 class SettingsStore extends ChangeNotifier {
-  static const int currentSchemaVersion = 4;
+  static const int currentSchemaVersion = 5;
   static final Set<String> _knownKeys = {
     ...const AppSettings().toJson().keys,
     'featureFlags',
@@ -58,6 +58,11 @@ class SettingsStore extends ChangeNotifier {
         final migrated = Map<String, Object?>.from(data);
         migrated.putIfAbsent('ignoreLeadingArticles', () => true);
         migrated.putIfAbsent('sortScriptOrder', () => 'followLanguage');
+        return migrated;
+      },
+      4: (data) {
+        final migrated = Map<String, Object?>.from(data);
+        migrated.putIfAbsent('repairLegacyTagEncoding', () => true);
         return migrated;
       },
     },

@@ -9,7 +9,7 @@ import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/text_normalizer.dart';
 
 /// Target schema version for `library.db`.
-const int kLibrarySchemaVersion = 5;
+const int kLibrarySchemaVersion = 6;
 
 /// Runs database migrations for `library.db` (`main`) up to
 /// [kLibrarySchemaVersion].
@@ -48,6 +48,9 @@ class SchemaMigrator {
     }
     if (currentVersion < 5) {
       _migrateToV5(db);
+    }
+    if (currentVersion < 6) {
+      _migrateToV6(db);
     }
   }
 
@@ -223,6 +226,31 @@ class SchemaMigrator {
       db.execute('COMMIT;');
     } catch (e, st) {
       AppLogger.instance.error('SchemaMigrator', 'Migration to v5 version bump failed', e, st);
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  static void _migrateToV6(Database db) {
+    db.execute('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      final existingCols = db
+          .select('PRAGMA main.table_info(tracks);')
+          .map((r) => r['name'] as String)
+          .toSet();
+      if (!existingCols.contains('raw_title')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN raw_title TEXT;');
+      }
+      if (!existingCols.contains('raw_artist')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN raw_artist TEXT;');
+      }
+      if (!existingCols.contains('raw_album')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN raw_album TEXT;');
+      }
+      db.execute('PRAGMA main.user_version = 6;');
+      db.execute('COMMIT;');
+    } catch (e, st) {
+      AppLogger.instance.error('SchemaMigrator', 'Migration to v6 failed', e, st);
       db.execute('ROLLBACK;');
       rethrow;
     }

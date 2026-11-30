@@ -66,6 +66,7 @@ class PlaybackController {
   final _seekCtrl = StreamController<Duration>.broadcast();
   final _queueChangeCtrl = StreamController<void>.broadcast();
   final _deviceLossCtrl = StreamController<AudioDevice>.broadcast();
+  final _stopAfterCtrl = StreamController<int?>.broadcast();
 
   /// Whether playback automatically pauses immediately if an explicitly
   /// selected output device disconnects or becomes unavailable.
@@ -79,6 +80,7 @@ class PlaybackController {
   bool _isAdvancing = false;
   bool _isHandlingDeviceLoss = false;
   bool _disposed = false;
+  int? _stopAfterEntryId;
 
   late final PlaybackFadeHandler _fadeHandler;
   late final PlaybackGaplessPreloader _preloader;
@@ -112,6 +114,7 @@ class PlaybackController {
       queue: queue,
       isDisposed: () => _disposed,
       emitError: _errorCtrl.add,
+      isStopAfterArmed: () => isStopAfterCurrentArmed,
     );
     _queueOps = PlaybackQueueOperations(
       queue: queue,
@@ -192,6 +195,7 @@ class PlaybackController {
     await _seekCtrl.close();
     await _queueChangeCtrl.close();
     await _deviceLossCtrl.close();
+    await _stopAfterCtrl.close();
   }
 
   // ── Streams ─────────────────────────────────────────────────────────
@@ -219,8 +223,56 @@ class PlaybackController {
   /// explicitly selected output device disappeared or became unavailable.
   Stream<AudioDevice> get deviceLossStream => _deviceLossCtrl.stream;
 
+  /// Emits the armed queue entry id for stop-after-current-track, or `null` when disarmed.
+  Stream<int?> get stopAfterStream => _stopAfterCtrl.stream;
+
+  /// Queue entry id currently armed for stop-after-current-track, or `null`.
+  int? get stopAfterEntryId => _stopAfterEntryId;
+
+  /// Whether stop-after-current-track is currently armed for [queue.currentEntry].
+  bool get isStopAfterCurrentArmed =>
+      _stopAfterEntryId != null && queue.currentEntry?.id == _stopAfterEntryId;
+
+  /// Whether stop-after-current-track is armed specifically for queue [entryId].
+  bool isStopAfterArmedFor(int entryId) =>
+      _stopAfterEntryId != null && _stopAfterEntryId == entryId;
+
+  /// Arms or disarms stop-after-current-track for the active queue entry,
+  /// updating gapless preloading accordingly.
+  Future<void> setStopAfterCurrent(bool armed) async {
+    if (_disposed) return;
+    if (armed) {
+      final current = queue.currentEntry;
+      if (current == null) return;
+      if (_stopAfterEntryId == current.id) return;
+      _stopAfterEntryId = current.id;
+      _stopAfterCtrl.add(_stopAfterEntryId);
+      await _preloader.preloadNext();
+    } else {
+      if (_stopAfterEntryId == null) return;
+      _stopAfterEntryId = null;
+      _stopAfterCtrl.add(null);
+      await _preloader.preloadNext();
+    }
+  }
+
+  /// Toggles stop-after-current-track for the active queue entry.
+  Future<void> toggleStopAfterCurrent() =>
+      setStopAfterCurrent(!isStopAfterCurrentArmed);
+
+  void _clearStopAfterIfNeeded({bool onlyIfMismatch = false}) {
+    final armedId = _stopAfterEntryId;
+    if (armedId == null) return;
+    if (onlyIfMismatch && queue.currentEntry?.id == armedId) return;
+    _stopAfterEntryId = null;
+    if (!_disposed) {
+      _stopAfterCtrl.add(null);
+    }
+  }
+
   /// Notifies listeners that the queue has changed.
   void notifyQueueChanged() {
+    _clearStopAfterIfNeeded(onlyIfMismatch: true);
     if (!_disposed) {
       _queueChangeCtrl.add(null);
     }
@@ -351,6 +403,7 @@ class PlaybackController {
     _consecutiveFatalErrors = 0;
     if (queue.isEmpty) return;
     queue.jumpTo(0);
+    _clearStopAfterIfNeeded(onlyIfMismatch: true);
     await play();
   }
 
@@ -360,6 +413,7 @@ class PlaybackController {
     if (index < 0 || index >= queue.length) return Future<void>.value();
     _resumeState.clearIfDifferentUri(queue.items[index].uri);
     queue.jumpTo(index);
+    _clearStopAfterIfNeeded();
     final source = queue.current;
     if (source == null) return Future<void>.value();
     final gen = _fadeHandler.beginTransition();
@@ -495,6 +549,7 @@ class PlaybackController {
     if (clearResume) {
       _resumeState.clearArmedResume();
     }
+    _clearStopAfterIfNeeded();
     if (!profile.isOff &&
         profile.stopFadeOut > Duration.zero &&
         _currentState == PlaybackState.playing) {
@@ -524,6 +579,7 @@ class PlaybackController {
   Future<void> skipNext() {
     _consecutiveFatalErrors = 0;
     _resumeState.clearArmedResume();
+    _clearStopAfterIfNeeded();
     final next = queue.next();
     final gen = _fadeHandler.beginTransition();
     final profile = _fadeHandler.fadeProfile;
@@ -546,6 +602,9 @@ class PlaybackController {
     }
 
     final prev = queue.previous();
+    if (prev != null) {
+      _clearStopAfterIfNeeded();
+    }
     final gen = _fadeHandler.beginTransition();
     final profile = _fadeHandler.fadeProfile;
     if (prev == null) {
@@ -735,6 +794,42 @@ class PlaybackController {
     if (_disposed || _isAdvancing) return;
     _isAdvancing = true;
     try {
+      final shouldStopAfter = isStopAfterCurrentArmed;
+      if (shouldStopAfter) {
+        _clearStopAfterIfNeeded();
+        final AudioSource? next;
+        if (queue.repeatMode == RepeatMode.one) {
+          final curIdx = queue.currentIndex;
+          if (curIdx >= 0 && curIdx + 1 < queue.length) {
+            queue.jumpTo(curIdx + 1);
+            next = queue.current;
+          } else {
+            next = null;
+          }
+        } else {
+          next = queue.advance();
+        }
+        final gen = _fadeHandler.beginTransition();
+        await _fadeHandler.enqueueTransition(() async {
+          if (_fadeHandler.isStale(gen)) return;
+          await _fadeHandler.ensureUnityFadeGain();
+          if (_fadeHandler.isStale(gen)) return;
+          if (next == null) {
+            _openedUri = null;
+            _emitCurrent(null);
+            await engine.stop();
+            return;
+          }
+          _openedUri = next.uri;
+          await engine.open(next, autoPlay: false);
+          if (_fadeHandler.isStale(gen)) return;
+          _emitCurrent(next);
+          notifyQueueChanged();
+          unawaited(_preloader.preloadNext());
+        });
+        return;
+      }
+
       final next = queue.advance();
       final gen = _fadeHandler.beginTransition();
       await _fadeHandler.enqueueTransition(() async {

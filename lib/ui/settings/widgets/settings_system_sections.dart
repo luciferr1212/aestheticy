@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -336,6 +337,46 @@ class SettingsLibrarySection extends StatelessWidget {
             ],
             onChanged: (val) {
               settingsStore.update((s) => s.copyWith(sortScriptOrder: val));
+            },
+          ),
+        ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+        SettingsRow(
+          title: context.t('settings.repairLegacyTagEncoding'),
+          description: context.t('settings.repairLegacyTagEncodingHint'),
+          control: Switch(
+            key: const Key('settings_repair_tag_encoding_switch'),
+            value: settings.repairLegacyTagEncoding,
+            activeThumbColor: AppColors.accent,
+            onChanged: (val) async {
+              settingsStore
+                  .update((s) => s.copyWith(repairLegacyTagEncoding: val));
+              if (!context.mounted || scanService == null) return;
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) {
+                  return AlertDialog(
+                    title: Text(dialogContext.t('settings.rescanToApplyTitle')),
+                    content:
+                        Text(dialogContext.t('settings.rescanToApplyBody')),
+                    actions: [
+                      TextButton(
+                        key: const Key('repair_tags_rescan_cancel'),
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        child: Text(dialogContext.t('common.cancel')),
+                      ),
+                      TextButton(
+                        key: const Key('repair_tags_rescan_confirm'),
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        child: Text(dialogContext.t('settings.rescanNow')),
+                      ),
+                    ],
+                  );
+                },
+              );
+              if (confirmed == true) {
+                unawaited(scanService!.rescanAll(forceReindex: true));
+              }
             },
           ),
         ),

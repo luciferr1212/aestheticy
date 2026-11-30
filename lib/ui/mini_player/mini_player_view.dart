@@ -201,6 +201,30 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
     );
   }
 
+  Widget _buildStopAfterIndicator(BuildContext context) {
+    return StreamBuilder<int?>(
+      stream: widget.playbackController.stopAfterStream,
+      initialData: widget.playbackController.stopAfterEntryId,
+      builder: (context, _) {
+        if (!widget.playbackController.isStopAfterCurrentArmed) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsetsDirectional.only(start: 4),
+          child: Tooltip(
+            message: context.t('player.stopAfterTooltip'),
+            child: const Icon(
+              Icons.stop_circle,
+              key: Key('mini_player_stop_after_indicator'),
+              size: 14,
+              color: AppColors.accent,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildCloseButton(BuildContext context) {
     return GlassIconButton(
       key: const Key('mini_player_close'),
@@ -318,7 +342,10 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
                       buttonKey: const Key('mini_player_favorite_button'),
                       isTransient: isTransient,
                     ),
+                    _buildStopAfterIndicator(context),
                     const SizedBox(width: 2),
+                  ] else ...[
+                    _buildStopAfterIndicator(context),
                   ],
                   _buildLyricsToggleButton(context, showLyrics),
                   const SizedBox(width: 2),
@@ -555,6 +582,7 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
                   isTransient: isTransient,
                 ),
               ],
+              _buildStopAfterIndicator(context),
             ],
           ),
           if (!showLyrics) const Spacer() else const SizedBox(height: 6),

@@ -258,6 +258,10 @@ class GlobalPlaybackKeysHandler {
           return KeyEventResult.handled;
         }
       }
+      if (matchesShortcut(event, AppShortcutId.stopAfterCurrent)) {
+        unawaited(controller.toggleStopAfterCurrent());
+        return KeyEventResult.handled;
+      }
     }
 
     // 3. Shortcuts cheat sheet (? or Ctrl + /), ignored in text fields & dialogs

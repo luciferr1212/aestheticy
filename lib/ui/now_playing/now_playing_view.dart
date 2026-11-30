@@ -71,6 +71,7 @@ class NowPlayingView extends StatefulWidget {
 
 class _NowPlayingViewState extends State<NowPlayingView> {
   final FocusNode _focusNode = FocusNode();
+  final MenuController _overflowMenuController = MenuController();
   late final LyricsController _lyricsController;
   bool _createdLyricsControllerLocally = false;
   StreamSubscription<AudioSource?>? _currentSub;
@@ -309,6 +310,10 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                                           isTransient:
                                               current?.isTransient ?? false,
                                           onBuild: widget.onMetadataBuild,
+                                          repairedRawText:
+                                              _formatRepairedRawText(
+                                            current?.extras,
+                                          ),
                                         ),
                                         const SizedBox(height: 16),
                                         // Isolated seekbar leaf widget (zero rebuilds on ticks)
@@ -357,6 +362,17 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     );
   }
 
+  String? _formatRepairedRawText(Map<String, String>? extras) {
+    if (extras == null) return null;
+    final parts = <String>[
+      if ((extras['rawTitle'] ?? '').isNotEmpty) extras['rawTitle']!,
+      if ((extras['rawArtist'] ?? '').isNotEmpty) extras['rawArtist']!,
+      if ((extras['rawAlbum'] ?? '').isNotEmpty) extras['rawAlbum']!,
+    ];
+    if (parts.isEmpty) return null;
+    return parts.join(' • ');
+  }
+
   Widget _buildTopBar(BuildContext context) {
     return Row(
       children: [
@@ -370,6 +386,99 @@ class _NowPlayingViewState extends State<NowPlayingView> {
           onPressed: () => widget.navigator.goBack(),
         ),
         const Spacer(),
+        // Stop-after-current-track subtle indicator
+        StreamBuilder<int?>(
+          stream: widget.controller.stopAfterStream,
+          initialData: widget.controller.stopAfterEntryId,
+          builder: (context, _) {
+            if (!widget.controller.isStopAfterCurrentArmed) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: Tooltip(
+                message: context.t('player.stopAfterTooltip'),
+                child: Container(
+                  key: const Key('now_playing_stop_after_indicator'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentFill,
+                    borderRadius: BorderRadius.circular(AppSpacing.pill),
+                    border: Border.all(
+                      color: AppColors.accent.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.stop_circle,
+                        size: 14,
+                        color: AppColors.accent,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        context.t('player.stopAfterBadge'),
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        // Overflow playback actions menu
+        StreamBuilder<int?>(
+          stream: widget.controller.stopAfterStream,
+          initialData: widget.controller.stopAfterEntryId,
+          builder: (context, _) {
+            final isArmed = widget.controller.isStopAfterCurrentArmed;
+            final hasCurrent = widget.controller.queue.currentEntry != null;
+            return MenuAnchor(
+              controller: _overflowMenuController,
+              menuChildren: [
+                MenuItemButton(
+                  key: const Key('now_playing_stop_after_menu_item'),
+                  leadingIcon: Icon(
+                    isArmed ? Icons.check_circle : Icons.stop_circle_outlined,
+                    size: 16,
+                    color: isArmed ? AppColors.accent : null,
+                  ),
+                  onPressed: hasCurrent
+                      ? () => widget.controller.toggleStopAfterCurrent()
+                      : null,
+                  child: Text(context.t('player.stopAfterTrack')),
+                ),
+              ],
+              builder: (context, ctrl, _) {
+                return GlassIconButton(
+                  key: const Key('now_playing_overflow_button'),
+                  icon: Icons.more_horiz,
+                  tooltip: context.t('player.stopAfterOverflow'),
+                  semanticLabel: context.t('player.stopAfterOverflow'),
+                  variant: isArmed
+                      ? GlassButtonVariant.selected
+                      : GlassButtonVariant.normal,
+                  onPressed: () {
+                    if (ctrl.isOpen) {
+                      ctrl.close();
+                    } else {
+                      ctrl.open();
+                    }
+                  },
+                );
+              },
+            );
+          },
+        ),
+        const SizedBox(width: 8),
         // Lyrics button
         GlassIconButton(
           key: const Key('now_playing_lyrics_button'),

@@ -200,6 +200,8 @@ class AppBootstrap {
     final glassController = GlassController();
     settingsStore.bindGlassController(glassController);
     final localeController = LocaleController(settingsStore: settingsStore);
+    scanService.repairLegacyTagEncodingProvider =
+        () => settingsStore.settings.repairLegacyTagEncoding;
     controller.pauseOnDeviceLoss = settingsStore.settings.pauseOnDeviceLoss;
 
     onStep?.call('audioSettings.apply');

@@ -13,6 +13,7 @@ import 'package:aestheticy/library/folder_availability_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/tag_reader.dart';
+import 'package:aestheticy/library/text/tag_encoding_repair.dart';
 
 /// Returns `true` when [missingCount] exceeds both 50% of [existingCount] and
 /// 20 tracks, triggering the bulk-removal safety valve.
@@ -209,7 +210,15 @@ class LibraryScanner {
   /// Scans a library folder, yielding [ScanProgress] updates.
   ///
   /// [folder] may be a [LibraryFolder] instance or a [String] filesystem path.
-  Stream<ScanProgress> scan(dynamic folder) async* {
+  /// When [repairLegacyTagEncoding] is `true`, garbled legacy single-byte /
+  /// UTF-8 mojibake tags are repaired cleanly on ingestion while preserving raw
+  /// identity keys. When [forceReindex] is `true`, unchanged files also re-read
+  /// tags without deleting any tracks.
+  Stream<ScanProgress> scan(
+    dynamic folder, {
+    bool repairLegacyTagEncoding = true,
+    bool forceReindex = false,
+  }) async* {
     _isCancelled = false;
 
     LibraryFolder targetFolder;
@@ -270,6 +279,8 @@ class LibraryScanner {
       coversDirectory: effectiveCoversDir,
       batchSize: batchSize,
       unreadablePaths: unreadablePaths.map(p.normalize).toList(),
+      repairLegacyTagEncoding: repairLegacyTagEncoding,
+      forceReindex: forceReindex,
     );
 
     _activeIsolate = await Isolate.spawn(_scanWorkerEntry, config);
@@ -319,6 +330,9 @@ class LibraryScanner {
               sizeBytes: item.sizeBytes,
               coverKey: item.coverKey,
               genre: item.genre,
+              rawTitle: item.rawTitle,
+              rawArtist: item.rawArtist,
+              rawAlbum: item.rawAlbum,
               addedAt: DateTime.now().toUtc(),
             );
           }).toList();
@@ -429,6 +443,8 @@ class _WorkerConfig {
   final String coversDirectory;
   final int batchSize;
   final List<String> unreadablePaths;
+  final bool repairLegacyTagEncoding;
+  final bool forceReindex;
 
   const _WorkerConfig({
     required this.sendPort,
@@ -439,6 +455,8 @@ class _WorkerConfig {
     required this.coversDirectory,
     required this.batchSize,
     this.unreadablePaths = const [],
+    this.repairLegacyTagEncoding = true,
+    this.forceReindex = false,
   });
 }
 
@@ -461,6 +479,9 @@ class _ScannedTrackItem {
   final int sizeBytes;
   final String? coverKey;
   final String? genre;
+  final String? rawTitle;
+  final String? rawArtist;
+  final String? rawAlbum;
 
   const _ScannedTrackItem({
     required this.path,
@@ -476,6 +497,9 @@ class _ScannedTrackItem {
     required this.sizeBytes,
     this.coverKey,
     this.genre,
+    this.rawTitle,
+    this.rawArtist,
+    this.rawAlbum,
   });
 }
 
@@ -633,7 +657,8 @@ void _scanWorkerEntry(_WorkerConfig config) async {
         final sizeBytes = stat.size;
         final existing = config.existingFiles[filePath];
 
-        if (existing != null &&
+        if (!config.forceReindex &&
+            existing != null &&
             existing.mtimeMs == mtimeMs &&
             existing.sizeBytes == sizeBytes) {
           // File unchanged: skip reading tags.
@@ -658,25 +683,76 @@ void _scanWorkerEntry(_WorkerConfig config) async {
           // title = file name without extension
           // album = null (singles without an album tag stay individual)
           // artist = 'Unknown artist'
-          final rawTitle = tags.title?.trim();
-          final title = (rawTitle != null && rawTitle.isNotEmpty)
-              ? rawTitle
-              : p.basenameWithoutExtension(filePath);
+          final rawTagTitle = tags.title?.trim();
+          final String title;
+          final String? storedRawTitle;
+          if (rawTagTitle != null && rawTagTitle.isNotEmpty) {
+            if (config.repairLegacyTagEncoding) {
+              final repaired = TagEncodingRepair.tryRepair(rawTagTitle);
+              title = repaired.text;
+              storedRawTitle = repaired.isRepaired ? rawTagTitle : null;
+            } else {
+              title = rawTagTitle;
+              storedRawTitle = null;
+            }
+          } else {
+            title = p.basenameWithoutExtension(filePath);
+            storedRawTitle = null;
+          }
 
-          final rawAlbum = tags.album?.trim();
-          final album = (rawAlbum != null && rawAlbum.isNotEmpty)
-              ? rawAlbum
-              : null;
+          final rawTagAlbum = tags.album?.trim();
+          final String? album;
+          final String? storedRawAlbum;
+          if (rawTagAlbum != null && rawTagAlbum.isNotEmpty) {
+            if (config.repairLegacyTagEncoding) {
+              final repaired = TagEncodingRepair.tryRepair(rawTagAlbum);
+              album = repaired.text;
+              storedRawAlbum = repaired.isRepaired ? rawTagAlbum : null;
+            } else {
+              album = rawTagAlbum;
+              storedRawAlbum = null;
+            }
+          } else {
+            album = null;
+            storedRawAlbum = null;
+          }
 
-          final rawArtist = tags.artist?.trim();
-          final artist = (rawArtist != null && rawArtist.isNotEmpty)
-              ? rawArtist
-              : 'Unknown artist';
+          final rawTagArtist = tags.artist?.trim();
+          final String artist;
+          final String? storedRawArtist;
+          if (rawTagArtist != null && rawTagArtist.isNotEmpty) {
+            if (config.repairLegacyTagEncoding) {
+              final repaired = TagEncodingRepair.tryRepair(rawTagArtist);
+              artist = repaired.text;
+              storedRawArtist = repaired.isRepaired ? rawTagArtist : null;
+            } else {
+              artist = rawTagArtist;
+              storedRawArtist = null;
+            }
+          } else {
+            artist = 'Unknown artist';
+            storedRawArtist = null;
+          }
 
-          final rawAlbumArtist = tags.albumArtist?.trim();
-          final albumArtist = (rawAlbumArtist != null && rawAlbumArtist.isNotEmpty)
-              ? rawAlbumArtist
-              : null;
+          final rawTagAlbumArtist = tags.albumArtist?.trim();
+          final String? albumArtist;
+          if (rawTagAlbumArtist != null && rawTagAlbumArtist.isNotEmpty) {
+            albumArtist = config.repairLegacyTagEncoding
+                ? TagEncodingRepair.tryRepair(rawTagAlbumArtist).text
+                : rawTagAlbumArtist;
+          } else {
+            albumArtist = null;
+          }
+
+          final rawTagGenre = tags.genre?.trim();
+          final String? genre;
+          if (rawTagGenre != null && rawTagGenre.isNotEmpty) {
+            genre = config.repairLegacyTagEncoding
+                ? TagEncodingRepair.tryRepair(rawTagGenre).text
+                : rawTagGenre;
+          } else {
+            genre = tags.genre;
+          }
 
           final durationMs = tags.durationMs ?? 0;
 
@@ -725,7 +801,10 @@ void _scanWorkerEntry(_WorkerConfig config) async {
             mtimeMs: mtimeMs,
             sizeBytes: sizeBytes,
             coverKey: coverKey,
-            genre: tags.genre,
+            genre: genre,
+            rawTitle: storedRawTitle,
+            rawArtist: storedRawArtist,
+            rawAlbum: storedRawAlbum,
           ));
 
           processedCount++;

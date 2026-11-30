@@ -25,6 +25,9 @@ class ScanService extends ChangeNotifier {
   /// Optional in-memory availability service shared with UI and watchers.
   final FolderAvailabilityService? availabilityService;
 
+  /// Optional callback returning whether legacy tag encoding repair is active.
+  bool Function()? repairLegacyTagEncodingProvider;
+
   final StreamController<ScanProgress> _progressController =
       StreamController<ScanProgress>.broadcast();
 
@@ -39,6 +42,7 @@ class ScanService extends ChangeNotifier {
     required this.repository,
     LibraryScanner? scanner,
     this.availabilityService,
+    this.repairLegacyTagEncodingProvider,
   }) : scanner = scanner ??
             LibraryScanner(
               repository: repository,
@@ -106,7 +110,10 @@ class ScanService extends ChangeNotifier {
 
   /// Rescans all registered library folders sequentially while keeping
   /// [isScanning] continuously `true` until the entire run completes.
-  Future<void> rescanAll() async {
+  ///
+  /// When [forceReindex] is `true`, unchanged files also re-read metadata tags
+  /// cleanly without deleting tracks.
+  Future<void> rescanAll({bool forceReindex = false}) async {
     if (_isScanning) return;
     _isScanning = true;
     _isCancelled = false;
@@ -115,14 +122,14 @@ class ScanService extends ChangeNotifier {
 
     try {
       final folders = await repository.listFolders();
-      await _scanFolders(folders);
+      await _scanFolders(folders, forceReindex: forceReindex);
     } finally {
       _finishScanSession();
     }
   }
 
   /// Rescans a single registered library folder identified by [folderId].
-  Future<void> rescanFolder(int folderId) async {
+  Future<void> rescanFolder(int folderId, {bool forceReindex = false}) async {
     if (_isScanning) return;
     final folders = await repository.listFolders();
     final target = folders.where((f) => f.id == folderId).firstOrNull;
@@ -134,7 +141,7 @@ class ScanService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _scanFolders([target]);
+      await _scanFolders([target], forceReindex: forceReindex);
     } finally {
       _finishScanSession();
     }
@@ -198,11 +205,19 @@ class ScanService extends ChangeNotifier {
     }
   }
 
-  Future<void> _scanFolders(List<LibraryFolder> folders) async {
+  Future<void> _scanFolders(
+    List<LibraryFolder> folders, {
+    bool forceReindex = false,
+  }) async {
+    final repairTags = repairLegacyTagEncodingProvider?.call() ?? true;
     for (var i = 0; i < folders.length; i++) {
       if (_isCancelled || _disposed) break;
       final isLast = i == folders.length - 1;
-      await for (final progress in scanner.scan(folders[i])) {
+      await for (final progress in scanner.scan(
+        folders[i],
+        repairLegacyTagEncoding: repairTags,
+        forceReindex: forceReindex,
+      )) {
         if (_disposed || _isCancelled) break;
         final forwarded = isLast ? progress : progress.copyWith(done: false);
         _currentProgress = forwarded;

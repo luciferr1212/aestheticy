@@ -261,7 +261,7 @@ class SqliteCollectionsStore {
       SELECT pi.id AS entry_id, pi.position, pi.path,
              t.id AS t_id, t.path AS t_path, t.folder_id, t.title, t.artist, t.album_artist,
              t.album, t.track_no, t.disc_no, t.year, t.duration_ms, t.mtime_ms, t.size_bytes,
-             t.cover_key, t.genre, t.added_at
+             t.cover_key, t.genre, t.raw_title, t.raw_artist, t.raw_album, t.added_at
       FROM $u.playlist_items pi
       LEFT JOIN main.tracks t ON normalize_file_path(pi.path) = normalize_file_path(t.path)
       WHERE pi.playlist_id = ?
@@ -288,6 +288,12 @@ class SqliteCollectionsStore {
           sizeBytes: r['size_bytes'] as int,
           coverKey: r['cover_key'] as String?,
           genre: r.containsKey('genre') ? r['genre'] as String? : null,
+          rawTitle:
+              r.containsKey('raw_title') ? r['raw_title'] as String? : null,
+          rawArtist:
+              r.containsKey('raw_artist') ? r['raw_artist'] as String? : null,
+          rawAlbum:
+              r.containsKey('raw_album') ? r['raw_album'] as String? : null,
           addedAt: DateTime.fromMillisecondsSinceEpoch(
             r['added_at'] as int,
             isUtc: true,

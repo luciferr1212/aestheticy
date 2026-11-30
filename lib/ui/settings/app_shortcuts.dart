@@ -92,6 +92,9 @@ enum AppShortcutId {
 
   /// Global shortcut: toggle the docked Lyrics side panel (Ctrl + Shift + L).
   toggleLyricsPanel,
+
+  /// Global shortcut: toggle stop after current track (Ctrl + Shift + S).
+  stopAfterCurrent,
 }
 
 /// Representation of an active keyboard shortcut in Aestheticy.
@@ -297,6 +300,17 @@ const List<AppShortcutItem> kAppShortcuts = [
     descriptionKey: 'shortcuts.toggleLyricsPanel',
     activator: SingleActivator(
       LogicalKeyboardKey.keyL,
+      control: true,
+      shift: true,
+    ),
+    scope: AppShortcutScope.global,
+  ),
+  AppShortcutItem(
+    id: AppShortcutId.stopAfterCurrent,
+    keyCombination: 'Ctrl + Shift + S',
+    descriptionKey: 'shortcuts.stopAfterCurrent',
+    activator: SingleActivator(
+      LogicalKeyboardKey.keyS,
       control: true,
       shift: true,
     ),

@@ -174,6 +174,9 @@ class AppSettings {
   /// Whether Aestheticy watches available library folders for changes.
   final bool watchLibraryFolders;
 
+  /// Whether garbled legacy tag encodings (CP1256 / UTF-8 mojibake) are repaired on scan.
+  final bool repairLegacyTagEncoding;
+
   /// Whether leading articles (`the`, `a`, `an`, `"ال"`) are ignored in sorting.
   final bool ignoreLeadingArticles;
 
@@ -264,6 +267,7 @@ class AppSettings {
     String openFilesBehavior = 'replaceQueueAndPlay',
     this.startMinimized = false,
     this.watchLibraryFolders = true,
+    this.repairLegacyTagEncoding = true,
     this.ignoreLeadingArticles = true,
     String sortScriptOrder = 'followLanguage',
     this.featureFlags = const {},
@@ -374,6 +378,7 @@ class AppSettings {
     String? openFilesBehavior,
     bool? startMinimized,
     bool? watchLibraryFolders,
+    bool? repairLegacyTagEncoding,
     bool? ignoreLeadingArticles,
     String? sortScriptOrder,
     Map<String, bool>? featureFlags,
@@ -460,6 +465,8 @@ class AppSettings {
               : 'replaceQueueAndPlay'),
       startMinimized: startMinimized ?? this.startMinimized,
       watchLibraryFolders: watchLibraryFolders ?? this.watchLibraryFolders,
+      repairLegacyTagEncoding:
+          repairLegacyTagEncoding ?? this.repairLegacyTagEncoding,
       ignoreLeadingArticles:
           ignoreLeadingArticles ?? this.ignoreLeadingArticles,
       sortScriptOrder: sortScriptOrder == null
@@ -540,6 +547,7 @@ class AppSettings {
           openFilesBehavior == other.openFilesBehavior &&
           startMinimized == other.startMinimized &&
           watchLibraryFolders == other.watchLibraryFolders &&
+          repairLegacyTagEncoding == other.repairLegacyTagEncoding &&
           ignoreLeadingArticles == other.ignoreLeadingArticles &&
           sortScriptOrder == other.sortScriptOrder &&
           mapEquals(featureFlags, other.featureFlags);
@@ -601,6 +609,7 @@ class AppSettings {
         openFilesBehavior,
         startMinimized,
         watchLibraryFolders,
+        repairLegacyTagEncoding,
         ignoreLeadingArticles,
         sortScriptOrder,
         Object.hashAllUnordered(

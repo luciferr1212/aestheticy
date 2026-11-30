@@ -37,6 +37,9 @@ class NowPlayingMetadataArea extends StatelessWidget {
   /// Optional test hook invoked during build.
   final VoidCallback? onBuild;
 
+  /// Original raw tag summary when legacy encoding repair modified one or more fields.
+  final String? repairedRawText;
+
   /// Creates a [NowPlayingMetadataArea].
   const NowPlayingMetadataArea({
     super.key,
@@ -49,6 +52,7 @@ class NowPlayingMetadataArea extends StatelessWidget {
     this.trackPath,
     this.isTransient = false,
     this.onBuild,
+    this.repairedRawText,
   });
 
   @override
@@ -123,6 +127,31 @@ class NowPlayingMetadataArea extends StatelessWidget {
                       albumTitle: album,
                     )
                 : null,
+          ),
+        ],
+        if (repairedRawText != null && repairedRawText!.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Tooltip(
+            message: context.t(
+              'track.repairedTooltip',
+              args: {'raw': repairedRawText!},
+            ),
+            child: Container(
+              key: const Key('now_playing_repaired_tags_badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.fillControl,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.borderSubtle),
+              ),
+              child: Text(
+                context.t('track.repairedBadge'),
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.textMuted,
+                  fontSize: 11,
+                ),
+              ),
+            ),
           ),
         ],
         if (trackPath != null) ...[

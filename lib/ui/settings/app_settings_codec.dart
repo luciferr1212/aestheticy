@@ -58,6 +58,7 @@ Map<String, Object?> _appSettingsToJson(AppSettings settings) {
     'openFilesBehavior': settings.openFilesBehavior,
     'startMinimized': settings.startMinimized,
     'watchLibraryFolders': settings.watchLibraryFolders,
+    'repairLegacyTagEncoding': settings.repairLegacyTagEncoding,
     'ignoreLeadingArticles': settings.ignoreLeadingArticles,
     'sortScriptOrder': settings.sortScriptOrder,
     if (settings.featureFlags.isNotEmpty) 'featureFlags': settings.featureFlags,
@@ -366,6 +367,9 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
   final rawWatchFolders = json['watchLibraryFolders'];
   final watchLibraryFolders =
       rawWatchFolders is bool ? rawWatchFolders : true;
+  final rawRepairTags = json['repairLegacyTagEncoding'];
+  final repairLegacyTagEncoding =
+      rawRepairTags is bool ? rawRepairTags : true;
   final rawIgnoreArticles = json['ignoreLeadingArticles'];
   final ignoreLeadingArticles =
       rawIgnoreArticles is bool ? rawIgnoreArticles : true;
@@ -443,6 +447,7 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
     openFilesBehavior: openFilesBehavior,
     startMinimized: startMinimized,
     watchLibraryFolders: watchLibraryFolders,
+    repairLegacyTagEncoding: repairLegacyTagEncoding,
     ignoreLeadingArticles: ignoreLeadingArticles,
     sortScriptOrder: sortScriptOrder,
     featureFlags: parsedFlags.isEmpty ? const {} : Map.unmodifiable(parsedFlags),

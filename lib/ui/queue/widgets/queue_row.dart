@@ -237,6 +237,39 @@ class _QueueRowState extends State<QueueRow> {
                           isTransient: source.isTransient,
                         ),
                       ],
+                      StreamBuilder<int?>(
+                        stream: widget.controller.stopAfterStream,
+                        initialData: widget.controller.stopAfterEntryId,
+                        builder: (context, snapshot) {
+                          final armed = snapshot.data == widget.entry.id;
+                          if (!armed) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 6),
+                            child: Tooltip(
+                              message: context.t('player.stopAfterTooltip'),
+                              child: Container(
+                                key: const Key('queue_row_stop_after_badge'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.accentFill,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: AppColors.accent.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.stop_circle,
+                                  size: 14,
+                                  color: AppColors.accent,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(width: 4),
 
                       if (widget.compact)

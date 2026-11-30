@@ -95,6 +95,10 @@ class SqliteRowMappers {
       sizeBytes: row['size_bytes'] as int,
       coverKey: row['cover_key'] as String?,
       genre: row.containsKey('genre') ? row['genre'] as String? : null,
+      rawTitle: row.containsKey('raw_title') ? row['raw_title'] as String? : null,
+      rawArtist:
+          row.containsKey('raw_artist') ? row['raw_artist'] as String? : null,
+      rawAlbum: row.containsKey('raw_album') ? row['raw_album'] as String? : null,
       addedAt: DateTime.fromMillisecondsSinceEpoch(
         row['added_at'] as int,
         isUtc: true,

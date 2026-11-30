@@ -64,6 +64,8 @@ class QueueRowMenu extends StatelessWidget {
     final rawArtist = extras?['artist'];
     final path = source.uri;
     final curIdx = controller.queue.currentIndex;
+    final isCurrent = controller.queue.currentEntry?.id == entryId;
+    final isStopAfterArmed = isCurrent && controller.isStopAfterArmedFor(entryId);
 
     return MenuAnchor(
       controller: menuController,
@@ -92,6 +94,17 @@ class QueueRowMenu extends StatelessWidget {
         );
       },
       menuChildren: [
+        if (isCurrent)
+          MenuItemButton(
+            key: const Key('queue_menu_stop_after_current'),
+            leadingIcon: Icon(
+              isStopAfterArmed ? Icons.check_circle : Icons.stop_circle_outlined,
+              size: 16,
+              color: isStopAfterArmed ? AppColors.accent : null,
+            ),
+            onPressed: () => controller.toggleStopAfterCurrent(),
+            child: Text(context.t('player.stopAfterTrack')),
+          ),
         // 1. Play next
         MenuItemButton(
           key: const Key('queue_menu_play_next'),

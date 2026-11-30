@@ -118,9 +118,9 @@ class SqliteTracksStore {
         INSERT INTO main.tracks (
           path, folder_id, title, artist, album_artist, album,
           track_no, disc_no, year, duration_ms, mtime_ms, size_bytes,
-          cover_key, genre, added_at, search_text,
+          cover_key, genre, raw_title, raw_artist, raw_album, added_at, search_text,
           title_sort_key, artist_sort_key, album_sort_key
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(path) DO UPDATE SET
           folder_id = excluded.folder_id,
           title = excluded.title,
@@ -135,6 +135,9 @@ class SqliteTracksStore {
           size_bytes = excluded.size_bytes,
           cover_key = excluded.cover_key,
           genre = excluded.genre,
+          raw_title = excluded.raw_title,
+          raw_artist = excluded.raw_artist,
+          raw_album = excluded.raw_album,
           search_text = excluded.search_text,
           title_sort_key = excluded.title_sort_key,
           artist_sort_key = excluded.artist_sort_key,
@@ -180,6 +183,9 @@ class SqliteTracksStore {
           track.sizeBytes,
           track.coverKey,
           track.genre,
+          track.rawTitle,
+          track.rawArtist,
+          track.rawAlbum,
           track.addedAt.millisecondsSinceEpoch,
           searchText,
           titleSortKey,

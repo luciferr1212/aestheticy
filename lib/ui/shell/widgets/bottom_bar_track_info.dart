@@ -113,6 +113,33 @@ class BottomBarTrackInfo extends StatelessWidget {
                                 isTransient: current.isTransient,
                               ),
                             ],
+                            if (hasTrack)
+                              StreamBuilder<int?>(
+                                stream: controller.stopAfterStream,
+                                initialData: controller.stopAfterEntryId,
+                                builder: (context, _) {
+                                  if (!controller.isStopAfterCurrentArmed) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      start: 4,
+                                    ),
+                                    child: Tooltip(
+                                      message:
+                                          context.t('player.stopAfterTooltip'),
+                                      child: const Icon(
+                                        Icons.stop_circle,
+                                        key: Key(
+                                          'bottom_bar_stop_after_indicator',
+                                        ),
+                                        size: 15,
+                                        color: AppColors.accent,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                           ],
                         ),
                         const SizedBox(height: 2),

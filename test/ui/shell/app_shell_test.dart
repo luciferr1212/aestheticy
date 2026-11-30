@@ -44,7 +44,11 @@ class _PausingTestScanner extends LibraryScanner {
   }
 
   @override
-  Stream<ScanProgress> scan(dynamic folder) async* {
+  Stream<ScanProgress> scan(
+    dynamic folder, {
+    bool repairLegacyTagEncoding = true,
+    bool forceReindex = false,
+  }) async* {
     yield const ScanProgress(found: 10, processed: 3, done: false);
     await _gate.future;
     yield const ScanProgress(found: 10, processed: 3, done: true);

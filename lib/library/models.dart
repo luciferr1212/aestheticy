@@ -77,8 +77,21 @@ class Track {
   /// Genre tag, if available.
   final String? genre;
 
+  /// Original undecoded/raw title before legacy encoding repair, or null if not repaired.
+  final String? rawTitle;
+
+  /// Original undecoded/raw artist before legacy encoding repair, or null if not repaired.
+  final String? rawArtist;
+
+  /// Original undecoded/raw album before legacy encoding repair, or null if not repaired.
+  final String? rawAlbum;
+
   /// Timestamp when the track was added to the library.
   final DateTime addedAt;
+
+  /// Whether any stored tag field on this track was repaired from legacy encoding.
+  bool get hasRepairedTags =>
+      rawTitle != null || rawArtist != null || rawAlbum != null;
 
   /// Creates an immutable [Track] instance.
   const Track({
@@ -97,6 +110,9 @@ class Track {
     required this.sizeBytes,
     this.coverKey,
     this.genre,
+    this.rawTitle,
+    this.rawArtist,
+    this.rawAlbum,
     required this.addedAt,
   });
 
@@ -117,6 +133,9 @@ class Track {
     int? sizeBytes,
     String? coverKey,
     String? genre,
+    String? rawTitle,
+    String? rawArtist,
+    String? rawAlbum,
     DateTime? addedAt,
   }) {
     return Track(
@@ -135,6 +154,9 @@ class Track {
       sizeBytes: sizeBytes ?? this.sizeBytes,
       coverKey: coverKey ?? this.coverKey,
       genre: genre ?? this.genre,
+      rawTitle: rawTitle ?? this.rawTitle,
+      rawArtist: rawArtist ?? this.rawArtist,
+      rawAlbum: rawAlbum ?? this.rawAlbum,
       addedAt: addedAt ?? this.addedAt,
     );
   }
@@ -159,6 +181,9 @@ class Track {
           sizeBytes == other.sizeBytes &&
           coverKey == other.coverKey &&
           genre == other.genre &&
+          rawTitle == other.rawTitle &&
+          rawArtist == other.rawArtist &&
+          rawAlbum == other.rawAlbum &&
           addedAt == other.addedAt;
 
   @override
@@ -178,6 +203,9 @@ class Track {
       sizeBytes.hashCode ^
       coverKey.hashCode ^
       genre.hashCode ^
+      rawTitle.hashCode ^
+      rawArtist.hashCode ^
+      rawAlbum.hashCode ^
       addedAt.hashCode;
 
   @override

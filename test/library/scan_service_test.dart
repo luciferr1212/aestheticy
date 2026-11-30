@@ -33,7 +33,11 @@ class _ControlledFakeScanner extends LibraryScanner {
   }
 
   @override
-  Stream<ScanProgress> scan(dynamic folder) async* {
+  Stream<ScanProgress> scan(
+    dynamic folder, {
+    bool repairLegacyTagEncoding = true,
+    bool forceReindex = false,
+  }) async* {
     final target = folder as LibraryFolder;
     scannedFolderPaths.add(target.path);
 
