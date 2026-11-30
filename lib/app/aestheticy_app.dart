@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'package:aestheticy/app/app_services.dart';
-import 'package:aestheticy/app/launch_args.dart';
+import 'package:aestheticy/app/open_files_coalescer.dart';
 import 'package:aestheticy/app/window_lifecycle.dart';
 import 'package:aestheticy/audio/audio_engine.dart';
 import 'package:aestheticy/audio/fake_audio_engine.dart';
@@ -235,6 +235,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
   late final LibraryDataCache _dataCache;
   late final StartupIdentityReconciler _startupIdentityReconciler;
   late final OpenFilesHandler _openFilesHandler;
+  late final OpenFilesCoalescer _openFilesCoalescer;
   StreamSubscription<List<String>>? _incomingArgsSub;
   bool _disposed = false;
   bool _showIntro = false;
@@ -387,6 +388,9 @@ class _AestheticyAppState extends State<AestheticyApp> {
           controller: _playbackController,
           settingsStore: _settingsStore,
         );
+    _openFilesCoalescer = OpenFilesCoalescer(
+      onFlush: _flushOpenFiles,
+    );
     _incomingArgsSub =
         widget.singleInstanceService?.incomingArgs.listen(_onIncomingArgs);
 
@@ -411,7 +415,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
       unawaited(_startupIdentityReconciler.runOnce());
       unawaited(_syncInitialAvailabilityAndWatchers());
       if (widget.initialOpenFilePaths.isNotEmpty) {
-        unawaited(_handleInitialOpenFiles(widget.initialOpenFilePaths));
+        _openFilesCoalescer.addInitialPaths(widget.initialOpenFilePaths);
       }
       final backupService = widget.userDataBackupService;
       if (backupService == null) return;
@@ -431,49 +435,49 @@ class _AestheticyAppState extends State<AestheticyApp> {
     });
   }
 
-  Future<void> _handleInitialOpenFiles(List<String> paths) async {
-    await _waitForLibraryCacheLoaded();
+  void _onIncomingArgs(List<String> rawArgs) {
+    if (!mounted || _disposed) return;
+    _openFilesCoalescer.addRawArgs(rawArgs);
+  }
+
+  Future<void> _flushOpenFiles(
+    List<String> paths, {
+    required bool bringToFront,
+  }) async {
+    if (!mounted || _disposed) return;
+    if (bringToFront) {
+      try {
+        final trayCtrl = _trayWindowController;
+        if (trayCtrl != null) {
+          await trayCtrl.showAndBringToFront();
+        } else {
+          final win = widget.windowService;
+          if (win != null) {
+            if (await win.isMinimized()) {
+              await win.restore();
+            }
+            await win.show();
+            await win.focus();
+          }
+        }
+      } catch (e, st) {
+        AppLogger.instance.warn(
+          'SingleInstance',
+          'Failed bringing window to front (${e.runtimeType})',
+          e,
+          st,
+        );
+      }
+    }
     if (!mounted || _disposed || paths.isEmpty) return;
+    await _waitForLibraryCacheLoaded();
+    if (!mounted || _disposed) return;
     try {
       await _openFilesHandler.openPaths(paths);
     } catch (e, st) {
       AppLogger.instance.warn(
         'OpenFiles',
-        'Failed opening initial launch files (${e.runtimeType})',
-        e,
-        st,
-      );
-    }
-  }
-
-  void _onIncomingArgs(List<String> rawArgs) {
-    if (!mounted || _disposed) return;
-    unawaited(_handleIncomingArgs(rawArgs));
-  }
-
-  Future<void> _handleIncomingArgs(List<String> rawArgs) async {
-    try {
-      final trayCtrl = _trayWindowController;
-      if (trayCtrl != null) {
-        await trayCtrl.showAndBringToFront();
-      } else {
-        final win = widget.windowService;
-        if (win != null) {
-          if (await win.isMinimized()) {
-            await win.restore();
-          }
-          await win.show();
-          await win.focus();
-        }
-      }
-      final parsed = LaunchArgs.parse(rawArgs);
-      if (parsed.filePaths.isNotEmpty) {
-        await _openFilesHandler.openPaths(parsed.filePaths);
-      }
-    } catch (e, st) {
-      AppLogger.instance.warn(
-        'SingleInstance',
-        'Failed handling incoming launch arguments (${e.runtimeType})',
+        'Failed opening launch files (${e.runtimeType})',
         e,
         st,
       );
@@ -564,6 +568,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
   @override
   void dispose() {
     _disposed = true;
+    _openFilesCoalescer.dispose();
     unawaited(_incomingArgsSub?.cancel());
     _incomingArgsSub = null;
     _miniPlayerController.removeListener(_onMiniPlayerModeChanged);

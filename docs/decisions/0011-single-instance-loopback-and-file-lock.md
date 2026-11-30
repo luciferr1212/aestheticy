@@ -18,3 +18,14 @@
 - **Consequences:**
   - Zero new package dependencies; full unit/widget/protocol test coverage using temp directories, loopback sockets, and fake `ProcessRunner`.
   - Cold-start file arguments wait until after the first frame and library cache readiness so startup never blocks, and `--minimized` skips the launch intro while honoring tray vs. taskbar minimize behavior.
+
+## Addendum (FIX1): Pre-Listener Buffering, Coalescing Window & Standalone Fallback
+
+- **Pre-listener buffering (`LocalSingleInstanceService`):**
+  - `incomingArgs` stays a broadcast `Stream<List<String>>`, but incoming batches received before the first listener attaches are buffered in FIFO order up to `200` batches / `2000` total paths (`maxBufferedBatches` / `maxBufferedPaths`). Overflow drops the oldest batch(es) with a `warn` log entry, and `onListen` flushes pending batches in order on a microtask before transitioning to live broadcast delivery.
+- **App-layer coalescing (`OpenFilesCoalescer` in `lib/app/open_files_coalescer.dart`):**
+  - Windows Explorer launches one process per selected file for "Open with". `AestheticyApp` feeds both cold-start `initialOpenFilePaths` and forwarded `incomingArgs` batches into `OpenFilesCoalescer`, which collects paths inside a sliding `700 ms` quiet window bounded by a `3 s` hard maximum from the first item in the window.
+  - At flush time, paths are deduplicated by `FilePathUtils.canonicalKey`, sorted in deterministic natural path order (`SortKey.compare(..., ignoreLeadingArticles: false)`), delivered to `OpenFilesHandler.openPaths` once via a serialized async chain (preventing overlapping `openPaths` calls), and `showAndBringToFront` runs at most once per burst when at least one forwarded launch arrived. Existing `openFilesBehavior` (`replaceQueueAndPlay` / `addToQueue`) semantics remain unchanged.
+- **Standalone fallback (`SingleInstanceStandalone`):**
+  - If anything throws inside `_becomePrimary` after acquiring `instance.lock` (e.g. `ServerSocket.bind` or atomic `instance.json` write), `LocalSingleInstanceService` closes any opened socket, deletes partial `instance.json`, unlocks and closes `instance.lock`, logs the error, and returns `SingleInstanceStandalone` instead of throwing.
+  - `main.dart` wraps `acquireOrForward` in `try/catch` and treats `SingleInstanceStandalone` like `SingleInstancePrimary` so startup never aborts into a windowless background process.

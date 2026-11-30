@@ -9,6 +9,12 @@ import 'package:path_provider/path_provider.dart';
 import '../diagnostics/app_logger.dart';
 import 'single_instance_service.dart';
 
+/// Factory for binding the primary loopback [ServerSocket] (injectable in tests).
+typedef SingleInstanceServerFactory = Future<ServerSocket> Function(
+  InternetAddress address,
+  int port,
+);
+
 /// File-lock + loopback-socket single-instance coordinator.
 ///
 /// Primary ownership is decided solely by a non-blocking OS exclusive lock on
@@ -18,6 +24,12 @@ import 'single_instance_service.dart';
 class LocalSingleInstanceService implements SingleInstanceService {
   /// Default maximum incoming/outgoing JSON message size in bytes (64 KB).
   static const int defaultMaxMessageBytes = 64 * 1024;
+
+  /// Default maximum buffered arg batches retained before the first listener attaches.
+  static const int defaultMaxBufferedBatches = 200;
+
+  /// Default maximum total buffered paths retained before the first listener attaches.
+  static const int defaultMaxBufferedPaths = 2000;
 
   static const String _lockFileName = 'instance.lock';
   static const String _infoFileName = 'instance.json';
@@ -29,10 +41,19 @@ class LocalSingleInstanceService implements SingleInstanceService {
   final Duration clientTimeout;
   final Duration serverClientTimeout;
   final int maxMessageBytes;
+  final int maxBufferedBatches;
+  final int maxBufferedPaths;
+  final SingleInstanceServerFactory _serverFactory;
   final AppLogger _logger;
 
-  final StreamController<List<String>> _incomingArgsController =
-      StreamController<List<String>>.broadcast();
+  late final StreamController<List<String>> _incomingArgsController =
+      StreamController<List<String>>.broadcast(
+    onListen: _onIncomingArgsListen,
+  );
+  final List<List<String>> _pendingArgBatches = [];
+  int _pendingArgPaths = 0;
+  bool _firstListenerAttached = false;
+  bool _flushScheduled = false;
 
   Directory? _directory;
   RandomAccessFile? _lockFile;
@@ -50,8 +71,12 @@ class LocalSingleInstanceService implements SingleInstanceService {
     this.clientTimeout = const Duration(seconds: 2),
     this.serverClientTimeout = const Duration(seconds: 2),
     this.maxMessageBytes = defaultMaxMessageBytes,
+    this.maxBufferedBatches = defaultMaxBufferedBatches,
+    this.maxBufferedPaths = defaultMaxBufferedPaths,
+    SingleInstanceServerFactory? serverFactory,
     AppLogger? logger,
   })  : _explicitDirectory = directory,
+        _serverFactory = serverFactory ?? ServerSocket.bind,
         _logger = logger ?? AppLogger.instance;
 
   @override
@@ -152,34 +177,103 @@ class LocalSingleInstanceService implements SingleInstanceService {
   }
 
   Future<SingleInstanceAcquireResult> _becomePrimary(Directory dir) async {
-    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final token = _generateToken();
-    _server = server;
-    _token = token;
+    ServerSocket? server;
+    try {
+      server = await _serverFactory(InternetAddress.loopbackIPv4, 0);
+      final token = _generateToken();
+      _server = server;
+      _token = token;
 
-    server.listen(
-      (socket) => unawaited(_handleClient(socket)),
-      onError: (Object error, StackTrace st) {
-        _logger.warn(
+      server.listen(
+        (socket) => unawaited(_handleClient(socket)),
+        onError: (Object error, StackTrace st) {
+          _logger.warn(
+            'SingleInstance',
+            'Server socket error: ${error.runtimeType}',
+            error,
+            st,
+          );
+        },
+      );
+
+      _writeInstanceInfoAtomically(
+        dir,
+        pid: pid,
+        port: server.port,
+        token: token,
+      );
+      _logger.info(
+        'SingleInstance',
+        'Acquired primary instance lock (port=${server.port})',
+      );
+      return SingleInstancePrimary(port: server.port);
+    } catch (e, st) {
+      _logger.error(
+        'SingleInstance',
+        'Failed initializing primary single-instance server; continuing standalone (${e.runtimeType})',
+        e,
+        st,
+      );
+      await _cleanupFailedPrimary(dir, server);
+      return const SingleInstanceStandalone();
+    }
+  }
+
+  Future<void> _cleanupFailedPrimary(Directory dir, ServerSocket? server) async {
+    final activeServer = _server ?? server;
+    _server = null;
+    _token = null;
+    if (activeServer != null) {
+      try {
+        await activeServer.close();
+      } catch (e, st) {
+        _logger.debug(
           'SingleInstance',
-          'Server socket error: ${error.runtimeType}',
-          error,
+          'Error closing server socket during primary rollback (${e.runtimeType})',
+          e,
           st,
         );
-      },
-    );
+      }
+    }
 
-    _writeInstanceInfoAtomically(
-      dir,
-      pid: pid,
-      port: server.port,
-      token: token,
-    );
-    _logger.info(
-      'SingleInstance',
-      'Acquired primary instance lock (port=${server.port})',
-    );
-    return SingleInstancePrimary(port: server.port);
+    final infoFile = File(p.join(dir.path, _infoFileName));
+    try {
+      if (infoFile.existsSync()) {
+        infoFile.deleteSync();
+      }
+    } catch (e, st) {
+      _logger.debug(
+        'SingleInstance',
+        'Could not delete partial instance.json during primary rollback (${e.runtimeType})',
+        e,
+        st,
+      );
+    }
+
+    final lockFile = _lockFile;
+    _lockFile = null;
+    if (lockFile != null) {
+      try {
+        lockFile.unlockSync();
+      } catch (e, st) {
+        _logger.debug(
+          'SingleInstance',
+          'Failed unlocking instance.lock during primary rollback (${e.runtimeType})',
+          e,
+          st,
+        );
+      }
+      try {
+        lockFile.closeSync();
+      } catch (e, st) {
+        _logger.debug(
+          'SingleInstance',
+          'Failed closing instance.lock during primary rollback (${e.runtimeType})',
+          e,
+          st,
+        );
+      }
+    }
   }
 
   String _generateToken() {
@@ -402,12 +496,11 @@ class LocalSingleInstanceService implements SingleInstanceService {
       }
 
       final parsedArgs = rawArgs.whereType<String>().toList(growable: false);
+      if (!_disposed && !_incomingArgsController.isClosed) {
+        _enqueueIncomingArgs(parsedArgs);
+      }
       socket.add(utf8.encode('ok\n'));
       await socket.flush().timeout(serverClientTimeout);
-
-      if (!_disposed && !_incomingArgsController.isClosed) {
-        _incomingArgsController.add(parsedArgs);
-      }
     } catch (e, st) {
       _logger.warn(
         'SingleInstance',
@@ -503,10 +596,80 @@ class LocalSingleInstanceService implements SingleInstanceService {
     return diff == 0;
   }
 
+  void _onIncomingArgsListen() {
+    if (_disposed || _incomingArgsController.isClosed) return;
+    if (_firstListenerAttached || _flushScheduled) return;
+    _flushScheduled = true;
+    scheduleMicrotask(_flushPendingArgBatches);
+  }
+
+  void _flushPendingArgBatches() {
+    _flushScheduled = false;
+    if (_disposed || _incomingArgsController.isClosed) return;
+    if (!_incomingArgsController.hasListener) return;
+
+    _firstListenerAttached = true;
+    if (_pendingArgBatches.isEmpty) return;
+
+    final batches = List<List<String>>.of(_pendingArgBatches);
+    _pendingArgBatches.clear();
+    _pendingArgPaths = 0;
+
+    for (final batch in batches) {
+      if (_disposed ||
+          _incomingArgsController.isClosed ||
+          !_incomingArgsController.hasListener) {
+        break;
+      }
+      _incomingArgsController.add(batch);
+    }
+  }
+
+  void _enqueueIncomingArgs(List<String> parsedArgs) {
+    if (_disposed || _incomingArgsController.isClosed) return;
+    if (_firstListenerAttached &&
+        _incomingArgsController.hasListener &&
+        _pendingArgBatches.isEmpty) {
+      _incomingArgsController.add(parsedArgs);
+      return;
+    }
+
+    _pendingArgBatches.add(parsedArgs);
+    _pendingArgPaths += parsedArgs.length;
+
+    var droppedBatches = 0;
+    var droppedPaths = 0;
+    while (_pendingArgBatches.length > maxBufferedBatches ||
+        (_pendingArgBatches.length > 1 &&
+            _pendingArgPaths > maxBufferedPaths)) {
+      final oldest = _pendingArgBatches.removeAt(0);
+      _pendingArgPaths -= oldest.length;
+      droppedBatches++;
+      droppedPaths += oldest.length;
+    }
+
+    if (_pendingArgBatches.length == 1 &&
+        _pendingArgPaths > maxBufferedPaths) {
+      final oldest = _pendingArgBatches.removeAt(0);
+      _pendingArgPaths = 0;
+      droppedBatches++;
+      droppedPaths += oldest.length;
+    }
+
+    if (droppedBatches > 0) {
+      _logger.warn(
+        'SingleInstance',
+        'Dropped $droppedBatches oldest buffered arg batch(es) ($droppedPaths paths) exceeding cap ($maxBufferedBatches batches / $maxBufferedPaths paths)',
+      );
+    }
+  }
+
   @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _pendingArgBatches.clear();
+    _pendingArgPaths = 0;
 
     final server = _server;
     _server = null;

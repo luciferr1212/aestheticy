@@ -13,6 +13,8 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      HAS_SIGNING: ${{ secrets.WINDOWS_SIGN_PFX != '' && secrets.WINDOWS_SIGN_PASSWORD != '' }}
 
     steps:
       # 1. Check out the repository code.
@@ -230,7 +232,7 @@ jobs:
 
       # 12. Guarded code signing placeholder (only runs when signing secrets are configured).
       - name: Code signing (TODO placeholder)
-        if: ${{ secrets.WINDOWS_SIGN_PFX != '' && secrets.WINDOWS_SIGN_PASSWORD != '' }}
+        if: env.HAS_SIGNING == 'true'
         shell: pwsh
         run: |
           # TODO: Decode WINDOWS_SIGN_PFX to a temporary file, sign aestheticy.exe and

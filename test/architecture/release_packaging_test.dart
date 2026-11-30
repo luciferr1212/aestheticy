@@ -127,6 +127,34 @@ void main() {
           isFalse,
           reason: '${file.path} must never print GitHub secrets.',
         );
+
+        final lines = content.split(RegExp(r'\r?\n'));
+        var inSteps = false;
+        var stepsIndent = 0;
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          final trimmed = line.trim();
+          if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+
+          final indent = line.length - line.trimLeft().length;
+          if (RegExp(r'^steps:\s*(?:#.*)?$').hasMatch(trimmed)) {
+            inSteps = true;
+            stepsIndent = indent;
+            continue;
+          }
+          if (inSteps && indent <= stepsIndent && !trimmed.startsWith('-')) {
+            inSteps = false;
+          }
+
+          if (inSteps && RegExp(r'^(?:-\s+)?if\s*:').hasMatch(trimmed)) {
+            expect(
+              RegExp(r'\bsecrets\.').hasMatch(trimmed),
+              isFalse,
+              reason:
+                  '${file.path}:${i + 1}: step-level if: must not reference secrets context directly',
+            );
+          }
+        }
       }
 
       final releaseWorkflow = File('.github/workflows/release-windows.yml');
@@ -135,6 +163,8 @@ void main() {
 
       expect(releaseContent, contains('contents: write'));
       expect(releaseContent, contains("flutter-version: '3.47.9'"));
+      expect(releaseContent, contains('HAS_SIGNING:'));
+      expect(releaseContent, contains("if: env.HAS_SIGNING == 'true'"));
       expect(releaseContent, contains('gh release create'));
       expect(releaseContent, contains('--draft'));
       expect(releaseContent, contains('vcruntime140.dll'));

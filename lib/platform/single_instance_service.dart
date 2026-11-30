@@ -27,6 +27,13 @@ final class SingleInstanceSecondaryFailed extends SingleInstanceAcquireResult {
   const SingleInstanceSecondaryFailed();
 }
 
+/// Primary initialization failed unexpectedly; the app continues starting
+/// normally without single-instance protection.
+final class SingleInstanceStandalone extends SingleInstanceAcquireResult {
+  /// Creates a [SingleInstanceStandalone] result.
+  const SingleInstanceStandalone();
+}
+
 /// Abstract contract for single-instance enforcement and secondary arg forwarding.
 abstract interface class SingleInstanceService {
   /// Stream of raw argument lists forwarded by secondary launches.

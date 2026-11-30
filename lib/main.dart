@@ -34,7 +34,18 @@ void main(List<String> args) {
     };
 
     final singleInstance = LocalSingleInstanceService();
-    final acquireResult = await singleInstance.acquireOrForward(args);
+    SingleInstanceAcquireResult acquireResult;
+    try {
+      acquireResult = await singleInstance.acquireOrForward(args);
+    } catch (error, stackTrace) {
+      AppLogger.instance.error(
+        'SingleInstance',
+        'Unexpected single-instance failure; continuing standalone: $error',
+        error,
+        stackTrace,
+      );
+      acquireResult = const SingleInstanceStandalone();
+    }
     if (acquireResult is SingleInstanceSecondaryForwarded ||
         acquireResult is SingleInstanceSecondaryFailed) {
       await singleInstance.dispose();

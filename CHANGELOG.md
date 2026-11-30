@@ -43,6 +43,12 @@ All notable changes to this project will be documented in this file.
 - Updated `docs/PROJECT_STATE.md` Catch Audit summary to match the live `lib/` codebase (`261` total: `38` class `(a)`, `182` class `(b)`, `41` class `(c)`).
 
 ### Fixed
+- **FIX1 (Release Workflow Secrets Guard, Multi-File Open-With Coalescing & Single-Instance Standalone Fallback):**
+  - Fixed `.github/workflows/release-windows.yml` by hoisting signing secret presence into job-level `env: HAS_SIGNING` and switching step 12 from an invalid step-level `secrets.` expression to `if: env.HAS_SIGNING == 'true'`, plus updated `test/architecture/release_packaging_test.dart` to forbid `secrets.` inside any step-level `if:` line across `.github/workflows/`.
+  - Added pre-listener arg-batch buffering in `LocalSingleInstanceService` (`defaultMaxBufferedBatches = 200`, `defaultMaxBufferedPaths = 2000`, dropping oldest batches with a warning log on overflow) flushed in order when the first `incomingArgs` listener attaches so secondary forwards arriving during startup are never lost.
+  - Added `OpenFilesCoalescer` (`lib/app/open_files_coalescer.dart`) wired into `AestheticyApp` to merge cold-start `initialOpenFilePaths` and forwarded arg batches within a 700 ms sliding quiet window (3 s hard max) into one deduplicated, naturally sorted path list (`SortKey.compare` with `FilePathUtils.canonicalKey`), serialize `OpenFilesHandler.openPaths` calls without overlap, bring the window to front at most once per burst, and keep `openFilesBehavior` unchanged.
+  - Added `SingleInstanceStandalone` (`lib/platform/single_instance_service.dart`), full rollback inside `LocalSingleInstanceService._becomePrimary` (closing bound socket, deleting partial `instance.json`, releasing `instance.lock`, logging error, and returning `SingleInstanceStandalone` with injectable `SingleInstanceServerFactory` for tests), and a top-level `try/catch` standalone fallback in `lib/main.dart` so single-instance errors never leave a windowless process.
+  - Added unit tests in `test/platform/single_instance_test.dart` and `test/app/open_files_coalescer_test.dart`, plus ADR `0011` addendum.
 - Forward `FlutterErrorDetails.stack` into `AppLogger.instance.error` inside `FlutterError.onError` (extracted to `lib/app/flutter_error_handler.dart`) while preserving `FlutterError.presentError`.
 
 ### Added

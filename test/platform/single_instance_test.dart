@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/platform/local_single_instance_service.dart';
 import 'package:aestheticy/platform/single_instance_service.dart';
 
@@ -177,6 +178,212 @@ void main() {
       await server.close();
       raf.unlockSync();
       raf.closeSync();
+    });
+
+    test('buffers forwarded arg batches received before first listener attaches and delivers them in order', () async {
+      final primary = LocalSingleInstanceService(directory: tempDir);
+      final received = <List<String>>[];
+
+      try {
+        final first = await primary.acquireOrForward(const []);
+        expect(first, isA<SingleInstancePrimary>());
+
+        for (final path in const [
+          r'C:\music\01.mp3',
+          r'C:\music\02.flac',
+          r'C:\music\03.wav',
+        ]) {
+          final secondary = LocalSingleInstanceService(
+            directory: tempDir,
+            secondaryRetryTimeout: const Duration(milliseconds: 500),
+            secondaryRetryInterval: const Duration(milliseconds: 25),
+          );
+          final res = await secondary.acquireOrForward([path]);
+          expect(res, isA<SingleInstanceSecondaryForwarded>());
+          await secondary.dispose();
+        }
+
+        // Attach the first listener only after all forwards already completed.
+        final sub = primary.incomingArgs.listen(received.add);
+        try {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(
+            received,
+            equals(const [
+              [r'C:\music\01.mp3'],
+              [r'C:\music\02.flac'],
+              [r'C:\music\03.wav'],
+            ]),
+          );
+
+          // Live forwards after attaching continue flowing normally.
+          final liveSecondary = LocalSingleInstanceService(
+            directory: tempDir,
+            secondaryRetryTimeout: const Duration(milliseconds: 500),
+            secondaryRetryInterval: const Duration(milliseconds: 25),
+          );
+          final liveRes =
+              await liveSecondary.acquireOrForward(const [r'C:\music\04.opus']);
+          expect(liveRes, isA<SingleInstanceSecondaryForwarded>());
+          await liveSecondary.dispose();
+
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(
+            received,
+            equals(const [
+              [r'C:\music\01.mp3'],
+              [r'C:\music\02.flac'],
+              [r'C:\music\03.wav'],
+              [r'C:\music\04.opus'],
+            ]),
+          );
+        } finally {
+          await sub.cancel();
+        }
+      } finally {
+        await primary.dispose();
+      }
+    });
+
+    test('drops oldest buffered arg batches beyond batch/path cap and logs warning', () async {
+      final logSink1 = StringBuffer();
+      final logger1 = AppLogger(customSink: logSink1, minLevel: LogLevel.debug);
+      final batchCapped = LocalSingleInstanceService(
+        directory: tempDir,
+        maxBufferedBatches: 3,
+        maxBufferedPaths: 100,
+        logger: logger1,
+      );
+
+      try {
+        expect(
+          await batchCapped.acquireOrForward(const []),
+          isA<SingleInstancePrimary>(),
+        );
+
+        for (var i = 1; i <= 5; i++) {
+          final secondary = LocalSingleInstanceService(
+            directory: tempDir,
+            secondaryRetryTimeout: const Duration(milliseconds: 500),
+            secondaryRetryInterval: const Duration(milliseconds: 25),
+          );
+          expect(
+            await secondary.acquireOrForward(['track_$i.mp3']),
+            isA<SingleInstanceSecondaryForwarded>(),
+          );
+          await secondary.dispose();
+        }
+
+        final received = <List<String>>[];
+        final sub = batchCapped.incomingArgs.listen(received.add);
+        try {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(
+            received,
+            equals(const [
+              ['track_3.mp3'],
+              ['track_4.mp3'],
+              ['track_5.mp3'],
+            ]),
+          );
+        } finally {
+          await sub.cancel();
+        }
+        expect(logSink1.toString(), contains('Dropped'));
+      } finally {
+        await batchCapped.dispose();
+        await logger1.dispose();
+      }
+
+      // Verify total buffered path count cap as well.
+      final tempDir2 =
+          await Directory.systemTemp.createTemp('aestheticy_single_inst_cap_');
+      final logSink2 = StringBuffer();
+      final logger2 = AppLogger(customSink: logSink2, minLevel: LogLevel.debug);
+      final pathCapped = LocalSingleInstanceService(
+        directory: tempDir2,
+        maxBufferedBatches: 100,
+        maxBufferedPaths: 4,
+        logger: logger2,
+      );
+      try {
+        expect(
+          await pathCapped.acquireOrForward(const []),
+          isA<SingleInstancePrimary>(),
+        );
+
+        for (final batch in const [
+          ['a1.mp3', 'a2.mp3'],
+          ['b1.mp3', 'b2.mp3'],
+          ['c1.mp3', 'c2.mp3'],
+        ]) {
+          final secondary = LocalSingleInstanceService(
+            directory: tempDir2,
+            secondaryRetryTimeout: const Duration(milliseconds: 500),
+            secondaryRetryInterval: const Duration(milliseconds: 25),
+          );
+          expect(
+            await secondary.acquireOrForward(batch),
+            isA<SingleInstanceSecondaryForwarded>(),
+          );
+          await secondary.dispose();
+        }
+
+        final received = <List<String>>[];
+        final sub = pathCapped.incomingArgs.listen(received.add);
+        try {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(
+            received,
+            equals(const [
+              ['b1.mp3', 'b2.mp3'],
+              ['c1.mp3', 'c2.mp3'],
+            ]),
+          );
+        } finally {
+          await sub.cancel();
+        }
+        expect(logSink2.toString(), contains('Dropped'));
+      } finally {
+        await pathCapped.dispose();
+        await logger2.dispose();
+        if (tempDir2.existsSync()) {
+          tempDir2.deleteSync(recursive: true);
+        }
+      }
+    });
+
+    test('returns SingleInstanceStandalone and releases lock when ServerSocket.bind throws', () async {
+      final logSink = StringBuffer();
+      final logger = AppLogger(customSink: logSink, minLevel: LogLevel.debug);
+      final infoFile = File(p.join(tempDir.path, 'instance.json'));
+      infoFile.writeAsStringSync('{"partial":true');
+
+      final failingPrimary = LocalSingleInstanceService(
+        directory: tempDir,
+        logger: logger,
+        serverFactory: (_, _) async {
+          throw const SocketException('Simulated bind failure');
+        },
+      );
+
+      final result1 = await failingPrimary.acquireOrForward(const []);
+      expect(result1, isA<SingleInstanceStandalone>());
+      expect(failingPrimary.boundPort, isNull);
+      expect(infoFile.existsSync(), isFalse);
+      expect(logSink.toString(), contains('SocketException'));
+
+      // Lock must have been released so another instance can become primary.
+      final healthyPrimary = LocalSingleInstanceService(directory: tempDir);
+      try {
+        final result2 = await healthyPrimary.acquireOrForward(const []);
+        expect(result2, isA<SingleInstancePrimary>());
+        expect((result2 as SingleInstancePrimary).port, greaterThan(0));
+      } finally {
+        await healthyPrimary.dispose();
+        await failingPrimary.dispose();
+        await logger.dispose();
+      }
     });
   });
 }
