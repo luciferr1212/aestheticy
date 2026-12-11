@@ -201,10 +201,8 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     final album = hasTrack ? (current.extras?['album'] ?? '') : '';
     final coverKey = current?.extras?['coverKey'];
 
-    final storeQuality = widget.settingsStore.settings.glassQuality;
-    final quality = (storeQuality != GlassQuality.full)
-        ? storeQuality
-        : GlassScope.qualityOf(context);
+    final quality = GlassScope.maybeQualityOf(context) ??
+        widget.settingsStore.settings.glassQuality;
 
     return Focus(
       focusNode: _focusNode,

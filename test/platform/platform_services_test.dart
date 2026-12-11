@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aestheticy/platform/noop_platform_services.dart';
 import 'package:aestheticy/platform/platform_services.dart';
 import 'package:aestheticy/platform/windows/smtc_media_session.dart';
+import 'package:aestheticy/platform/windows/win32_power_status_service.dart';
 import 'package:aestheticy/platform/windows/win32_sleep_inhibitor.dart';
 import 'package:aestheticy/platform/windows/windows_file_association_service.dart';
+import 'package:aestheticy/platform/windows/windows_file_drop_service.dart';
 import 'package:aestheticy/platform/windows/windows_tray_service.dart';
 import 'package:aestheticy/platform/windows/windows_window_service.dart';
 
@@ -17,6 +19,8 @@ void main() {
       expect(services.tray, isA<WindowsTrayService>());
       expect(services.window, isA<WindowsWindowService>());
       expect(services.fileAssociation, isA<WindowsFileAssociationService>());
+      expect(services.fileDrop, isA<WindowsFileDropService>());
+      expect(services.powerStatus, isA<Win32PowerStatusService>());
       expect(services.fileAssociation.isSupported, isFalse);
       expect(await services.fileAssociation.isRegistered('.mp3'), isFalse);
       expect(await services.fileAssociation.registerExtensions(['.mp3']), isFalse);
@@ -33,6 +37,8 @@ void main() {
       expect(services.tray, isA<NoopTrayService>());
       expect(services.window, isA<NoopWindowService>());
       expect(services.fileAssociation, isA<NoopFileAssociationService>());
+      expect(services.fileDrop, isA<NoopFileDropService>());
+      expect(services.powerStatus, isA<NoopPowerStatusService>());
       await services.openFolder('/tmp/nowhere');
       expect(
         PlatformServices.createWindowService(isWindowsOverride: false),
@@ -49,6 +55,7 @@ void main() {
       await services.mediaSession.dispose();
       await services.tray.dispose();
       await services.window.dispose();
+      await services.fileDrop.dispose();
     });
   });
 }

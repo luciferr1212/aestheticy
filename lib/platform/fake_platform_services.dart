@@ -1,7 +1,10 @@
 import 'dart:async';
-import 'dart:ui';
 
+import 'package:flutter/widgets.dart';
+
+import 'file_drop_service.dart';
 import 'media_session_service.dart';
+import 'power_status_service.dart';
 import 'sleep_inhibitor.dart';
 import 'startup_service.dart';
 import 'tray_service.dart';
@@ -371,5 +374,96 @@ class FakeStartupService implements StartupService {
     if (!supported) return false;
     enabledState = enabled;
     return true;
+  }
+}
+
+/// Test fake recording interactions with [FileDropService] and emitting
+/// synthetic hover and drop events.
+class FakeFileDropService implements FileDropService {
+  final List<String> calls = [];
+  final StreamController<List<String>> _droppedController =
+      StreamController<List<String>>.broadcast();
+  final StreamController<FileDropHoverEvent> _hoverController =
+      StreamController<FileDropHoverEvent>.broadcast();
+
+  bool isInitialized = false;
+  bool isEnabled = true;
+  bool isDisposed = false;
+
+  @override
+  Stream<List<String>> get droppedPaths => _droppedController.stream;
+
+  @override
+  Stream<FileDropHoverEvent> get hoverEvents => _hoverController.stream;
+
+  @override
+  Future<void> initialize() async {
+    calls.add('initialize');
+    isInitialized = true;
+  }
+
+  @override
+  void setEnabled(bool enabled) {
+    calls.add('setEnabled($enabled)');
+    if (isEnabled == enabled) return;
+    isEnabled = enabled;
+    if (!enabled && !isDisposed && !_hoverController.isClosed) {
+      _hoverController.add(FileDropHoverEvent.exited);
+    }
+  }
+
+  @override
+  Widget wrapTarget({required Widget child, bool enabled = true}) => child;
+
+  /// Simulates a drag session entering the window.
+  void emitEntered() {
+    if (!isEnabled || isDisposed || _hoverController.isClosed) return;
+    _hoverController.add(FileDropHoverEvent.entered);
+  }
+
+  /// Simulates a drag session exiting the window.
+  void emitExited() {
+    if (!isEnabled || isDisposed || _hoverController.isClosed) return;
+    _hoverController.add(FileDropHoverEvent.exited);
+  }
+
+  /// Simulates dropping [paths] onto the window.
+  void emitDropped(List<String> paths) {
+    if (!isEnabled || isDisposed || _droppedController.isClosed) return;
+    if (!_hoverController.isClosed) {
+      _hoverController.add(FileDropHoverEvent.exited);
+    }
+    _droppedController.add(List<String>.unmodifiable(paths));
+  }
+
+  @override
+  Future<void> dispose() async {
+    calls.add('dispose');
+    isDisposed = true;
+    await _droppedController.close();
+    await _hoverController.close();
+  }
+}
+
+/// Test fake controlling [PowerStatusService] responses and errors.
+class FakePowerStatusService implements PowerStatusService {
+  final List<String> calls = [];
+  PowerSourceStatus status;
+  Object? throwError;
+  int queryCount = 0;
+
+  FakePowerStatusService({
+    this.status = PowerSourceStatus.pluggedIn,
+    this.throwError,
+  });
+
+  @override
+  Future<PowerSourceStatus> getPowerStatus() async {
+    queryCount++;
+    calls.add('getPowerStatus');
+    if (throwError != null) {
+      throw throwError!;
+    }
+    return status;
   }
 }

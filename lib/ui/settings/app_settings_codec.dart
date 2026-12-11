@@ -6,6 +6,7 @@ Map<String, Object?> _appSettingsToJson(AppSettings settings) {
     'userName': settings.userName,
     'glassQuality': settings.glassQuality.name,
     'reduceMotion': settings.reduceMotion,
+    'reduceEffectsOnBattery': settings.reduceEffectsOnBattery,
     'sidebarCompact': settings.sidebarCompact,
     'libraryViewMode': settings.libraryViewMode,
     'artistsViewMode': settings.artistsViewMode,
@@ -87,6 +88,10 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
 
   final rawMotion = json['reduceMotion'];
   final reduceMotion = rawMotion is bool ? rawMotion : false;
+
+  final rawReduceBattery = json['reduceEffectsOnBattery'];
+  final reduceEffectsOnBattery =
+      rawReduceBattery is bool ? rawReduceBattery : true;
 
   final rawSidebar = json['sidebarCompact'];
   final sidebarCompact = rawSidebar is bool ? rawSidebar : false;
@@ -396,6 +401,7 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
     userName: userName,
     glassQuality: glassQuality,
     reduceMotion: reduceMotion,
+    reduceEffectsOnBattery: reduceEffectsOnBattery,
     sidebarCompact: sidebarCompact,
     libraryViewMode: libraryViewMode,
     artistsViewMode: artistsViewMode,

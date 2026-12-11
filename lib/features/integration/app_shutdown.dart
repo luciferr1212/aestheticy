@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../diagnostics/app_logger.dart';
 import '../../library/folder_availability_service.dart';
 import '../../library/folder_watcher_service.dart';
+import '../../platform/file_drop_service.dart';
 import '../../platform/media_session_service.dart';
 import '../../platform/single_instance_service.dart';
 import '../../platform/sleep_inhibitor.dart';
@@ -11,6 +12,7 @@ import '../../platform/window_service.dart';
 import '../../ui/settings/settings_store.dart';
 import '../history/play_recorder.dart';
 import '../session/session_saver.dart';
+import 'battery_effects_controller.dart';
 
 /// Centralized, ordered, and idempotent shutdown coordinator for Aestheticy.
 ///
@@ -28,6 +30,8 @@ class AppShutdownCoordinator {
   final SingleInstanceService? singleInstanceService;
   final LibraryFolderWatcher? folderWatcher;
   final FolderAvailabilityService? folderAvailabilityService;
+  final FileDropService? fileDropService;
+  final BatteryEffectsController? batteryEffectsController;
 
   bool _isShuttingDown = false;
   bool _hasShutdown = false;
@@ -45,6 +49,8 @@ class AppShutdownCoordinator {
     this.singleInstanceService,
     this.folderWatcher,
     this.folderAvailabilityService,
+    this.fileDropService,
+    this.batteryEffectsController,
   }) : logger = logger ?? AppLogger.instance;
 
   /// Whether shutdown has completed.
@@ -106,6 +112,12 @@ class AppShutdownCoordinator {
       _runStep('Step 9 (folder watch & availability cleanup)', () async {
         folderWatcher?.dispose();
         folderAvailabilityService?.dispose();
+      }),
+      _runStep('Step 10 (file drop & battery cleanup)', () async {
+        batteryEffectsController?.dispose();
+        if (fileDropService != null) {
+          await fileDropService!.dispose();
+        }
       }),
     ]);
     parallelSw.stop();

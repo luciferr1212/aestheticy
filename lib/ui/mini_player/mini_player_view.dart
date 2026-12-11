@@ -696,10 +696,8 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
               final isPinned = settings.miniPlayerAlwaysOnTop;
               final showLyrics = settings.miniPlayerShowLyrics;
               final reduceMotion = settings.reduceMotion;
-              final storeQuality = settings.glassQuality;
-              final quality = (storeQuality != GlassQuality.full)
-                  ? storeQuality
-                  : GlassScope.qualityOf(context);
+              final quality =
+                  GlassScope.maybeQualityOf(context) ?? settings.glassQuality;
 
               return LayoutBuilder(
                 builder: (context, constraints) {

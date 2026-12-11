@@ -1,7 +1,7 @@
 name: aestheticy
 description: A native Windows desktop music player.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.9.0+1
 
 environment:
   sdk: ^3.13.7
@@ -25,6 +25,8 @@ dependencies:
   tray_manager: 0.5.3
   # Window lifecycle, close intercept, and visibility control
   window_manager: 0.4.3
+  desktop_drop: 0.8.0
+  win32: 6.4.0
 
 dev_dependencies:
   flutter_test:

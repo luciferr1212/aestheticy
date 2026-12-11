@@ -20,6 +20,9 @@ class AppSettings {
   /// Whether animations and motion transitions are disabled.
   final bool reduceMotion;
 
+  /// Whether visual effects automatically step down to Light on battery power.
+  final bool reduceEffectsOnBattery;
+
   /// Whether the navigation sidebar renders in compact icon-only mode.
   final bool sidebarCompact;
 
@@ -215,6 +218,7 @@ class AppSettings {
     this.userName = '',
     this.glassQuality = GlassQuality.full,
     this.reduceMotion = false,
+    this.reduceEffectsOnBattery = true,
     this.sidebarCompact = false,
     this.libraryViewMode = 'square',
     this.artistsViewMode = 'circle',
@@ -326,6 +330,7 @@ class AppSettings {
     String? userName,
     GlassQuality? glassQuality,
     bool? reduceMotion,
+    bool? reduceEffectsOnBattery,
     bool? sidebarCompact,
     String? libraryViewMode,
     String? artistsViewMode,
@@ -398,6 +403,8 @@ class AppSettings {
       userName: userName ?? this.userName,
       glassQuality: glassQuality ?? this.glassQuality,
       reduceMotion: reduceMotion ?? this.reduceMotion,
+      reduceEffectsOnBattery:
+          reduceEffectsOnBattery ?? this.reduceEffectsOnBattery,
       sidebarCompact: sidebarCompact ?? this.sidebarCompact,
       libraryViewMode: libraryViewMode ?? this.libraryViewMode,
       artistsViewMode: artistsViewMode ?? this.artistsViewMode,
@@ -495,6 +502,7 @@ class AppSettings {
           userName == other.userName &&
           glassQuality == other.glassQuality &&
           reduceMotion == other.reduceMotion &&
+          reduceEffectsOnBattery == other.reduceEffectsOnBattery &&
           sidebarCompact == other.sidebarCompact &&
           libraryViewMode == other.libraryViewMode &&
           artistsViewMode == other.artistsViewMode &&
@@ -558,6 +566,7 @@ class AppSettings {
         userName,
         glassQuality,
         reduceMotion,
+        reduceEffectsOnBattery,
         sidebarCompact,
         libraryViewMode,
         artistsViewMode,

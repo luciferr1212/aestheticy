@@ -1,8 +1,11 @@
 import 'dart:async';
-import 'dart:ui';
+
+import 'package:flutter/widgets.dart';
 
 import 'file_association_service.dart';
+import 'file_drop_service.dart';
 import 'media_session_service.dart';
+import 'power_status_service.dart';
 import 'sleep_inhibitor.dart';
 import 'startup_service.dart';
 import 'tray_service.dart';
@@ -181,4 +184,40 @@ class NoopStartupService implements StartupService {
 
   @override
   Future<bool> setEnabled(bool enabled) async => false;
+}
+
+/// Production no-op [FileDropService] used on non-Windows platforms.
+class NoopFileDropService implements FileDropService {
+  final StreamController<List<String>> _dropped =
+      StreamController<List<String>>.broadcast();
+  final StreamController<FileDropHoverEvent> _hover =
+      StreamController<FileDropHoverEvent>.broadcast();
+
+  @override
+  Stream<List<String>> get droppedPaths => _dropped.stream;
+
+  @override
+  Stream<FileDropHoverEvent> get hoverEvents => _hover.stream;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  void setEnabled(bool enabled) {}
+
+  @override
+  Widget wrapTarget({required Widget child, bool enabled = true}) => child;
+
+  @override
+  Future<void> dispose() async {
+    await _dropped.close();
+    await _hover.close();
+  }
+}
+
+/// Production no-op [PowerStatusService] used on non-Windows platforms.
+class NoopPowerStatusService implements PowerStatusService {
+  @override
+  Future<PowerSourceStatus> getPowerStatus() async =>
+      PowerSourceStatus.pluggedIn;
 }

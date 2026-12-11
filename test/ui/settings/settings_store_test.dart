@@ -402,5 +402,36 @@ void main() {
       expect(store2.settings.fadeProfile, equals(FadeProfile.off));
       store2.dispose();
     });
+
+    test('v5 to v6 migration adds reduceEffectsOnBattery default ON and preserves unknown keys', () async {
+      final file = File(p.join(tempDir.path, 'ui_settings.json'));
+      await file.writeAsString(jsonEncode({
+        'schemaVersion': 5,
+        'language': 'ar',
+        'glassQuality': 'full',
+        'repairLegacyTagEncoding': false,
+        'futureUnknownKey': 'keep_me',
+        'nestedUnknown': {'count': 7},
+      }));
+
+      final store = SettingsStore(directory: tempDir);
+      await store.init();
+
+      expect(store.settings.language, equals('ar'));
+      expect(store.settings.glassQuality, equals(GlassQuality.full));
+      expect(store.settings.repairLegacyTagEncoding, isFalse);
+      expect(store.settings.reduceEffectsOnBattery, isTrue);
+
+      store.update((s) => s.copyWith(reduceEffectsOnBattery: false));
+      await store.flush();
+
+      final saved = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+      expect(saved['schemaVersion'], equals(SettingsStore.currentSchemaVersion));
+      expect(saved['reduceEffectsOnBattery'], isFalse);
+      expect(saved['futureUnknownKey'], equals('keep_me'));
+      expect(saved['nestedUnknown'], equals({'count': 7}));
+
+      store.dispose();
+    });
   });
 }

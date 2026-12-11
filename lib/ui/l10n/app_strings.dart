@@ -242,6 +242,11 @@ abstract final class AppStrings {
     'settings.reduceMotion': 'Reduce motion',
     'settings.reduceMotionHint':
         'Disables animations and background motion',
+    'settings.reduceEffectsOnBattery': 'Reduce effects on battery',
+    'settings.reduceEffectsOnBatteryHint':
+        'Use Light glass quality and pause ambient animations when unplugged',
+    'settings.reduceEffectsOnBatteryActive':
+        'Currently on battery: effects reduced',
     'settings.fullScreenGlassShapes': 'Glass shapes in full screen',
     'settings.fullScreenGlassShapesHint':
         'Floating decorative glass shapes',
@@ -940,6 +945,11 @@ abstract final class AppStrings {
     'smartPlaylists.op.not_played_in_days': 'not played in days',
     'smartPlaylists.op.is_true': 'is true',
     'smartPlaylists.op.is_false': 'is false',
+    'drop.overlayLabel': 'Drop to play',
+    'drop.addFolderTitle': 'Add folder to library',
+    'drop.addFolderMessage': 'Add {name} to your library?',
+    'drop.addAction': 'Add',
+    'drop.nothingUsable': 'No supported audio files or folders found',
   };
 
   /// Modern Standard Arabic (العربية الفصحى) dictionary.
@@ -1157,6 +1167,11 @@ abstract final class AppStrings {
     'settings.reduceMotion': 'تقليل الحركة',
     'settings.reduceMotionHint':
         'تعطيل الحركات والتأثيرات المتحركة في الخلفية',
+    'settings.reduceEffectsOnBattery': 'تقليل التأثيرات على البطارية',
+    'settings.reduceEffectsOnBatteryHint':
+        'استخدام جودة زجاج خفيفة وإيقاف حركات الخلفية عند فصل الشاحن',
+    'settings.reduceEffectsOnBatteryActive':
+        'على البطارية حاليًا: تم تقليل التأثيرات',
     'settings.fullScreenGlassShapes': 'الأشكال الزجاجية في ملء الشاشة',
     'settings.fullScreenGlassShapesHint':
         'أشكال زجاجية زخرفية طافية',
@@ -1853,6 +1868,11 @@ abstract final class AppStrings {
     'smartPlaylists.op.not_played_in_days': 'لم يُشغّل منذ أيام',
     'smartPlaylists.op.is_true': 'صحيح',
     'smartPlaylists.op.is_false': 'غير صحيح',
+    'drop.overlayLabel': 'أفلت للتشغيل',
+    'drop.addFolderTitle': 'إضافة مجلد إلى المكتبة',
+    'drop.addFolderMessage': 'هل تريد إضافة {name} إلى مكتبتك؟',
+    'drop.addAction': 'إضافة',
+    'drop.nothingUsable': 'لم يتم العثور على ملفات صوتية أو مجلدات مدعومة',
   };
 
   /// Resolves [key] for [language].

@@ -166,10 +166,10 @@ class _DitherOverlayState extends State<DitherOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final settingsStore = SettingsScope.maybeOf(context);
-    final isOff = (settingsStore?.settings.glassQuality == GlassQuality.off) ||
-        (GlassScope.qualityOf(context) == GlassQuality.off);
-    if (isOff) {
+    final effectiveQuality = GlassScope.maybeQualityOf(context) ??
+        SettingsScope.maybeOf(context)?.settings.glassQuality ??
+        GlassQuality.full;
+    if (effectiveQuality == GlassQuality.off) {
       return const SizedBox.shrink();
     }
 

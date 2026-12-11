@@ -5,6 +5,7 @@ import 'package:aestheticy/audio/playback_controller.dart';
 import 'package:aestheticy/features/collections/user_collections.dart';
 import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
+import 'package:aestheticy/features/integration/battery_effects_controller.dart';
 import 'package:aestheticy/features/integration/media_session_controller.dart';
 import 'package:aestheticy/features/integration/open_files_handler.dart';
 import 'package:aestheticy/features/integration/sleep_controller.dart';
@@ -18,7 +19,9 @@ import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/scan_service.dart';
 import 'package:aestheticy/library/sqlite/userdata_backup_service.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
+import 'package:aestheticy/platform/file_drop_service.dart';
 import 'package:aestheticy/platform/media_session_service.dart';
+import 'package:aestheticy/platform/power_status_service.dart';
 import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
 import 'package:aestheticy/platform/tray_service.dart';
@@ -67,6 +70,9 @@ class AppServices {
   final SingleInstanceService? singleInstanceService;
   final StartupSettingsController? startupController;
   final OpenFilesHandler? openFilesHandler;
+  final FileDropService? fileDropService;
+  final PowerStatusService? powerStatusService;
+  final BatteryEffectsController? batteryEffectsController;
   final List<String> initialOpenFilePaths;
   final bool startMinimized;
 
@@ -105,6 +111,9 @@ class AppServices {
     this.singleInstanceService,
     this.startupController,
     this.openFilesHandler,
+    this.fileDropService,
+    this.powerStatusService,
+    this.batteryEffectsController,
     this.initialOpenFilePaths = const [],
     this.startMinimized = false,
   });

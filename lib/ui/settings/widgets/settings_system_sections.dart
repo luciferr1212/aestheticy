@@ -19,6 +19,7 @@ import '../../audio_panels/eq_controller.dart';
 import '../../audio_panels/eq_scope.dart';
 import '../../common/error_presenter.dart';
 import '../../glass/glass_button.dart';
+import '../../glass/glass_scope.dart';
 import '../../l10n/app_strings.dart';
 import '../../l10n/number_format.dart';
 import '../../shell/app_navigator.dart';
@@ -636,6 +637,8 @@ class SettingsDiagnosticsSection extends StatelessWidget {
               try {
                 final messenger = ScaffoldMessenger.of(context);
                 final copiedText = context.t('settings.diagnosticsCopied');
+                final effectiveQuality =
+                    GlassScope.maybeQualityOf(context) ?? settings.glassQuality;
                 final eqEnabled =
                     (eqController ?? EqScope.maybeOf(context))?.enabled ??
                         engine.isEqEnabled;
@@ -659,7 +662,7 @@ class SettingsDiagnosticsSection extends StatelessWidget {
                     'album' => ReplayGainMode.album,
                     _ => ReplayGainMode.off,
                   },
-                  glassQuality: settings.glassQuality,
+                  glassQuality: effectiveQuality,
                   language: settings.language,
                   textScale: settings.textScale,
                   trackCount: trackCount,

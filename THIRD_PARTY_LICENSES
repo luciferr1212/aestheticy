@@ -2,3 +2,11 @@ Third-Party Licenses and Acknowledgments
 
 Hershey Vector Fonts (Script Simplex)
 Hershey Vector Fonts (Script Simplex) were originally created by Dr. A. V. Hershey at the U.S. National Bureau of Standards; the font data format was created by James Hurt, Cognition, Inc. Used here as generated single-stroke glyph data.
+
+desktop_drop (0.8.0)
+Copyright 2021 Mixin
+Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
+win32 (6.4.0)
+Copyright (c) 2024, Halil Durmus
+Licensed under the BSD 3-Clause License.

@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  desktop_drop
   mpv_audio_kit
   screen_retriever_windows
   tray_manager

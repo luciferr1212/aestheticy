@@ -28,8 +28,9 @@ class AmbientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final quality = GlassScope.qualityOf(context);
-    final effectiveQuality = settingsStore?.settings.glassQuality ?? quality;
+    final effectiveQuality = GlassScope.maybeQualityOf(context) ??
+        settingsStore?.settings.glassQuality ??
+        GlassQuality.full;
 
     if (effectiveQuality == GlassQuality.off) {
       return const ColoredBox(color: AppColors.base);

@@ -40,6 +40,14 @@ final List<_ForbiddenImportRule> _forbiddenImportRules = [
     'package:window_manager',
     RegExp(r'''import\s+['"]package:window_manager/'''),
   ),
+  _ForbiddenImportRule(
+    'package:desktop_drop',
+    RegExp(r'''import\s+['"]package:desktop_drop/'''),
+  ),
+  _ForbiddenImportRule(
+    'package:win32',
+    RegExp(r'''import\s+['"]package:win32/'''),
+  ),
 ];
 
 void main() {

@@ -82,6 +82,17 @@ class OpenFilesCoalescer {
     _rescheduleTimer();
   }
 
+  /// Adds validated audio file paths from a main-window drag-and-drop operation.
+  ///
+  /// Reuses the coalescer window so one drop triggers a single serialized
+  /// `openPaths` call while respecting `openFilesBehavior`.
+  void addDroppedPaths(List<String> paths) {
+    if (_disposed || paths.isEmpty) return;
+    _addUniquePaths(paths);
+    if (_pendingPaths.isEmpty) return;
+    _rescheduleTimer();
+  }
+
   /// Adds raw CLI arguments forwarded from a secondary launch.
   void addRawArgs(List<String> rawArgs) {
     if (_disposed) return;

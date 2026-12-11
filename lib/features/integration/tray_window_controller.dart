@@ -25,6 +25,8 @@ class TrayWindowController {
 
   final ValueNotifier<bool> _trayUnavailableNotifier =
       ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _windowVisibilityNotifier =
+      ValueNotifier<bool>(true);
   final List<StreamSubscription<dynamic>> _subs = [];
   bool _isWindowVisible = true;
   String _lastCloseBehavior = 'quit';
@@ -39,6 +41,18 @@ class TrayWindowController {
 
   /// Whether the main application window is currently visible.
   bool get isWindowVisible => _isWindowVisible;
+
+  /// Listenable notifying when window visibility changes via tray or minimize/restore.
+  ValueListenable<bool> get windowVisibilityListenable =>
+      _windowVisibilityNotifier;
+
+  void _setWindowVisible(bool visible) {
+    if (_isWindowVisible == visible) return;
+    _isWindowVisible = visible;
+    if (!_disposed) {
+      _windowVisibilityNotifier.value = visible;
+    }
+  }
 
   /// Listenable notifying listeners (such as Settings) when tray icon creation fails.
   ValueListenable<bool> get trayUnavailableListenable => _trayUnavailableNotifier;
@@ -239,7 +253,7 @@ class TrayWindowController {
         );
       }
       await windowService.hide();
-      _isWindowVisible = false;
+      _setWindowVisible(false);
       return true;
     }
 
@@ -268,7 +282,7 @@ class TrayWindowController {
         );
       }
       await windowService.hide();
-      _isWindowVisible = false;
+      _setWindowVisible(false);
 
       // (2)-(4) Shutdown coordinator runs snapshot first, parallel steps, then logger flush
       await shutdownCoordinator.shutdown();
@@ -301,7 +315,7 @@ class TrayWindowController {
   Future<void> _toggleWindowVisibility() async {
     if (_isWindowVisible) {
       await windowService.hide();
-      _isWindowVisible = false;
+      _setWindowVisible(false);
     } else {
       await showAndBringToFront();
     }
@@ -314,7 +328,7 @@ class TrayWindowController {
     }
     await windowService.show();
     await windowService.focus();
-    _isWindowVisible = true;
+    _setWindowVisible(true);
   }
 
   /// Applies `--minimized` / `startMinimized` startup state: hides to tray when
@@ -322,9 +336,10 @@ class TrayWindowController {
   Future<void> applyStartMinimized() async {
     if (settingsStore.settings.closeBehavior == 'tray' && trayService.isVisible) {
       await windowService.hide();
-      _isWindowVisible = false;
+      _setWindowVisible(false);
     } else {
       await windowService.minimize();
+      _setWindowVisible(false);
     }
   }
 
@@ -355,5 +370,6 @@ class TrayWindowController {
     }
     _subs.clear();
     _trayUnavailableNotifier.dispose();
+    _windowVisibilityNotifier.dispose();
   }
 }

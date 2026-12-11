@@ -200,6 +200,8 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Language and profile'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Fonts'), 100.0, scrollable: scrollFinder);
     expect(find.text('Fonts'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('Artist names'), 100.0, scrollable: scrollFinder);

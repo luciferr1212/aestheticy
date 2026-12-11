@@ -97,6 +97,7 @@ class FullScreenViewState extends State<FullScreenView>
   bool _showControls = true;
   bool _isScrubberActive = false;
   bool _isAppResumed = true;
+  bool _pauseAmbientForBattery = false;
   FullScreenSeekDragState? _dragTooltipState;
 
   /// Exposes whether the animation ticker is active.
@@ -165,13 +166,16 @@ class FullScreenViewState extends State<FullScreenView>
   }
 
   void _syncTickerWithSettings() {
+    final glassCtrl = GlassScope.maybeOf(context);
+    _pauseAmbientForBattery = glassCtrl?.reduceEffectsForBattery ?? false;
     final reduceMotion = widget.settingsStore.settings.reduceMotion;
+    final pauseAmbient = reduceMotion || _pauseAmbientForBattery;
     final isVisible = TickerMode.valuesOf(context).enabled;
-    if (reduceMotion || !_isAppResumed || !isVisible) {
+    if (pauseAmbient || !_isAppResumed || !isVisible) {
       if (_ticker.isActive) {
         _ticker.stop();
       }
-      if (reduceMotion && _phaseNotifier.value != 0.0) {
+      if (pauseAmbient && _phaseNotifier.value != 0.0) {
         _phaseNotifier.value = 0.0;
       }
     } else if (_isAppResumed && isVisible && !_ticker.isActive) {
@@ -196,15 +200,20 @@ class FullScreenViewState extends State<FullScreenView>
     }
     _lastTickElapsed = elapsed;
 
-    if (!mounted || widget.settingsStore.settings.reduceMotion) return;
+    if (!mounted ||
+        widget.settingsStore.settings.reduceMotion ||
+        _pauseAmbientForBattery) {
+      return;
+    }
     _phaseNotifier.value = elapsed.inMilliseconds / 1000.0;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isAppResumed = state == AppLifecycleState.resumed;
-    final reduceMotion = widget.settingsStore.settings.reduceMotion;
-    if (reduceMotion) return;
+    final pauseAmbient =
+        widget.settingsStore.settings.reduceMotion || _pauseAmbientForBattery;
+    if (pauseAmbient) return;
 
     if (_isAppResumed) {
       if (!_ticker.isActive) {
@@ -347,10 +356,8 @@ class FullScreenViewState extends State<FullScreenView>
     final settings = widget.settingsStore.settings;
     final showGlassShapes = settings.fullScreenGlassShapes;
 
-    final storeQuality = widget.settingsStore.settings.glassQuality;
-    final quality = (storeQuality != GlassQuality.full)
-        ? storeQuality
-        : GlassScope.qualityOf(context);
+    final quality = GlassScope.maybeQualityOf(context) ??
+        widget.settingsStore.settings.glassQuality;
 
     return Focus(
       focusNode: _focusNode,

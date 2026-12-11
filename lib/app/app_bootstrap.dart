@@ -11,6 +11,7 @@ import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/features/collections/user_collections.dart';
 import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
+import 'package:aestheticy/features/integration/battery_effects_controller.dart';
 import 'package:aestheticy/features/integration/media_session_controller.dart';
 import 'package:aestheticy/features/integration/open_files_handler.dart';
 import 'package:aestheticy/features/integration/sleep_controller.dart';
@@ -28,8 +29,10 @@ import 'package:aestheticy/library/scan_service.dart';
 import 'package:aestheticy/library/sqlite/userdata_backup_service.dart';
 import 'package:aestheticy/library/sqlite_library_repository.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
+import 'package:aestheticy/platform/file_drop_service.dart';
 import 'package:aestheticy/platform/media_session_service.dart';
 import 'package:aestheticy/platform/platform_services.dart';
+import 'package:aestheticy/platform/power_status_service.dart';
 import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
 import 'package:aestheticy/platform/startup_service.dart';
@@ -83,6 +86,8 @@ class AppBootstrapFactories {
   final TrayService Function()? createTrayService;
   final WindowService Function()? createWindowService;
   final StartupService Function()? createStartupService;
+  final FileDropService Function()? createFileDropService;
+  final PowerStatusService Function()? createPowerStatusService;
   final Future<void> Function(String path)? openFolder;
 
   const AppBootstrapFactories({
@@ -98,6 +103,8 @@ class AppBootstrapFactories {
     this.createTrayService,
     this.createWindowService,
     this.createStartupService,
+    this.createFileDropService,
+    this.createPowerStatusService,
     this.openFolder,
   });
 }
@@ -285,6 +292,10 @@ class AppBootstrap {
         factories.createWindowService?.call() ?? platform.window;
     final StartupService startupService =
         factories.createStartupService?.call() ?? platform.startup;
+    final FileDropService fileDropService =
+        factories.createFileDropService?.call() ?? platform.fileDrop;
+    final PowerStatusService powerStatusService =
+        factories.createPowerStatusService?.call() ?? platform.powerStatus;
     final startupController = StartupSettingsController(
       startupService: startupService,
     );
@@ -295,6 +306,15 @@ class AppBootstrap {
       isScanRunning: () => scanService.isScanning,
       availabilityService: folderAvailabilityService,
       enabled: settingsStore.settings.watchLibraryFolders,
+    );
+
+    final effectiveStartMinimized =
+        launchArgs.startMinimized || settingsStore.settings.startMinimized;
+    final batteryEffectsController = BatteryEffectsController(
+      powerStatusService: powerStatusService,
+      settingsStore: settingsStore,
+      glassController: glassController,
+      isWindowVisible: !effectiveStartMinimized,
     );
 
     final shutdownCoordinator = AppShutdownCoordinator(
@@ -308,6 +328,8 @@ class AppBootstrap {
       singleInstanceService: singleInstanceService,
       folderWatcher: folderWatcher,
       folderAvailabilityService: folderAvailabilityService,
+      fileDropService: fileDropService,
+      batteryEffectsController: batteryEffectsController,
     );
 
     final mediaSessionController = MediaSessionController(
@@ -334,11 +356,14 @@ class AppBootstrap {
     );
     await trayWindowController.init();
 
-    final effectiveStartMinimized =
-        launchArgs.startMinimized || settingsStore.settings.startMinimized;
     if (effectiveStartMinimized) {
       await trayWindowController.applyStartMinimized();
     }
+    trayWindowController.windowVisibilityListenable.addListener(() {
+      batteryEffectsController.setWindowVisible(
+        trayWindowController.isWindowVisible,
+      );
+    });
 
     final openFilesHandler = OpenFilesHandler(
       repository: repository,
@@ -402,6 +427,9 @@ class AppBootstrap {
         singleInstanceService: singleInstanceService,
         startupController: startupController,
         openFilesHandler: openFilesHandler,
+        fileDropService: fileDropService,
+        powerStatusService: powerStatusService,
+        batteryEffectsController: batteryEffectsController,
         initialOpenFilePaths: launchArgs.filePaths,
         startMinimized: effectiveStartMinimized,
       ),

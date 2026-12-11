@@ -31,15 +31,16 @@
 - **QW2c done (Legacy tag encoding repair):** Added pure-Dart `TagEncodingRepair` (`lib/library/text/tag_encoding_repair.dart`) backed by `kCp1256HighBytes` (`lib/library/text/cp1256_table.dart`) for CP1256-as-Latin1/CP1252 and strict UTF-8 mojibake with false-positive guards (never touching audio files on disk); bumped `kLibrarySchemaVersion = 6` (`raw_title`, `raw_artist`, `raw_album` on `main.tracks`; `userdata.db` remains v4) so `SqliteIdentityStore` computes `track_identity` keys strictly from RAW tags while user-owned `artist_aliases` and `artist_no_split` stay untouched; added `AppSettings.repairLegacyTagEncoding` (`true` by default, `SettingsStore` v5), `ScanService.rescanAll(forceReindex: true)`, Settings -> Library switch + `"Rescan library to apply?"` dialog, Now Playing read-only `"Repaired"` tag badge, EN/AR strings, and repair/ingestion/UI tests (`tag_encoding_repair_test.dart`, `tag_encoding_ingestion_test.dart`).
 - **S1 done (Stop after current track):** Added entry-scoped `stopAfterEntryId` (`setStopAfterCurrent`, `toggleStopAfterCurrent`, `stopAfterStream`) in `PlaybackController`, suppressing/cancelling gapless preloading via `PlaybackGaplessPreloader` (`preloadNext(null)`), loading any following track paused (`autoPlay: false`) on natural completion (and overriding `RepeatMode.one` once, or stopping at queue end), auto-clearing on skip/track-select/queue-replace/remove-current/stop, keeping `PlayRecorder` `ended_reason = 'completed'` attribution, never persisting in sessions, adding Queue/Now Playing toggles + badges, bottom bar & mini-player indicators, `Ctrl + Shift + S` shortcut (`AppShortcutId.stopAfterCurrent`), EN/AR parity, and `FakeAudioEngine`/UI tests (`stop_after_current_test.dart`, `stop_after_current_ui_test.dart`).
 - **FIX1 done (Release workflow guard, multi-file Open-With coalescing & standalone fallback):** Moved signing secret check in `.github/workflows/release-windows.yml` to job-level `env: HAS_SIGNING` + step-level `if: env.HAS_SIGNING == 'true'` with workflow test enforcement; added pre-listener arg-batch buffering (200 batches / 2000 paths cap) in `LocalSingleInstanceService`; added `OpenFilesCoalescer` (700 ms quiet / 3 s max window, canonical deduplication, natural path sort, serialized `openPaths`, single window raise) in `AestheticyApp`; and added `SingleInstanceStandalone` rollback/fallback in `_becomePrimary` and `main.dart` with full unit tests (`single_instance_test.dart`, `open_files_coalescer_test.dart`, `release_packaging_test.dart`).
+- **QW3b-1 done (Drag-and-drop, battery-aware effects & `0.9.0+1` bump):** Bumped version to `0.9.0+1`, added pinned `desktop_drop: 0.8.0` and `win32: 6.4.0` strictly behind `lib/platform/windows/` (enforced in `windows_platform_isolation_test.dart` and `ui_layer_boundaries_test.dart`) with `THIRD_PARTY_LICENSES` notices; built `FileDropService` / `WindowsFileDropService`, `DropClassification` / `FileDropHandler` (read-only allowlist/500-file/dedup -> `OpenFilesCoalescer` -> `OpenFilesHandler`, sequential folder confirm dialogs via `ScanService.addFolderResult`, non-blocking nothing-usable notice), and main-window-only non-blurred `DropOverlay` (100 ms exit debounce, `reduceMotion`, EN/AR); built `PowerStatusService` / `Win32PowerStatusService` (`GetSystemPowerStatus`), `AppSettings.reduceEffectsOnBattery` (`SettingsStore` v6), and `BatteryEffectsController` (30 s polling only when active & visible, runtime effective `GlassQuality` & ambient ticker pause without persisting chosen quality, once-logged error/no-battery -> plugged-in fallback, Settings active note in EN/AR); deferred Windows taskbar buttons to v1.1 (SMTC covers media control); covered by `file_drop_test.dart`, `battery_effects_test.dart`, and `settings_store_test.dart`.
 
 ## NOT DONE (In Order)
-1. Quick wins (remaining).
+1. Quick wins (QW3b-2 shortcuts & remaining).
 2. Logic audit.
-3. Drag-drop (Open-with, single instance & start with Windows done in QW3a).
-4. UI redesign.
-5. Auto-update + signing (installer & draft release workflow done in REL1).
-6. Long soak test.
-7. v1.0.
+3. UI redesign.
+4. Auto-update + signing (installer & draft release workflow done in REL1).
+5. Long soak test.
+6. v1.0.
+7. Taskbar thumbnail buttons (v1.1; SMTC already covers OS media control).
 
 ## Key Decisions
 - [ADR 0001](decisions/0001-split-userdata-db.md): Split user data (`userdata.db`) from rebuildable library index (`library.db`) via `ATTACH DATABASE`, single-file transactions, crash-recoverable migration, WAL + `quick_check`, and daily backups.
@@ -56,6 +57,7 @@
 - [ADR 0012](decisions/0012-folder-availability-watching-and-safety-valve.md): In-memory folder availability tracking with unavailable-only 30s polling, >50% & >20 bulk-removal safety valve, debounced recursive `Directory.watch` with 1s size-stability gating, and Settings -> Library health controls.
 - [ADR 0013](decisions/0013-smart-playlists-and-arabic-sort.md): Pure-Dart `SortKey`, stored indexed sort columns in `library.db` v5 (justified by 50k SQL benchmark), `BidiText`, versioned smart-playlist JSON (`"v": 1`), and whitelisted single-query SQL evaluator in `userdata.db` v4.
 - [ADR 0014](decisions/0014-legacy-tag-encoding-repair-and-stop-after-current.md): Read-only CP1256/UTF-8 legacy tag encoding repair with RAW `track_identity` preservation in `library.db` v6, and entry-scoped non-persisted `stopAfterCurrent` with preload cancellation and paused-ready next entry.
+- [ADR 0015](decisions/0015-drag-drop-and-battery-effects.md): Main-window `desktop_drop` behind `FileDropService`, `win32` `GetSystemPowerStatus` battery-aware runtime `GlassQuality` (`SettingsStore` v6) without mutating chosen quality, and deferral of Windows taskbar buttons to v1.1 (covered by SMTC).
 - Unified album identity uses `AlbumIdentity` (`album + normalized albumArtist` with `artist` fallback, or `track::<path>` for untagged singles) across SQLite queries, `CoverCache`, `ReleaseKindClassifier`, and UI views.
 - M3U export validates targets before any disk write (`FilePicker.getDirectoryPath` rather than `FilePicker.saveFile` which eagerly writes bytes on Windows), enforces `.m3u`/`.m3u8`, refuses audio/existing non-playlist targets, requires localized overwrite confirmation, and writes atomically via temp sibling + flush + rename.
 - Display-only artist translations live in `ArtistNameStore` (`artist_names.json`) and never mutate library merge aliases.
@@ -66,9 +68,9 @@
 Guarded by `test/architecture/no_silent_catch_test.dart` (`kSilentCatchAllowlist = {}`). Every `catch` and `on` clause in `lib/` is classified below without fragile line numbers:
 
 ### Summary
-- **Total `catch` / `on` clauses in `lib/`:** 300 (`kSilentCatchAllowlist = {}`)
+- **Total `catch` / `on` clauses in `lib/`:** 304 (`kSilentCatchAllowlist = {}`)
 - **Class `(a)` safe ignore (`// ignore-silent:`):** 39
-- **Class `(b)` log & recover / surface to user:** 204 (logged via `AppLogger`, with safe fallback recovery and/or `ErrorPresenter`/`onError` feedback where user-visible)
+- **Class `(b)` log & recover / surface to user:** 208 (logged via `AppLogger`, with safe fallback recovery and/or `ErrorPresenter`/`onError` feedback where user-visible)
 - **Class `(c)` log, roll back / clean up & `rethrow` to outer boundary:** 57 (55 runtime boundaries + 2 `SimulatedCrashException` test hooks)
 
 ### Class `(a)` — `// ignore-silent:` Uses (39)

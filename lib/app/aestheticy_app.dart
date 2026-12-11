@@ -14,6 +14,8 @@ import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/features/collections/user_collections.dart';
 import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
+import 'package:aestheticy/features/integration/battery_effects_controller.dart';
+import 'package:aestheticy/features/integration/file_drop_handler.dart';
 import 'package:aestheticy/features/integration/media_session_controller.dart';
 import 'package:aestheticy/features/integration/open_files_handler.dart';
 import 'package:aestheticy/features/integration/sleep_controller.dart';
@@ -33,7 +35,10 @@ import 'package:aestheticy/library/sqlite_library_repository.dart';
 import 'package:aestheticy/library/startup_identity_reconciler.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
 import 'package:aestheticy/platform/fake_platform_services.dart';
+import 'package:aestheticy/platform/file_drop_service.dart';
 import 'package:aestheticy/platform/media_session_service.dart';
+import 'package:aestheticy/platform/noop_platform_services.dart';
+import 'package:aestheticy/platform/power_status_service.dart';
 import 'package:aestheticy/platform/platform_services.dart';
 import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
@@ -44,9 +49,11 @@ import 'package:aestheticy/ui/artist_names/artist_name_store.dart';
 import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
 import 'package:aestheticy/ui/audio_panels/eq_scope.dart';
 import 'package:aestheticy/ui/audio_panels/eq_store.dart';
+import 'package:aestheticy/ui/common/error_presenter.dart';
 import 'package:aestheticy/ui/gallery/design_gallery_screen.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/intro/intro_overlay.dart';
+import 'package:aestheticy/ui/l10n/app_strings.dart';
 import 'package:aestheticy/ui/l10n/locale_controller.dart';
 import 'package:aestheticy/ui/library/folder_availability_scope.dart';
 import 'package:aestheticy/ui/library/library_data_cache.dart';
@@ -59,6 +66,7 @@ import 'package:aestheticy/ui/settings/settings_scope.dart';
 import 'package:aestheticy/ui/settings/settings_store.dart';
 import 'package:aestheticy/ui/shell/app_navigator.dart';
 import 'package:aestheticy/ui/shell/app_shell.dart';
+import 'package:aestheticy/ui/shell/drop_overlay.dart';
 import 'package:aestheticy/ui/shell/volume_hud.dart';
 import 'package:aestheticy/ui/theme/app_theme.dart';
 
@@ -99,6 +107,9 @@ class AestheticyApp extends StatefulWidget {
   final SingleInstanceService? singleInstanceService;
   final StartupSettingsController? startupController;
   final OpenFilesHandler? openFilesHandler;
+  final FileDropService? fileDropService;
+  final PowerStatusService? powerStatusService;
+  final BatteryEffectsController? batteryEffectsController;
   final List<String> initialOpenFilePaths;
   final bool startMinimized;
 
@@ -143,6 +154,9 @@ class AestheticyApp extends StatefulWidget {
     this.singleInstanceService,
     this.startupController,
     this.openFilesHandler,
+    this.fileDropService,
+    this.powerStatusService,
+    this.batteryEffectsController,
     this.initialOpenFilePaths = const [],
     this.startMinimized = false,
     this.introEnabled,
@@ -188,6 +202,9 @@ class AestheticyApp extends StatefulWidget {
       singleInstanceService: services.singleInstanceService,
       startupController: services.startupController,
       openFilesHandler: services.openFilesHandler,
+      fileDropService: services.fileDropService,
+      powerStatusService: services.powerStatusService,
+      batteryEffectsController: services.batteryEffectsController,
       initialOpenFilePaths: services.initialOpenFilePaths,
       startMinimized: services.startMinimized,
       introEnabled: introEnabled,
@@ -236,7 +253,17 @@ class _AestheticyAppState extends State<AestheticyApp> {
   late final StartupIdentityReconciler _startupIdentityReconciler;
   late final OpenFilesHandler _openFilesHandler;
   late final OpenFilesCoalescer _openFilesCoalescer;
+  late final FileDropService _fileDropService;
+  bool _createdFileDropServiceLocally = false;
+  late final FileDropHandler _fileDropHandler;
+  BatteryEffectsController? _batteryEffectsController;
+  bool _createdBatteryEffectsLocally = false;
+  VoidCallback? _trayVisibilityListener;
   StreamSubscription<List<String>>? _incomingArgsSub;
+  StreamSubscription<FileDropHoverEvent>? _dropHoverSub;
+  StreamSubscription<List<String>>? _dropPathsSub;
+  Timer? _dropExitDebounceTimer;
+  bool _isDraggingFiles = false;
   bool _disposed = false;
   bool _showIntro = false;
   late final VolumeHudController _volumeHudController;
@@ -382,6 +409,26 @@ class _AestheticyAppState extends State<AestheticyApp> {
     _mediaSessionController = widget.mediaSessionController;
     _sleepController = widget.sleepController;
     _trayWindowController = widget.trayWindowController;
+    if (widget.batteryEffectsController != null) {
+      _batteryEffectsController = widget.batteryEffectsController;
+    } else if (widget.powerStatusService != null) {
+      final batteryCtrl = BatteryEffectsController(
+        powerStatusService: widget.powerStatusService!,
+        settingsStore: _settingsStore,
+        glassController: _glassController,
+        isWindowVisible: !widget.startMinimized,
+      );
+      _batteryEffectsController = batteryCtrl;
+      _createdBatteryEffectsLocally = true;
+      if (_trayWindowController != null) {
+        void syncVisibility() {
+          batteryCtrl.setWindowVisible(_trayWindowController!.isWindowVisible);
+        }
+        _trayVisibilityListener = syncVisibility;
+        _trayWindowController!.windowVisibilityListenable
+            .addListener(syncVisibility);
+      }
+    }
     _openFilesHandler = widget.openFilesHandler ??
         OpenFilesHandler(
           repository: _repository,
@@ -391,6 +438,24 @@ class _AestheticyAppState extends State<AestheticyApp> {
     _openFilesCoalescer = OpenFilesCoalescer(
       onFlush: _flushOpenFiles,
     );
+    _fileDropHandler = FileDropHandler(
+      onOpenAudioFiles: _openFilesCoalescer.addDroppedPaths,
+      scanService: _scanService,
+      confirmAddFolder: _confirmDroppedFolder,
+      onAddFolderError: (error) {
+        final ctx = _navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          ErrorPresenter.show(ctx, error);
+        }
+      },
+      onNothingUsable: _showNothingUsableDropped,
+    );
+    _fileDropService = widget.fileDropService ?? NoopFileDropService();
+    _createdFileDropServiceLocally = widget.fileDropService == null;
+    _fileDropService.setEnabled(!_miniPlayerController.isMini);
+    _dropHoverSub = _fileDropService.hoverEvents.listen(_onDropHoverEvent);
+    _dropPathsSub = _fileDropService.droppedPaths.listen(_onDroppedPaths);
+    unawaited(_fileDropService.initialize());
     _incomingArgsSub =
         widget.singleInstanceService?.incomingArgs.listen(_onIncomingArgs);
 
@@ -405,6 +470,11 @@ class _AestheticyAppState extends State<AestheticyApp> {
       onAppResumed: () {
         if (!_disposed) {
           unawaited(_folderAvailabilityService.checkAll());
+        }
+      },
+      onWindowVisibilityChanged: (visible) {
+        if (!_disposed) {
+          _batteryEffectsController?.setWindowVisible(visible);
         }
       },
       isMounted: () => mounted,
@@ -438,6 +508,62 @@ class _AestheticyAppState extends State<AestheticyApp> {
   void _onIncomingArgs(List<String> rawArgs) {
     if (!mounted || _disposed) return;
     _openFilesCoalescer.addRawArgs(rawArgs);
+  }
+
+  void _onDropHoverEvent(FileDropHoverEvent event) {
+    if (!mounted || _disposed || _miniPlayerController.isMini) return;
+    if (event == FileDropHoverEvent.entered) {
+      _dropExitDebounceTimer?.cancel();
+      _dropExitDebounceTimer = null;
+      if (!_isDraggingFiles) {
+        setState(() => _isDraggingFiles = true);
+      }
+    } else {
+      _dropExitDebounceTimer?.cancel();
+      _dropExitDebounceTimer = Timer(const Duration(milliseconds: 100), () {
+        _dropExitDebounceTimer = null;
+        if (!mounted || _disposed) return;
+        if (_isDraggingFiles) {
+          setState(() => _isDraggingFiles = false);
+        }
+      });
+    }
+  }
+
+  void _onDroppedPaths(List<String> paths) {
+    if (!mounted || _disposed || _miniPlayerController.isMini) return;
+    _dropExitDebounceTimer?.cancel();
+    _dropExitDebounceTimer = null;
+    if (_isDraggingFiles) {
+      setState(() => _isDraggingFiles = false);
+    }
+    unawaited(_fileDropHandler.handleDroppedPaths(paths));
+  }
+
+  Future<bool> _confirmDroppedFolder(
+    String folderName,
+    String folderPath,
+  ) async {
+    final ctx = _navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted || _disposed) return false;
+    return DropOverlay.confirmAddFolder(ctx, folderName: folderName);
+  }
+
+  void _showNothingUsableDropped() {
+    final ctx = _navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted || _disposed) return;
+    final messenger = ScaffoldMessenger.maybeOf(ctx);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('drop_nothing_usable_snackbar'),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 96),
+        duration: const Duration(seconds: 4),
+        content: Text(ctx.t('drop.nothingUsable')),
+      ),
+    );
   }
 
   Future<void> _flushOpenFiles(
@@ -560,14 +686,40 @@ class _AestheticyAppState extends State<AestheticyApp> {
   }
 
   void _onMiniPlayerModeChanged() {
-    if (_miniPlayerController.isMini && _showIntro) {
-      _showIntro = false;
+    _fileDropService.setEnabled(!_miniPlayerController.isMini);
+    if (_miniPlayerController.isMini) {
+      _dropExitDebounceTimer?.cancel();
+      _dropExitDebounceTimer = null;
+      if (_isDraggingFiles && mounted) {
+        setState(() => _isDraggingFiles = false);
+      }
+      if (_showIntro) {
+        _showIntro = false;
+      }
     }
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _dropExitDebounceTimer?.cancel();
+    _dropExitDebounceTimer = null;
+    unawaited(_dropHoverSub?.cancel());
+    _dropHoverSub = null;
+    unawaited(_dropPathsSub?.cancel());
+    _dropPathsSub = null;
+    _fileDropHandler.dispose();
+    if (_createdFileDropServiceLocally) {
+      unawaited(_fileDropService.dispose());
+    }
+    if (_trayVisibilityListener != null && _trayWindowController != null) {
+      _trayWindowController!.windowVisibilityListenable
+          .removeListener(_trayVisibilityListener!);
+      _trayVisibilityListener = null;
+    }
+    if (_createdBatteryEffectsLocally) {
+      _batteryEffectsController?.dispose();
+    }
     _openFilesCoalescer.dispose();
     unawaited(_incomingArgsSub?.cancel());
     _incomingArgsSub = null;
@@ -720,47 +872,54 @@ class _AestheticyAppState extends State<AestheticyApp> {
                         onCloseRequested:
                             _windowLifecycle.handleMiniCloseRequested,
                       )
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          AppShell(
-                            engine: effectiveEngine,
-                            controller: effectiveController,
-                            repository: effectiveRepo,
-                            scanService: effectiveScanService,
-                            dataCache: _dataCache,
-                            settingsStore: _settingsStore,
-                            navigator: _navigator,
-                            sessionStore: _sessionStore,
-                            directoryPicker: widget.directoryPicker,
-                            audioSettingsApplier: _audioSettingsApplier,
-                            artistNameStore: _artistNameStore,
-                            eqController: _eqController,
-                            userCollections: _userCollections,
-                            lyricsController: _lyricsController,
-                            windowService: widget.windowService,
-                            miniPlayerController: _miniPlayerController,
-                            trayWindowController: _trayWindowController,
-                            startupController: widget.startupController,
-                            startupReport: widget.startupReport,
-                            onOpenLogsFolder: widget.onOpenLogsFolder,
-                            onOpenBackupsFolder: widget.onOpenBackupsFolder,
-                            onOpenFolder: widget.onOpenFolder,
-                            folderAvailabilityService:
-                                _folderAvailabilityService,
-                          ),
-                          if (_showIntro)
-                            IntroOverlay(
-                              key: const Key('intro_overlay'),
-                              userName: _settingsStore.settings.userName,
-                              reduceMotion:
-                                  _settingsStore.settings.reduceMotion,
-                              onFinished: () {
-                                if (!mounted || !_showIntro) return;
-                                setState(() => _showIntro = false);
-                              },
+                    : _fileDropService.wrapTarget(
+                        enabled: !_miniPlayerController.isMini,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AppShell(
+                              engine: effectiveEngine,
+                              controller: effectiveController,
+                              repository: effectiveRepo,
+                              scanService: effectiveScanService,
+                              dataCache: _dataCache,
+                              settingsStore: _settingsStore,
+                              navigator: _navigator,
+                              sessionStore: _sessionStore,
+                              directoryPicker: widget.directoryPicker,
+                              audioSettingsApplier: _audioSettingsApplier,
+                              artistNameStore: _artistNameStore,
+                              eqController: _eqController,
+                              userCollections: _userCollections,
+                              lyricsController: _lyricsController,
+                              windowService: widget.windowService,
+                              miniPlayerController: _miniPlayerController,
+                              trayWindowController: _trayWindowController,
+                              startupController: widget.startupController,
+                              startupReport: widget.startupReport,
+                              onOpenLogsFolder: widget.onOpenLogsFolder,
+                              onOpenBackupsFolder: widget.onOpenBackupsFolder,
+                              onOpenFolder: widget.onOpenFolder,
+                              folderAvailabilityService:
+                                  _folderAvailabilityService,
                             ),
-                        ],
+                            DropOverlay(
+                              isDragging: _isDraggingFiles,
+                              reduceMotion: _settingsStore.settings.reduceMotion,
+                            ),
+                            if (_showIntro)
+                              IntroOverlay(
+                                key: const Key('intro_overlay'),
+                                userName: _settingsStore.settings.userName,
+                                reduceMotion:
+                                    _settingsStore.settings.reduceMotion,
+                                onFinished: () {
+                                  if (!mounted || !_showIntro) return;
+                                  setState(() => _showIntro = false);
+                                },
+                              ),
+                          ],
+                        ),
                       ),
               ),
             ),

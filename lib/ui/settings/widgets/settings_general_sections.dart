@@ -5,6 +5,7 @@ import '../../../features/integration/startup_settings_controller.dart';
 import '../../artist_names/artist_name_scope.dart';
 import '../../artist_names/artist_name_store.dart';
 import '../../glass/glass_quality.dart';
+import '../../glass/glass_scope.dart';
 import '../../l10n/app_strings.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -216,6 +217,8 @@ class SettingsAppearanceSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isBatteryReduced =
+        GlassScope.maybeOf(context)?.isBatteryEffectsReduced ?? false;
     final qualityHint = switch (settings.glassQuality) {
       GlassQuality.full => context.t('settings.glassQualityFullHint'),
       GlassQuality.light => context.t('settings.glassQualityLightHint'),
@@ -250,6 +253,45 @@ class SettingsAppearanceSection extends StatelessWidget {
             },
           ),
         ),
+        const Divider(color: AppColors.borderSubtle, height: 24),
+
+        // Reduce effects on battery
+        SettingsRow(
+          title: context.t('settings.reduceEffectsOnBattery'),
+          description: context.t('settings.reduceEffectsOnBatteryHint'),
+          control: Switch(
+            key: const Key('settings_reduce_effects_on_battery_switch'),
+            value: settings.reduceEffectsOnBattery,
+            activeThumbColor: AppColors.accent,
+            onChanged: (val) {
+              settingsStore
+                  .update((s) => s.copyWith(reduceEffectsOnBattery: val));
+            },
+          ),
+        ),
+        if (isBatteryReduced)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: AppSpacing.s8),
+            child: Row(
+              key: const Key('settings_battery_effects_active_note'),
+              children: [
+                const Icon(
+                  Icons.battery_saver_outlined,
+                  size: 16,
+                  color: AppColors.textMuted,
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Expanded(
+                  child: Text(
+                    context.t('settings.reduceEffectsOnBatteryActive'),
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         const Divider(color: AppColors.borderSubtle, height: 24),
 
         // Reduce motion

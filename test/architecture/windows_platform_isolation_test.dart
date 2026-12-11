@@ -7,7 +7,7 @@ final RegExp _windowsPlatformImportPattern = RegExp(
 );
 
 final RegExp _windowsPluginPackagePattern = RegExp(
-  r'''^\s*import\s+['"]package:(?:smtc_windows|tray_manager|window_manager|win32)/''',
+  r'''^\s*(?:import|export)\s+['"]package:(?:smtc_windows|tray_manager|window_manager|win32|desktop_drop)/''',
 );
 
 void main() {
@@ -51,6 +51,25 @@ void main() {
       violations,
       isEmpty,
       reason: 'Windows platform isolation violations:\n${violations.join('\n')}',
+    );
+  });
+
+  test('package isolation rule rejects desktop_drop and win32 outside lib/platform/windows/', () {
+    expect(
+      _windowsPluginPackagePattern.hasMatch("import 'package:desktop_drop/desktop_drop.dart';"),
+      isTrue,
+    );
+    expect(
+      _windowsPluginPackagePattern.hasMatch("import 'package:win32/win32.dart';"),
+      isTrue,
+    );
+    expect(
+      _windowsPluginPackagePattern.hasMatch("export 'package:desktop_drop/desktop_drop.dart';"),
+      isTrue,
+    );
+    expect(
+      _windowsPluginPackagePattern.hasMatch("export 'package:win32/win32.dart';"),
+      isTrue,
     );
   });
 }
