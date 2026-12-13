@@ -24,6 +24,7 @@ import 'audio_settings_applier.dart';
 import 'settings_store.dart';
 import 'widgets/settings_general_sections.dart';
 import 'widgets/settings_playback_sections.dart';
+import 'widgets/settings_shortcuts_section.dart';
 import 'widgets/settings_system_sections.dart';
 
 /// Full Settings screen organizing application preferences into 8 structured sections.
@@ -358,7 +359,9 @@ class _SettingsViewState extends State<SettingsView> {
                             const SizedBox(height: 20),
 
                             // 9. Shortcuts
-                            const SettingsShortcutsSection(),
+                            SettingsShortcutsSection(
+                              settingsStore: widget.settingsStore,
+                            ),
                             const SizedBox(height: 20),
 
                             // 10. Diagnostics

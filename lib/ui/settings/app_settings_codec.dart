@@ -62,6 +62,7 @@ Map<String, Object?> _appSettingsToJson(AppSettings settings) {
     'repairLegacyTagEncoding': settings.repairLegacyTagEncoding,
     'ignoreLeadingArticles': settings.ignoreLeadingArticles,
     'sortScriptOrder': settings.sortScriptOrder,
+    'shortcutOverrides': settings.shortcutOverrides,
     if (settings.featureFlags.isNotEmpty) 'featureFlags': settings.featureFlags,
   };
 }
@@ -396,6 +397,16 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
     }
   }
 
+  final Map<String, String> shortcutOverrides;
+  if (json.containsKey('shortcutOverrides')) {
+    shortcutOverrides = ShortcutRegistry.sanitizeRawOverrides(
+      json['shortcutOverrides'],
+      logWarnings: true,
+    );
+  } else {
+    shortcutOverrides = const {};
+  }
+
   return AppSettings(
     language: language,
     userName: userName,
@@ -457,5 +468,6 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
     ignoreLeadingArticles: ignoreLeadingArticles,
     sortScriptOrder: sortScriptOrder,
     featureFlags: parsedFlags.isEmpty ? const {} : Map.unmodifiable(parsedFlags),
+    shortcutOverrides: shortcutOverrides,
   );
 }

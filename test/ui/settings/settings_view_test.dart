@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide ShortcutRegistry;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +29,7 @@ import 'package:aestheticy/ui/settings/audio_settings_applier.dart';
 import 'package:aestheticy/ui/settings/settings_scope.dart';
 import 'package:aestheticy/ui/settings/settings_store.dart';
 import 'package:aestheticy/ui/settings/settings_view.dart';
+import 'package:aestheticy/ui/settings/shortcut_registry.dart';
 import 'package:aestheticy/ui/settings/shortcuts_cheat_sheet_dialog.dart';
 import 'package:aestheticy/ui/shell/app_navigator.dart';
 
@@ -419,7 +420,7 @@ void main() {
     await failingEngine.dispose();
   });
 
-  testWidgets('displays all shortcuts from kAppShortcuts with localized scope', (tester) async {
+  testWidgets('displays customizable shortcuts grouped by area with key chips', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -439,17 +440,28 @@ void main() {
     final scrollFinder = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(find.text('Shortcuts'), 100.0, scrollable: scrollFinder);
 
-    for (final sc in kAppShortcuts) {
-      await tester.scrollUntilVisible(find.text(sc.keyCombination), 50.0, scrollable: scrollFinder);
-      expect(find.text(sc.keyCombination), findsOneWidget);
-      final expectedScope = switch (sc.scope) {
-        AppShortcutScope.global => 'Global',
-        AppShortcutScope.nowPlaying => 'Now playing',
-        AppShortcutScope.fullScreenAndMini => 'Full screen & Mini',
-        AppShortcutScope.queue => 'Queue',
-      };
-      expect(find.text(expectedScope), findsWidgets);
+    final defaults = ShortcutRegistry.defaults;
+    for (final ShortcutActionDefinition action
+        in ShortcutRegistry.actions.where((a) => a.customizable)) {
+      final pillFinder = find.byKey(Key('shortcut_bind_${action.id}'));
+      await tester.scrollUntilVisible(pillFinder, 60.0, scrollable: scrollFinder);
+      expect(pillFinder, findsOneWidget);
+      final label = defaults.displayLabelFor(action.id);
+      if (label != null) {
+        for (final token in formatShortcutKeyChips(label)) {
+          expect(find.descendant(of: pillFinder, matching: find.text(token)), findsOneWidget);
+        }
+      } else {
+        expect(find.descendant(of: pillFinder, matching: find.text('Not set')), findsOneWidget);
+      }
     }
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('shortcuts_media_keys_note')),
+      60.0,
+      scrollable: scrollFinder,
+    );
+    expect(find.byKey(const Key('shortcuts_media_keys_note')), findsOneWidget);
   });
 
   testWidgets('navigates back on back button or Esc key', (tester) async {

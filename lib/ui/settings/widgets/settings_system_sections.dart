@@ -27,9 +27,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../app_settings.dart';
-import '../app_shortcuts.dart';
 import '../settings_store.dart';
-import '../shortcuts_cheat_sheet_dialog.dart';
 import 'settings_components.dart';
 import 'settings_library_health_section.dart';
 
@@ -511,82 +509,6 @@ class SettingsHistorySection extends StatelessWidget {
                   onPressed: () => onConfirmingClearChanged(true),
                 ),
         ),
-      ],
-    );
-  }
-}
-
-/// Keyboard shortcuts list and cheat-sheet button card.
-class SettingsShortcutsSection extends StatelessWidget {
-  /// Creates a [SettingsShortcutsSection].
-  const SettingsShortcutsSection({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return SettingsCard(
-      title: context.t('settings.sectionShortcuts'),
-      children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: GlassPillButton(
-            key: const Key('settings_open_shortcuts_cheat_sheet'),
-            label: context.t('settings.openShortcutsCheatSheet'),
-            leadingIcon: Icons.keyboard_outlined,
-            size: GlassButtonSize.small,
-            onPressed: () => showShortcutsCheatSheetDialog(context),
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final shortcut in kAppShortcuts) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.t(shortcut.descriptionKey),
-                    style: AppTypography.body,
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: AppColors.fillGlass,
-                    borderRadius: BorderRadius.circular(AppSpacing.r10),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  child: Text(
-                    context.t(shortcutScopeLabelKey(shortcut.scope)),
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.textMuted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.fillControl,
-                    borderRadius: BorderRadius.circular(AppSpacing.r10),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  child: Text(
-                    shortcut.keyCombination,
-                    style: AppTypography.micro.copyWith(
-                      color: AppColors.accent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (shortcut != kAppShortcuts.last)
-            const Divider(color: AppColors.borderSubtle, height: 16),
-        ],
       ],
     );
   }

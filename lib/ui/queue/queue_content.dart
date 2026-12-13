@@ -292,16 +292,17 @@ class _QueueContentState extends State<QueueContent>
       }
     }
 
-    // Alt+Up and Alt+Down shortcuts to move selected upcoming row
+    // Move selected upcoming row shortcuts (customizable)
     final selectedIdx = _resolvedSelectedIndex;
+    final registry = widget.settingsStore.shortcutRegistry;
 
-    if (isAlt && isArrowUpKey(event)) {
+    if (registry.matches(event, 'queue.moveUp')) {
       if (selectedIdx > curIdx + 1 && selectedIdx < entries.length) {
         final to = selectedIdx - 1;
         widget.controller.moveInQueue(selectedIdx, to);
         return KeyEventResult.handled;
       }
-    } else if (isAlt && isArrowDownKey(event)) {
+    } else if (registry.matches(event, 'queue.moveDown')) {
       if (selectedIdx > curIdx && selectedIdx < entries.length - 1) {
         final to = selectedIdx + 1;
         widget.controller.moveInQueue(selectedIdx, to);

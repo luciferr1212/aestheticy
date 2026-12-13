@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../audio/audio_models.dart';
 import '../../library/sort_key.dart';
 import '../glass/glass_quality.dart';
+import 'shortcut_registry.dart';
 
 part 'app_settings_codec.dart';
 
@@ -190,6 +191,10 @@ class AppSettings {
   /// Hidden feature flag overrides parsed from `ui_settings.json` (no UI).
   final Map<String, bool> featureFlags;
 
+  /// Customized keyboard shortcut bindings keyed by stable action ID.
+  /// Empty string (`''`) indicates an explicitly cleared (unbound) action.
+  final Map<String, String> shortcutOverrides;
+
   /// Resolves the active [SortScriptOrder] from [sortScriptOrder] and [language].
   SortScriptOrder get effectiveSortScriptOrder => SortScriptOrder.resolve(
         settingValue: sortScriptOrder,
@@ -275,6 +280,7 @@ class AppSettings {
     this.ignoreLeadingArticles = true,
     String sortScriptOrder = 'followLanguage',
     this.featureFlags = const {},
+    this.shortcutOverrides = const {},
   }) : replayGainPreampDb = replayGainPreampDb < -15.0
             ? -15.0
             : (replayGainPreampDb > 15.0 ? 15.0 : replayGainPreampDb),
@@ -387,6 +393,7 @@ class AppSettings {
     bool? ignoreLeadingArticles,
     String? sortScriptOrder,
     Map<String, bool>? featureFlags,
+    Map<String, String>? shortcutOverrides,
   }) {
     String resolvedSmoothness = this.transitionSmoothness;
     if (transitionSmoothness != null) {
@@ -483,6 +490,7 @@ class AppSettings {
               ? sortScriptOrder
               : 'followLanguage'),
       featureFlags: featureFlags ?? this.featureFlags,
+      shortcutOverrides: shortcutOverrides ?? this.shortcutOverrides,
     );
   }
 
@@ -558,7 +566,8 @@ class AppSettings {
           repairLegacyTagEncoding == other.repairLegacyTagEncoding &&
           ignoreLeadingArticles == other.ignoreLeadingArticles &&
           sortScriptOrder == other.sortScriptOrder &&
-          mapEquals(featureFlags, other.featureFlags);
+          mapEquals(featureFlags, other.featureFlags) &&
+          mapEquals(shortcutOverrides, other.shortcutOverrides);
 
   @override
   int get hashCode => Object.hashAll([
@@ -623,6 +632,9 @@ class AppSettings {
         sortScriptOrder,
         Object.hashAllUnordered(
           featureFlags.entries.map((e) => Object.hash(e.key, e.value)),
+        ),
+        Object.hashAllUnordered(
+          shortcutOverrides.entries.map((e) => Object.hash(e.key, e.value)),
         ),
       ]);
 }

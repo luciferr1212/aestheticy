@@ -12,10 +12,11 @@ import '../../features/persistence/atomic_file_writer.dart';
 import '../../features/persistence/versioned_json_store.dart';
 import '../glass/glass_scope.dart';
 import 'app_settings.dart';
+import 'shortcut_registry.dart';
 
 /// Single source of truth managing UI settings persistence and in-memory state.
 class SettingsStore extends ChangeNotifier {
-  static const int currentSchemaVersion = 6;
+  static const int currentSchemaVersion = 7;
   static final Set<String> _knownKeys = {
     ...const AppSettings().toJson().keys,
     'featureFlags',
@@ -25,6 +26,7 @@ class SettingsStore extends ChangeNotifier {
   Directory? _directory;
   final void Function(AppError error)? onError;
   AppSettings _settings;
+  ShortcutRegistry _shortcutRegistry;
   Timer? _debounceTimer;
   AtomicFileWriter? _writer;
   Map<String, Object?> _unknownFields = const {};
@@ -70,6 +72,11 @@ class SettingsStore extends ChangeNotifier {
         migrated.putIfAbsent('reduceEffectsOnBattery', () => true);
         return migrated;
       },
+      6: (data) {
+        final migrated = Map<String, Object?>.from(data);
+        migrated.putIfAbsent('shortcutOverrides', () => <String, Object?>{});
+        return migrated;
+      },
     },
   );
 
@@ -79,7 +86,11 @@ class SettingsStore extends ChangeNotifier {
     Directory? directory,
     this.onError,
     AppSettings initialSettings = const AppSettings(),
-  }) : _settings = initialSettings {
+  })  : _settings = initialSettings,
+        _shortcutRegistry = ShortcutRegistry.fromOverrides(
+          initialSettings.shortcutOverrides,
+          logWarnings: false,
+        ) {
     _directoryProvider = directoryProvider;
     _directory = directory;
     if (directory != null) {
@@ -92,6 +103,9 @@ class SettingsStore extends ChangeNotifier {
 
   /// Current immutable application settings.
   AppSettings get settings => _settings;
+
+  /// Effective shortcut registry combining defaults with persisted overrides.
+  ShortcutRegistry get shortcutRegistry => _shortcutRegistry;
 
   AtomicFileWriter? _getWriter() {
     if (_writer != null) return _writer;
@@ -137,7 +151,14 @@ class SettingsStore extends ChangeNotifier {
 
   /// Updates settings using [updater] and schedules a debounced atomic write.
   void update(AppSettings Function(AppSettings current) updater) {
+    final previousOverrides = _settings.shortcutOverrides;
     _settings = updater(_settings);
+    if (!mapEquals(previousOverrides, _settings.shortcutOverrides)) {
+      _shortcutRegistry = ShortcutRegistry.fromOverrides(
+        _settings.shortcutOverrides,
+        logWarnings: false,
+      );
+    }
     notifyListeners();
     _scheduleWrite();
   }
@@ -158,11 +179,16 @@ class SettingsStore extends ChangeNotifier {
     final loaded = await _versionHelper.load(dir);
     if (loaded.wasQuarantined) {
       _settings = const AppSettings();
+      _shortcutRegistry = ShortcutRegistry.defaults;
       _unknownFields = const {};
       return;
     }
     if (loaded.data != null) {
       _settings = AppSettings.fromJson(loaded.data);
+      _shortcutRegistry = ShortcutRegistry.fromOverrides(
+        _settings.shortcutOverrides,
+        logWarnings: false,
+      );
       _unknownFields = loaded.unknownFields;
     }
   }

@@ -307,8 +307,12 @@ class _QuickSearchOverlayState extends State<QuickSearchOverlay> {
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
-    if (matchesShortcut(event, AppShortcutId.back) ||
-        matchesShortcut(event, AppShortcutId.quickSearch)) {
+    final registry = widget.settingsStore.shortcutRegistry;
+    final quickSearchBinding = registry.bindingFor('search.quick');
+    final canToggleFromInput = quickSearchBinding != null &&
+        !quickSearchBinding.isSingleKeyOrShiftOnly &&
+        registry.matches(event, 'search.quick');
+    if (matchesShortcut(event, AppShortcutId.back) || canToggleFromInput) {
       widget.onClose();
       return KeyEventResult.handled;
     }

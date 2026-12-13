@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide ShortcutRegistry;
 
 import '../glass/glass_button.dart';
 import '../l10n/app_strings.dart';
@@ -8,20 +8,31 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'app_shortcuts.dart';
+import 'settings_scope.dart';
+import 'shortcut_registry.dart';
 
-/// Opens the keyboard shortcuts cheat sheet dialog generated from [kAppShortcuts].
-Future<void> showShortcutsCheatSheetDialog(BuildContext context) {
+/// Opens the keyboard shortcuts cheat sheet dialog generated from [ShortcutRegistry].
+Future<void> showShortcutsCheatSheetDialog(
+  BuildContext context, {
+  ShortcutRegistry? registry,
+}) {
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
-    builder: (dialogContext) => const ShortcutsCheatSheetDialog(),
+    builder: (dialogContext) => ShortcutsCheatSheetDialog(registry: registry),
   );
 }
 
-/// Modal dialog listing every active shortcut in [kAppShortcuts] grouped by scope.
+/// Modal dialog listing every active shortcut in [ShortcutRegistry] grouped by scope.
 class ShortcutsCheatSheetDialog extends StatelessWidget {
+  /// Optional explicit shortcut registry; falls back to [SettingsScope].
+  final ShortcutRegistry? registry;
+
   /// Creates a [ShortcutsCheatSheetDialog].
-  const ShortcutsCheatSheetDialog({super.key});
+  const ShortcutsCheatSheetDialog({
+    super.key,
+    this.registry,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -29,9 +40,14 @@ class ShortcutsCheatSheetDialog extends StatelessWidget {
     final maxWidth = math.min(600.0, math.max(260.0, screenSize.width - 32));
     final maxHeight = math.min(560.0, math.max(200.0, screenSize.height - 48));
 
-    final groups = <AppShortcutScope, List<AppShortcutItem>>{};
+    final activeRegistry = registry ??
+        SettingsScope.maybeOf(context)?.shortcutRegistry ??
+        ShortcutRegistry.defaults;
+    final entries = activeRegistry.cheatSheetEntries();
+
+    final groups = <AppShortcutScope, List<ShortcutCheatSheetEntry>>{};
     for (final scope in AppShortcutScope.values) {
-      final items = kAppShortcuts.where((s) => s.scope == scope).toList();
+      final items = entries.where((s) => s.scope == scope).toList();
       if (items.isNotEmpty) {
         groups[scope] = items;
       }

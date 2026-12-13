@@ -96,7 +96,10 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
   void _openShortcutsCheatSheet() {
     if (_shortcutsDialogOpen || !mounted) return;
     _shortcutsDialogOpen = true;
-    showShortcutsCheatSheetDialog(context).whenComplete(() {
+    showShortcutsCheatSheetDialog(
+      context,
+      registry: widget.controller.settingsStore.shortcutRegistry,
+    ).whenComplete(() {
       _shortcutsDialogOpen = false;
     });
   }

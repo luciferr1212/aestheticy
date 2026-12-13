@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide ShortcutRegistry;
+import 'package:flutter/services.dart' show KeyDownEvent;
 
 import 'package:aestheticy/app/app_services.dart';
 import 'package:aestheticy/app/open_files_coalescer.dart';
@@ -787,6 +788,39 @@ class _AestheticyAppState extends State<AestheticyApp> {
     }
   }
 
+  bool _isRootEditableTextFocused() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    return focusContext.widget is EditableText ||
+        focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  KeyEventResult _handleRootKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final registry = _settingsStore.shortcutRegistry;
+    final isTextFocused = _isRootEditableTextFocused();
+
+    final galleryBinding = registry.bindingFor('view.designGallery');
+    if (galleryBinding != null &&
+        !(isTextFocused && galleryBinding.isSingleKeyOrShiftOnly) &&
+        registry.matches(event, 'view.designGallery')) {
+      _openDesignGallery();
+      return KeyEventResult.handled;
+    }
+
+    if (!_miniPlayerController.isMini) {
+      final searchBinding = registry.bindingFor('search.quick');
+      if (searchBinding != null &&
+          !(isTextFocused && searchBinding.isSingleKeyOrShiftOnly) &&
+          registry.matches(event, 'search.quick')) {
+        _toggleQuickSearch();
+        return KeyEventResult.handled;
+      }
+    }
+
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final effectiveEngine = _engine;
@@ -814,9 +848,6 @@ class _AestheticyAppState extends State<AestheticyApp> {
           controller: _glassController,
           child: CallbackShortcuts(
             bindings: <ShortcutActivator, VoidCallback>{
-              shortcutById(AppShortcutId.gallery).activator: _openDesignGallery,
-              shortcutById(AppShortcutId.quickSearch).activator:
-                  _toggleQuickSearch,
               shortcutById(AppShortcutId.mediaPlayPause).activator:
                   effectiveController.togglePlayPause,
               shortcutById(AppShortcutId.mediaNext).activator:
@@ -826,6 +857,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
             },
             child: Focus(
               autofocus: true,
+              onKeyEvent: _handleRootKeyEvent,
               child: MaterialApp(
                 navigatorKey: _navigatorKey,
                 title: 'Aestheticy',

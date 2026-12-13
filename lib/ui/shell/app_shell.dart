@@ -32,7 +32,6 @@ import '../mini_player/mini_player_controller.dart';
 import '../now_playing/full_screen_view.dart';
 import '../now_playing/now_playing_view.dart';
 import '../quick_search/quick_search_overlay.dart';
-import '../settings/app_shortcuts.dart';
 import '../settings/audio_settings_applier.dart';
 import '../settings/settings_store.dart';
 import '../settings/shortcuts_cheat_sheet_dialog.dart';
@@ -340,6 +339,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       },
       onToggleQueuePanel: () => _toggleSidePanel(SidePanelTab.queue),
       onToggleLyricsPanel: () => _toggleSidePanel(SidePanelTab.lyrics),
+      onToggleQuickSearch: _toggleQuickSearch,
     );
   }
 
@@ -356,7 +356,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void _openShortcutsCheatSheet() {
     if (_shortcutsDialogOpen || !mounted) return;
     _shortcutsDialogOpen = true;
-    showShortcutsCheatSheetDialog(context).whenComplete(() {
+    showShortcutsCheatSheetDialog(
+      context,
+      registry: widget.settingsStore.shortcutRegistry,
+    ).whenComplete(() {
       _shortcutsDialogOpen = false;
     });
   }
@@ -829,22 +832,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           }
         }
       },
-      child: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          shortcutById(AppShortcutId.quickSearch).activator: _toggleQuickSearch,
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _playbackKeysHandler.handleKeyEvent,
+        onFocusChange: (hasFocus) {
+          if (!hasFocus) _playbackKeysHandler.reset();
         },
-        child: Focus(
-          autofocus: true,
-          onKeyEvent: _playbackKeysHandler.handleKeyEvent,
-          onFocusChange: (hasFocus) {
-            if (!hasFocus) _playbackKeysHandler.reset();
-          },
-          child: UserCollectionsScope(
-            collections: _userCollections,
-            child: LibraryDataCacheScope(
-              cache: _dataCache,
-              child: rootScaffold,
-            ),
+        child: UserCollectionsScope(
+          collections: _userCollections,
+          child: LibraryDataCacheScope(
+            cache: _dataCache,
+            child: rootScaffold,
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:aestheticy/audio/audio_models.dart';
+import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/ui/glass/glass_quality.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/settings/app_settings.dart';
@@ -430,6 +431,103 @@ void main() {
       expect(saved['reduceEffectsOnBattery'], isFalse);
       expect(saved['futureUnknownKey'], equals('keep_me'));
       expect(saved['nestedUnknown'], equals({'count': 7}));
+
+      store.dispose();
+    });
+
+    test('v6 to v7 migration adds empty shortcutOverrides and preserves unknown keys', () async {
+      final file = File(p.join(tempDir.path, 'ui_settings.json'));
+      await file.writeAsString(jsonEncode({
+        'schemaVersion': 6,
+        'language': 'ar',
+        'reduceEffectsOnBattery': false,
+        'futureUnknownKey': 'keep_me_v7',
+        'nestedUnknown': {'flag': true},
+      }));
+
+      final store = SettingsStore(directory: tempDir);
+      await store.init();
+
+      expect(store.settings.language, equals('ar'));
+      expect(store.settings.reduceEffectsOnBattery, isFalse);
+      expect(store.settings.shortcutOverrides, isEmpty);
+      expect(store.shortcutRegistry.hasAnyOverride, isFalse);
+
+      store.update((s) => s.copyWith(
+            shortcutOverrides: {
+              'playback.togglePause': 'KeyP',
+              'volume.mute': 'KeyM',
+            },
+          ));
+      await store.flush();
+
+      final saved = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+      expect(saved['schemaVersion'], equals(SettingsStore.currentSchemaVersion));
+      expect(
+        saved['shortcutOverrides'],
+        equals({
+          'playback.togglePause': 'KeyP',
+          'volume.mute': 'KeyM',
+        }),
+      );
+      expect(saved['futureUnknownKey'], equals('keep_me_v7'));
+      expect(saved['nestedUnknown'], equals({'flag': true}));
+
+      final reloaded = SettingsStore(directory: tempDir);
+      await reloaded.init();
+      expect(
+        reloaded.settings.shortcutOverrides,
+        equals({
+          'playback.togglePause': 'KeyP',
+          'volume.mute': 'KeyM',
+        }),
+      );
+      expect(
+        reloaded.shortcutRegistry.displayLabelFor('playback.togglePause'),
+        equals('P'),
+      );
+      expect(
+        reloaded.shortcutRegistry.displayLabelFor('volume.mute'),
+        equals('M'),
+      );
+
+      reloaded.dispose();
+      store.dispose();
+    });
+
+    test('invalid stored shortcutOverrides are ignored safely and logged once', () async {
+      final buffer = StringBuffer();
+      final prevLogger = AppLogger.instance;
+      AppLogger.instance = AppLogger(customSink: buffer);
+      addTearDown(() => AppLogger.instance = prevLogger);
+
+      final file = File(p.join(tempDir.path, 'ui_settings.json'));
+      await file.writeAsString(jsonEncode({
+        'schemaVersion': 7,
+        'shortcutOverrides': {
+          'unknown.action': 'KeyP',
+          'media.playPause': 'KeyZ',
+          'playback.next': 'Alt+F4',
+          'playback.prev': 'NotAValidKeyCombo',
+          'volume.mute': 123,
+          'playback.togglePause': 'KeyP',
+        },
+      }));
+
+      final store = SettingsStore(directory: tempDir);
+      await store.init();
+
+      expect(store.settings.shortcutOverrides, equals({'playback.togglePause': 'KeyP'}));
+      expect(store.shortcutRegistry.displayLabelFor('playback.togglePause'), equals('P'));
+      expect(store.shortcutRegistry.displayLabelFor('playback.next'), equals('Ctrl + Right'));
+
+      final lines = buffer
+          .toString()
+          .trim()
+          .split('\n')
+          .where((l) => l.contains('[Shortcuts]'))
+          .toList();
+      expect(lines, hasLength(5));
 
       store.dispose();
     });
