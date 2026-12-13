@@ -63,6 +63,9 @@
 - Display-only artist translations live in `ArtistNameStore` (`artist_names.json`) and never mutate library merge aliases.
 - Sideloaded Windows test validation relies on unit/widget tests with `FakeAudioEngine` and `FakeWindowService`; live audio and native windowing require testing the CI build.
 
+## Testing Conventions
+- Tests must never depend on the real current date; every time-sensitive component takes an injectable clock.
+
 ## Catch Audit (Verified Live Totals)
 
 Guarded by `test/architecture/no_silent_catch_test.dart` (`kSilentCatchAllowlist = {}`). Every `catch` and `on` clause in `lib/` is classified below without fragile line numbers:

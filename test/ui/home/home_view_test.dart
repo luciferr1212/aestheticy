@@ -203,6 +203,7 @@ void main() {
             navigator: navigator,
             sessionStore: sessionStore,
             homeClock: clock,
+            statsClock: clock,
           ),
         ),
       );
@@ -613,6 +614,7 @@ void main() {
                 settingsStore: settingsStore,
                 navigator: roNav,
                 homeClock: () => DateTime(2026, 11, 28, 10, 0),
+                statsClock: () => DateTime(2026, 11, 28, 10, 0),
               ),
             ),
           ),

@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Fixed
+- **FIX-TIME-BOMB:** Passed `statsClock: clock` in `test/ui/home/home_view_test.dart`'s `wrapShell` (and safe-read-only `AppShell`) so Stats/Wrapped tests are completely independent of `DateTime.now()`.
 - **CI-FIX1:** Added `choco install unzip -y --no-progress` before `subosito/flutter-action@v2` in `build-windows.yml` and `release-windows.yml` to fix `unzip: command not found` on `windows-latest`.
 
 ### Added
