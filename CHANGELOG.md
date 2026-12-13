@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Fixed
+- **CI-FIX1:** Added `choco install unzip -y --no-progress` before `subosito/flutter-action@v2` in `build-windows.yml` and `release-windows.yml` to fix `unzip: command not found` on `windows-latest`.
+
 ### Added
 - **QW3b-1 (Main-Window Drag-and-Drop, Battery-Aware Effects & `0.9.0+1` Version Bump):**
   - Bumped `pubspec.yaml` to `0.9.0+1`, added and pinned `desktop_drop: 0.8.0` and `win32: 6.4.0` (with `THIRD_PARTY_LICENSES` notices), and extended `windows_platform_isolation_test.dart` and `ui_layer_boundaries_test.dart` so `desktop_drop` and `win32` can only be imported under `lib/platform/windows/`.

@@ -161,6 +161,36 @@ void main() {
       expect(releaseWorkflow.existsSync(), isTrue);
       final releaseContent = releaseWorkflow.readAsStringSync();
 
+      for (final path in const [
+        '.github/workflows/build-windows.yml',
+        '.github/workflows/release-windows.yml',
+      ]) {
+        final workflow = File(path);
+        expect(workflow.existsSync(), isTrue);
+        final content = workflow.readAsStringSync();
+        final unzipIndex = content.indexOf('- name: Install unzip');
+        final flutterActionIndex = content.indexOf('uses: subosito/flutter-action');
+        expect(
+          unzipIndex,
+          greaterThan(-1),
+          reason: '$path must define an "Install unzip" step',
+        );
+        expect(
+          flutterActionIndex,
+          greaterThan(-1),
+          reason: '$path must use subosito/flutter-action',
+        );
+        expect(
+          unzipIndex,
+          lessThan(flutterActionIndex),
+          reason:
+              '$path must run "Install unzip" BEFORE the subosito/flutter-action step',
+        );
+        expect(content, contains('choco install unzip -y --no-progress'));
+        expect(content, contains("flutter-version: '3.47.9'"));
+        expect(content, contains('cache: true'));
+      }
+
       expect(releaseContent, contains('contents: write'));
       expect(releaseContent, contains("flutter-version: '3.47.9'"));
       expect(releaseContent, contains('HAS_SIGNING:'));

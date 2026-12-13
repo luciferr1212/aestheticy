@@ -73,3 +73,11 @@ The portable archive (`Aestheticy-<version>-portable.zip`) contains the standalo
 This means:
 - Settings, `library.db`, `userdata.db`, backups, caches, and logs are stored in the current Windows user's `%APPDATA%` profile, **not** inside the extracted portable folder.
 - Running the portable build and the installed build under the same Windows user account shares the same library and user data directory.
+
+## CI Troubleshooting
+
+### `unzip: command not found` in `Set up Flutter` (`windows-latest`)
+
+- **Symptom:** `subosito/flutter-action@v2` downloads the Flutter SDK archive and fails in bash (`setup.sh`) with `unzip: command not found` (exit code `127`) when the `windows-latest` GitHub runner image omits `unzip`.
+- **Fix:** Both [.github/workflows/build-windows.yml](../.github/workflows/build-windows.yml) and [.github/workflows/release-windows.yml](../.github/workflows/release-windows.yml) run `choco install unzip -y --no-progress` (`shell: pwsh`) immediately before the `Set up Flutter` step while keeping `flutter-version: '3.47.9'`, `channel: stable`, and `cache: true` unchanged.
+- **Fallback:** If the `choco install unzip` step itself fails on `windows-latest`, switch `runs-on: windows-latest` to `runs-on: windows-2022` in both workflow files.
