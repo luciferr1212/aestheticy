@@ -233,5 +233,117 @@ void main() {
         containsAll(['genre', 'title_sort_key', 'artist_sort_key', 'album_sort_key']),
       );
     });
+
+    test('B17: collections, albums, artists, and history analytics queries follow non-default sort config', () async {
+      final fixedNow = DateTime.utc(2026, 6, 15, 12, 0);
+      final repo = SqliteLibraryRepository.inMemory(clock: () => fixedNow);
+      addTearDown(repo.close);
+
+      final folder = await repo.addFolder('C:\\Music');
+      await repo.upsertTracks([
+        Track(
+          path: 'C:\\Music\\1.mp3',
+          folderId: folder.id!,
+          title: 'Song A',
+          artist: 'The Beta Band',
+          album: 'The Beta Album',
+          durationMs: 180000,
+          mtimeMs: 1,
+          sizeBytes: 100,
+          addedAt: fixedNow,
+        ),
+        Track(
+          path: 'C:\\Music\\2.mp3',
+          folderId: folder.id!,
+          title: 'Song B',
+          artist: 'Beta Solo',
+          album: 'Beta Album',
+          durationMs: 180000,
+          mtimeMs: 1,
+          sizeBytes: 100,
+          addedAt: fixedNow,
+        ),
+        Track(
+          path: 'C:\\Music\\3.mp3',
+          folderId: folder.id!,
+          title: 'أغنية',
+          artist: 'فيروز',
+          album: 'ليلى',
+          durationMs: 180000,
+          mtimeMs: 1,
+          sizeBytes: 100,
+          addedAt: fixedNow,
+        ),
+      ]);
+      await repo.rebuildArtistLinks();
+
+      await repo.createPlaylist('The Alpha Mix');
+      await repo.createPlaylist('Beta Mix');
+      await repo.createPlaylist('مختارات');
+
+      await repo.insertPlayEvent(
+        PlayEvent(
+          uri: 'C:\\Music\\1.mp3',
+          startedAt: fixedNow,
+          listenedMs: 100000,
+          counted: true,
+          completed: true,
+        ),
+      );
+      await repo.insertPlayEvent(
+        PlayEvent(
+          uri: 'C:\\Music\\2.mp3',
+          startedAt: fixedNow,
+          listenedMs: 100000,
+          counted: true,
+          completed: true,
+        ),
+      );
+      await repo.insertPlayEvent(
+        PlayEvent(
+          uri: 'C:\\Music\\3.mp3',
+          startedAt: fixedNow,
+          listenedMs: 100000,
+          counted: true,
+          completed: true,
+        ),
+      );
+
+      // Non-default config: Arabic-first AND do NOT ignore leading 'The'.
+      await repo.syncSortPreferences(
+        ignoreLeadingArticles: false,
+        scriptOrder: SortScriptOrder.arabicFirst,
+      );
+
+      final playlists = await repo.listPlaylists();
+      expect(
+        playlists.map((p) => p.name).toList(),
+        equals(['مختارات', 'Beta Mix', 'The Alpha Mix']),
+      );
+
+      final searchedAlbums = await repo.searchAlbums('Album');
+      expect(
+        searchedAlbums.map((a) => a.album).toList(),
+        equals(['Beta Album', 'The Beta Album']),
+      );
+
+      final searchedArtists = await repo.searchArtists('Beta');
+      expect(
+        searchedArtists.map((a) => a.name).toList(),
+        equals(['Beta Solo', 'The Beta Band']),
+      );
+
+      final recentlyAdded = await repo.recentlyAddedAlbums(limit: 10);
+      expect(
+        recentlyAdded.map((a) => a.album).toList(),
+        equals(['ليلى', 'Beta Album', 'The Beta Album']),
+      );
+
+      final recentPlayed = await repo.recentAlbumsPlayed(limit: 10);
+      expect(
+        recentPlayed.map((a) => a.album).toList(),
+        equals(['ليلى', 'Beta Album', 'The Beta Album']),
+      );
+    });
   });
 }

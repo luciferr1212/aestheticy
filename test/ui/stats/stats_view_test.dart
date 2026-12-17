@@ -157,7 +157,7 @@ void main() {
       await engine.init();
       controller = PlaybackController(engine: engine, queue: PlaybackQueue());
       await controller.init();
-      repo = SqliteLibraryRepository.inMemory();
+      repo = SqliteLibraryRepository.inMemory(clock: () => fakeNow);
       scanService = ScanService(repository: repo);
       dataCache = LibraryDataCache(repository: repo, scanService: scanService);
       settingsStore = SettingsStore(
@@ -278,6 +278,7 @@ void main() {
                     settingsStore: settingsStore,
                     navigator: navigator,
                     dataCache: useCache,
+                    homeClock: () => fakeNow,
                     statsClock: () => fakeNow,
                   ),
                 );

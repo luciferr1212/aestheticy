@@ -385,5 +385,64 @@ void main() {
       expect(unrelated.existsSync(), isTrue);
       expect(otherUserFile.existsSync(), isTrue);
     });
+
+    test('B2: findNewestValidBackup includes pre-migration backups and picks newest valid by timestamp',
+        () async {
+      final libPath = p.join(tempDir.path, 'library.db');
+      final userPath = p.join(tempDir.path, 'userdata.db');
+      final backupsDir = Directory(p.join(tempDir.path, 'backups'));
+      final userBackupsDir = Directory(p.join(backupsDir.path, 'userdata'));
+
+      final repo1 = SqliteLibraryRepository.openFile(
+        libPath,
+        userDataPath: userPath,
+        backupsDir: backupsDir,
+      );
+      await repo1.setFavorite('C:\\Music\\daily.mp3', true);
+      final svc = SqliteUserDataBackupService(
+        backupsUserDataDir: userBackupsDir,
+        userDataDbPath: userPath,
+        databaseProvider: () => repo1.rawDatabase,
+      );
+      final dailyBackup = await svc.runDailyBackup(
+        accessMode: UserDataAccessMode.normal,
+        now: DateTime(2026, 11, 25),
+      );
+      expect(dailyBackup, isNotNull);
+
+      // Add a newer favorite, then create a pre-migration backup on Nov 26.
+      await repo1.setFavorite('C:\\Music\\pre_migr.mp3', true);
+      final preMigrBackup = await svc.backupBeforeSchemaMigration(
+        fromVersion: 3,
+        toVersion: 4,
+        now: DateTime(2026, 11, 26, 14, 30, 0),
+      );
+      expect(preMigrBackup, isNotNull);
+      await repo1.close();
+
+      // Add an even newer but corrupt pre-migration backup (must be skipped).
+      File(p.join(userBackupsDir.path, 'userdata-pre-v4-to-v5-20261127-090000.db'))
+          .writeAsStringSync('corrupt pre-migration backup');
+
+      final picked = DatabaseProtection.findNewestValidBackup(userBackupsDir);
+      expect(picked, isNotNull);
+      expect(p.basename(picked!.path), equals(p.basename(preMigrBackup!.path)));
+
+      // Corrupt live userdata.db and verify restore recovers from the pre-migration backup.
+      File(userPath).writeAsStringSync('corrupted live userdata');
+      final repo2 = SqliteLibraryRepository.openFile(
+        libPath,
+        userDataPath: userPath,
+        backupsDir: backupsDir,
+        clock: () => DateTime.utc(2026, 11, 27, 10, 0, 0),
+      );
+      addTearDown(repo2.close);
+
+      expect(repo2.startupReport.userDataRestoredFromBackup, isTrue);
+      expect(
+        await repo2.favoritePaths(),
+        equals({'C:\\Music\\daily.mp3', 'C:\\Music\\pre_migr.mp3'}),
+      );
+    });
   });
 }

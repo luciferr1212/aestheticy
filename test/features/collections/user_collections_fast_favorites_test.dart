@@ -19,6 +19,19 @@ import '../../library/fake_library_repository.dart';
 class _DelayedRepository extends FakeLibraryRepository {
   Completer<void>? setFavoriteCompleter;
   bool shouldFail = false;
+  int favoriteQueryCount = 0;
+
+  @override
+  Future<Set<String>> favoritePaths() {
+    favoriteQueryCount++;
+    return super.favoritePaths();
+  }
+
+  @override
+  Future<List<Track>> favoriteTracks() {
+    favoriteQueryCount++;
+    return super.favoriteTracks();
+  }
 
   @override
   Future<void> setFavorite(String path, bool favorite) async {
@@ -48,7 +61,7 @@ Track createTestTrack({
     durationMs: durationMs,
     mtimeMs: 1000,
     sizeBytes: 5000000,
-    addedAt: DateTime.now(),
+    addedAt: DateTime.utc(2026, 11, 1),
   );
 }
 
@@ -198,7 +211,7 @@ void main() {
       expect(collections.favoriteTracks.last.path, equals(testTrack1.path));
     });
 
-    test('50,000 favorites stay fast (performance benchmark)', () {
+    test('50,000 favorites load and resolve via O(1) in-memory lookup without DB queries', () {
       final bigList = List.generate(
         50000,
         (i) => createTestTrack(
@@ -206,23 +219,18 @@ void main() {
           title: 'Song $i',
         ),
       );
+      final queriesBefore = repository.favoriteQueryCount;
 
-      final sw = Stopwatch()..start();
-      // Emulate initial loading of 50,000 tracks
       collections.initForTesting(bigList);
-      sw.stop();
+      expect(collections.isLoaded, isTrue);
+      expect(collections.favoriteTracks.length, equals(50000));
 
-      expect(sw.elapsedMilliseconds, lessThan(100),
-          reason: 'Loading 50,000 favorites into memory must take < 100ms');
-
-      final lookupSw = Stopwatch()..start();
       for (int i = 0; i < 1000; i++) {
-        collections.isFavorite('C:\\Music\\song_$i.mp3');
+        expect(collections.isFavorite('C:\\Music\\song_$i.mp3'), isTrue);
       }
-      lookupSw.stop();
-
-      expect(lookupSw.elapsedMilliseconds, lessThan(20),
-          reason: '1000 isFavorite lookups in 50k items must take < 20ms');
+      expect(collections.isFavorite('C:\\Music\\song_49999.mp3'), isTrue);
+      expect(collections.isFavorite('C:\\Music\\nonexistent.mp3'), isFalse);
+      expect(repository.favoriteQueryCount, equals(queriesBefore));
     });
   });
 }

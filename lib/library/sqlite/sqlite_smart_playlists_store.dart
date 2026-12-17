@@ -91,36 +91,74 @@ class SqliteSmartPlaylistsStore {
         .whereType<String>()
         .toSet();
 
+    final existingAddedYearRows = _db.select(
+      'SELECT id, rules_json FROM $u.smart_playlists WHERE builtin_key = ? LIMIT 1;',
+      [SmartPlaylistBuiltIns.addedThisYear],
+    );
+    final addedYearDef = defs.firstWhere(
+      (d) => d.builtinKey == SmartPlaylistBuiltIns.addedThisYear,
+    );
+    String? legacyAddedYearRowIdToRefresh;
+    if (existingAddedYearRows.isNotEmpty) {
+      final row = existingAddedYearRows.first;
+      final parsed = SmartPlaylistRules.tryParseJsonString(
+        (row['rules_json'] as String?) ?? '',
+      );
+      if (parsed != null && _isLegacyStaticAddedThisYear(parsed)) {
+        legacyAddedYearRowIdToRefresh = row['id'] as String;
+      }
+    }
+
     final missing =
         defs.where((d) => !existingKeys.contains(d.builtinKey)).toList();
-    if (missing.isEmpty) return;
+    if (missing.isEmpty && legacyAddedYearRowIdToRefresh == null) return;
 
     _db.execute('BEGIN IMMEDIATE TRANSACTION;');
     try {
-      final stmt = _db.prepare('''
-        INSERT INTO $u.smart_playlists (
-          id, name, rules_json, builtin_key, sort_field, sort_dir,
-          limit_count, created_ms, updated_ms, position, is_hidden
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-        ON CONFLICT(builtin_key) DO NOTHING;
-      ''');
-      try {
-        for (final item in missing) {
-          stmt.execute([
-            'builtin_${item.builtinKey}',
-            item.defaultName,
-            item.rules.toJsonString(),
-            item.builtinKey,
-            item.rules.sort.field.wireName,
-            item.rules.sort.dir.wireName,
-            item.rules.limit,
-            nowMs,
-            nowMs,
-            item.position,
-          ]);
+      if (missing.isNotEmpty) {
+        final stmt = _db.prepare('''
+          INSERT INTO $u.smart_playlists (
+            id, name, rules_json, builtin_key, sort_field, sort_dir,
+            limit_count, created_ms, updated_ms, position, is_hidden
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+          ON CONFLICT(builtin_key) DO NOTHING;
+        ''');
+        try {
+          for (final item in missing) {
+            stmt.execute([
+              'builtin_${item.builtinKey}',
+              item.defaultName,
+              item.rules.toJsonString(),
+              item.builtinKey,
+              item.rules.sort.field.wireName,
+              item.rules.sort.dir.wireName,
+              item.rules.limit,
+              nowMs,
+              nowMs,
+              item.position,
+            ]);
+          }
+        } finally {
+          stmt.close();
         }
-      } finally {
-        stmt.close();
+      }
+      if (legacyAddedYearRowIdToRefresh != null) {
+        _db.execute(
+          '''
+          UPDATE $u.smart_playlists
+          SET rules_json = ?, sort_field = ?, sort_dir = ?, limit_count = ?, updated_ms = ?
+          WHERE id = ? AND builtin_key = ?;
+          ''',
+          [
+            addedYearDef.rules.toJsonString(),
+            addedYearDef.rules.sort.field.wireName,
+            addedYearDef.rules.sort.dir.wireName,
+            addedYearDef.rules.limit,
+            nowMs,
+            legacyAddedYearRowIdToRefresh,
+            SmartPlaylistBuiltIns.addedThisYear,
+          ],
+        );
       }
       _db.execute('COMMIT;');
     } catch (e, st) {
@@ -667,6 +705,18 @@ class SqliteSmartPlaylistsStore {
             rule.op == SmartOp.neverPlayed) {
           return 'COALESCE($expr, 0) <= 0';
         }
+        if (rule.op == SmartOp.thisYear) {
+          final now = _clock();
+          final yearStart = now.isUtc
+              ? DateTime.utc(now.year, 1, 1)
+              : DateTime(now.year, 1, 1);
+          final nextYearStart = now.isUtc
+              ? DateTime.utc(now.year + 1, 1, 1)
+              : DateTime(now.year + 1, 1, 1);
+          params.add(yearStart.millisecondsSinceEpoch);
+          params.add(nextYearStart.millisecondsSinceEpoch);
+          return '($expr IS NOT NULL AND $expr >= ? AND $expr < ?)';
+        }
         final rawVal = rule.value;
         if (rawVal is! num) return null;
         switch (rule.op) {
@@ -717,6 +767,23 @@ class SqliteSmartPlaylistsStore {
             'WHERE pi.playlist_id = ? AND $piKeyExpr = normalize_file_path(t.path))';
         return rule.op == SmartOp.neq ? 'NOT $existsSql' : existsSql;
     }
+  }
+
+  static bool _isLegacyStaticAddedThisYear(SmartPlaylistRules rules) {
+    if (rules.rules.length != 1) return false;
+    final r = rules.rules.single;
+    if (r.field != SmartField.dateAdded || r.op != SmartOp.after) {
+      return false;
+    }
+    final val = r.value;
+    if (val is! int) return false;
+    final local = DateTime.fromMillisecondsSinceEpoch(val);
+    final utc = local.toUtc();
+    return (local.month == 1 &&
+            local.day == 1 &&
+            local.hour == 0 &&
+            local.minute == 0) ||
+        (utc.month == 1 && utc.day == 1 && utc.hour == 0 && utc.minute == 0);
   }
 
   static String? _textFieldExpr(SmartField field) {

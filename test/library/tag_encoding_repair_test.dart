@@ -130,10 +130,10 @@ void main() {
         'أم كلثوم — أنت عمري',
         '千本桜',
         '君の名は。',
-        // Short / plain ASCII / below 3 high-byte threshold
+        // Short / plain ASCII / below high-byte threshold
         '',
         'Track 01',
-        'Ã©',
+        'Ã',
         'ÀÁ',
       ];
 
@@ -147,6 +147,58 @@ void main() {
         expect(result.text, equals(sample));
         expect(result.isRepaired, isFalse);
       }
+    });
+
+    test('B13: leaves Nordic/Western tags unchanged while repairing real CP1256 Arabic titles', () {
+      const westernAndNordic = [
+        'ÆØÅ',
+        'ÅÄÖ',
+        'Täällä',
+        'Päällä',
+        'Säästö',
+        'Beyoncé',
+        'Mötley Crüe',
+        'Björk',
+        'Sigur Rós',
+        'Müller',
+      ];
+      for (final tag in westernAndNordic) {
+        final result = TagEncodingRepair.tryRepair(tag);
+        expect(
+          result.kind,
+          equals(RepairKind.none),
+          reason: 'Expected "$tag" to stay untouched, got ${result.kind} -> "${result.text}"',
+        );
+        expect(result.text, equals(tag));
+      }
+
+      const arabicTitles = [
+        'سيرة الحب',
+        'أغداً ألقاك',
+        'دارت الأيام',
+        'رسالة من تحت الماء',
+        'مصر التي في خاطري',
+      ];
+      for (final title in arabicTitles) {
+        final mojibake = garbleAsLatin1(encodeCp1256(title));
+        final result = TagEncodingRepair.tryRepair(mojibake);
+        expect(result.kind, equals(RepairKind.cp1256), reason: 'title=$title');
+        expect(result.text, equals(title));
+      }
+    });
+
+    test('B12: strict UTF-8 repair runs at >= 2 high bytes while single Ã stays untouched', () {
+      final cafe = TagEncodingRepair.tryRepair('CafÃ©');
+      expect(cafe.kind, equals(RepairKind.utf8));
+      expect(cafe.text, equals('Café'));
+
+      final eAcute = TagEncodingRepair.tryRepair('Ã©');
+      expect(eAcute.kind, equals(RepairKind.utf8));
+      expect(eAcute.text, equals('é'));
+
+      final singleHigh = TagEncodingRepair.tryRepair('Ã');
+      expect(singleHigh.kind, equals(RepairKind.none));
+      expect(singleHigh.text, equals('Ã'));
     });
   });
 }

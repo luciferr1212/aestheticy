@@ -7,6 +7,7 @@ import 'package:aestheticy/features/collections/m3u.dart';
 import 'package:aestheticy/features/collections/user_collections.dart';
 import 'package:aestheticy/library/file_path_utils.dart';
 import 'package:aestheticy/library/models.dart';
+import 'package:aestheticy/library/text/cp1256_table.dart';
 import 'package:aestheticy/ui/settings/app_settings.dart';
 import 'package:aestheticy/ui/settings/settings_scope.dart';
 import 'package:aestheticy/ui/settings/settings_store.dart';
@@ -670,6 +671,134 @@ void main() {
         expect(importResult!.errorOrNull, isA<IoFailure>());
         expect(importResult!.errorOrNull?.messageKey, equals('m3u.importFailed'));
         expect(find.text('Failed to import playlist'), findsOneWidget);
+      },
+    );
+
+    test('B11: decodeM3uBytes handles UTF-8 BOM, CP1256 Arabic, and Windows-1252 Western playlists', () {
+      // 1. UTF-8 with BOM
+      const utf8Text = '#EXTM3U\n#PLAYLIST:BOM Mix\nC:\\Music\\Café.mp3\n';
+      final bomBytes = <int>[0xEF, 0xBB, 0xBF, ...utf8.encode(utf8Text)];
+      expect(M3u.decodeM3uBytes(bomBytes), equals(utf8Text));
+
+      // 2. Arabic M3U saved as Windows-1256
+      final reverseCp1256 = <int, int>{};
+      for (var i = 0; i < kCp1256HighBytes.length; i++) {
+        final cp = kCp1256HighBytes[i];
+        if (cp != 0xFFFD) reverseCp1256[cp] = 0x80 + i;
+      }
+      List<int> encodeCp1256(String s) => [
+            for (final r in s.runes) r < 0x80 ? r : reverseCp1256[r]!,
+          ];
+
+      const arabicText =
+          '#EXTM3U\n#PLAYLIST:أغاني فيروز\n#EXTINF:210,فيروز - سيرة الحب\nC:\\Music\\فيروز\\سيرة الحب.mp3\n';
+      final cp1256Bytes = encodeCp1256(arabicText);
+      final decodedArabic = M3u.decodeM3uBytes(cp1256Bytes);
+      expect(decodedArabic, equals(arabicText));
+      final parsedArabic = M3u.parseM3u(decodedArabic, baseDirectory: 'C:\\Playlists');
+      expect(parsedArabic.playlistName, equals('أغاني فيروز'));
+      expect(parsedArabic.paths, equals([r'C:\Music\فيروز\سيرة الحب.mp3']));
+
+      // 3. Western M3U saved as Windows-1252 (with smart quote 0x92 and accented chars)
+      // "Beyoncé – Täällä’s Café.mp3" in CP1252:
+      const cp1252Bytes = <int>[
+        0x23, 0x45, 0x58, 0x54, 0x4D, 0x33, 0x55, 0x0A, // #EXTM3U\n
+        0x23, 0x50, 0x4C, 0x41, 0x59, 0x4C, 0x49, 0x53, 0x54, 0x3A, // #PLAYLIST:
+        0x42, 0x65, 0x79, 0x6F, 0x6E, 0x63, 0xE9, 0x20, 0x96, 0x20, // Beyoncé – 
+        0x4D, 0xF6, 0x74, 0x6C, 0x65, 0x79, 0x0A, // Mötley\n
+        0x43, 0x3A, 0x5C, 0x4D, 0x75, 0x73, 0x69, 0x63, 0x5C, // C:\Music\
+        0x54, 0xE4, 0xE4, 0x6C, 0x6C, 0xE4, 0x92, 0x73, 0x20, // Täällä’s 
+        0x43, 0x61, 0x66, 0xE9, 0x2E, 0x6D, 0x70, 0x33, 0x0A, // Café.mp3\n
+      ];
+      final decodedWestern = M3u.decodeM3uBytes(cp1252Bytes);
+      expect(decodedWestern, contains('#PLAYLIST:Beyoncé – Mötley'));
+      expect(decodedWestern, contains(r'C:\Music\Täällä’s Café.mp3'));
+      final parsedWestern = M3u.parseM3u(decodedWestern, baseDirectory: r'C:\Playlists');
+      expect(parsedWestern.playlistName, equals('Beyoncé – Mötley'));
+      expect(parsedWestern.paths, equals([r'C:\Music\Täällä’s Café.mp3']));
+    });
+
+    testWidgets(
+      'B11: M3u.importPlaylistWithSummaryResult imports CP1256 Arabic and CP1252 Western files from disk',
+      timeout: const Timeout(Duration(seconds: 30)),
+      (tester) async {
+        final reverseCp1256 = <int, int>{};
+        for (var i = 0; i < kCp1256HighBytes.length; i++) {
+          final cp = kCp1256HighBytes[i];
+          if (cp != 0xFFFD) reverseCp1256[cp] = 0x80 + i;
+        }
+        final cp1256File = File(p.join(tempDir.path, 'arabic_cp1256.m3u'))
+          ..writeAsBytesSync([
+            for (final r in '#EXTM3U\n#PLAYLIST:سيرة الحب\nC:/Music/song1.mp3\n'.runes)
+              r < 0x80 ? r : reverseCp1256[r]!,
+          ]);
+        final cp1252File = File(p.join(tempDir.path, 'western_cp1252.m3u'))
+          ..writeAsBytesSync(<int>[
+            ...'#EXTM3U\n#PLAYLIST:Caf'.codeUnits,
+            0xE9,
+            ...'\nC:/Music/song1.mp3\n'.codeUnits,
+          ]);
+
+        final settingsStore = SettingsStore(
+          initialSettings: const AppSettings(language: 'en'),
+        );
+        addTearDown(settingsStore.dispose);
+
+        var nextToImport = cp1256File.path;
+        late BuildContext capturedContext;
+
+        await tester.pumpWidget(
+          SettingsScope(
+            store: settingsStore,
+            child: MaterialApp(
+              theme: buildAppTheme(),
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) {
+                    capturedContext = context;
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final r1 = await tester.runAsync(
+          () => M3u.importPlaylistWithSummaryResult(
+            capturedContext,
+            repository: repo,
+            collections: collections,
+            pickFilesPicker: ({
+              String? dialogTitle,
+              List<String>? allowedExtensions,
+              bool allowMultiple = false,
+            }) async =>
+                [nextToImport],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(r1?.valueOrNull?.playlist?.name, equals('سيرة الحب'));
+
+        nextToImport = cp1252File.path;
+        final r2 = await tester.runAsync(
+          () => M3u.importPlaylistWithSummaryResult(
+            capturedContext,
+            repository: repo,
+            collections: collections,
+            pickFilesPicker: ({
+              String? dialogTitle,
+              List<String>? allowedExtensions,
+              bool allowMultiple = false,
+            }) async =>
+                [nextToImport],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(r2?.valueOrNull?.playlist?.name, equals('Café'));
+
+        await tester.pump(const Duration(seconds: 4));
       },
     );
   });

@@ -17,10 +17,18 @@ class PlaybackQueueOperations {
   final PlaybackResumeState resumeState;
   final PlaybackPlaySourceTracker playSourceTracker;
   final void Function() resetFatalErrors;
+  final void Function() resetCurrentPosition;
   final void Function() notifyQueueChanged;
   final String? Function() getOpenedUri;
-  final Future<void> Function(AudioSource source, int gen, FadeProfile profile)
-      switchTrackInternal;
+  final PlaybackState Function() getPlaybackState;
+  final void Function(AudioSource? source) emitCurrent;
+  final void Function() clearOpenedTrack;
+  final Future<void> Function(
+    AudioSource source,
+    int gen,
+    FadeProfile profile, {
+    bool autoPlay,
+  }) switchTrackInternal;
   final Future<void> Function(
     int gen, {
     bool clearResume,
@@ -35,8 +43,12 @@ class PlaybackQueueOperations {
     required this.resumeState,
     required this.playSourceTracker,
     required this.resetFatalErrors,
+    required this.resetCurrentPosition,
     required this.notifyQueueChanged,
     required this.getOpenedUri,
+    required this.getPlaybackState,
+    required this.emitCurrent,
+    required this.clearOpenedTrack,
     required this.switchTrackInternal,
     required this.stopInternal,
     required this.stop,
@@ -79,18 +91,22 @@ class PlaybackQueueOperations {
     List<AudioSource> sources, {
     int startIndex = 0,
     String? source,
-  }) {
+  }) async {
     resetFatalErrors();
+    resetCurrentPosition();
     resumeState.clearArmedResume();
     playSourceTracker.setSource(source);
     if (sources.isEmpty) {
       queue.clear();
       playSourceTracker.reset();
+      notifyQueueChanged();
       final gen = fadeHandler.beginTransition();
       final profile = fadeHandler.fadeProfile;
-      return fadeHandler.enqueueTransition(
+      await fadeHandler.enqueueTransition(
         () => stopInternal(gen, clearResume: false, profile: profile),
       );
+      await preloader.preloadNext();
+      return;
     }
 
     _replaceQueuePreservingUserQueue(sources, startIndex: startIndex);
@@ -100,12 +116,13 @@ class PlaybackQueueOperations {
     final gen = fadeHandler.beginTransition();
     final profile = fadeHandler.fadeProfile;
     if (currentSource == null) {
-      return fadeHandler.enqueueTransition(
+      await fadeHandler.enqueueTransition(
         () => stopInternal(gen, clearResume: false, profile: profile),
       );
+      return;
     }
 
-    return fadeHandler.enqueueTransition(
+    await fadeHandler.enqueueTransition(
       () => switchTrackInternal(currentSource, gen, profile),
     );
   }
@@ -116,6 +133,7 @@ class PlaybackQueueOperations {
     String? source,
   }) {
     resetFatalErrors();
+    resetCurrentPosition();
     resumeState.clearArmedResume();
     playSourceTracker.setSource(source);
     if (sources.isEmpty) {
@@ -147,6 +165,7 @@ class PlaybackQueueOperations {
     queue.clear();
     playSourceTracker.reset();
     resetFatalErrors();
+    resetCurrentPosition();
     resumeState.clearArmedResume();
     notifyQueueChanged();
     final gen = fadeHandler.beginTransition();
@@ -235,11 +254,14 @@ class PlaybackQueueOperations {
 
     final wasCurrent =
         queue.currentEntry != null && matchingIds.contains(queue.currentEntry!.id);
+    final previousState = getPlaybackState();
+    final hadOpenedTrack = getOpenedUri() != null;
 
     queue.removeByIds(matchingIds);
 
     if (queue.isEmpty) {
       resetFatalErrors();
+      resetCurrentPosition();
       resumeState.clearArmedResume();
       notifyQueueChanged();
       final gen = fadeHandler.beginTransition();
@@ -257,19 +279,43 @@ class PlaybackQueueOperations {
       return;
     }
 
+    resetCurrentPosition();
     notifyQueueChanged();
     resetFatalErrors();
     resumeState.clearArmedResume();
     final nextSource = queue.current;
     final gen = fadeHandler.beginTransition();
     final profile = fadeHandler.fadeProfile;
-    await fadeHandler.enqueueTransition(() async {
-      if (nextSource != null) {
-        await switchTrackInternal(nextSource, gen, profile);
-      } else {
-        await stopInternal(gen, clearResume: false, profile: profile);
-      }
-    });
+    if (nextSource == null) {
+      await fadeHandler.enqueueTransition(
+        () => stopInternal(gen, clearResume: false, profile: profile),
+      );
+      await preloader.preloadNext();
+      return;
+    }
+
+    if (previousState == PlaybackState.idle || !hadOpenedTrack) {
+      clearOpenedTrack();
+      await fadeHandler.enqueueTransition(() async {
+        if (fadeHandler.isStale(gen)) return;
+        await fadeHandler.ensureUnityFadeGain();
+        if (fadeHandler.isStale(gen)) return;
+        emitCurrent(nextSource);
+      });
+      await preloader.preloadNext();
+      return;
+    }
+
+    final shouldAutoPlay = previousState == PlaybackState.playing ||
+        previousState == PlaybackState.loading;
+    await fadeHandler.enqueueTransition(
+      () => switchTrackInternal(
+        nextSource,
+        gen,
+        profile,
+        autoPlay: shouldAutoPlay,
+      ),
+    );
     await preloader.preloadNext();
   }
 

@@ -11,6 +11,7 @@ import '../../diagnostics/app_logger.dart';
 import '../../library/file_path_utils.dart';
 import '../../library/library_repository.dart';
 import '../../library/models.dart';
+import '../../library/text/cp1256_table.dart';
 import '../../library/user_data_access_mode.dart';
 import '../../ui/common/error_presenter.dart';
 import '../../ui/l10n/app_strings.dart';
@@ -172,6 +173,142 @@ abstract final class M3u {
 
   /// File extensions allowed for M3U playlist export.
   static const Set<String> allowedPlaylistExtensions = {'.m3u', '.m3u8'};
+
+  static const Map<int, int> _cp1252SpecialBytes = {
+    0x80: 0x20AC,
+    0x82: 0x201A,
+    0x83: 0x0192,
+    0x84: 0x201E,
+    0x85: 0x2026,
+    0x86: 0x2020,
+    0x87: 0x2021,
+    0x88: 0x02C6,
+    0x89: 0x2030,
+    0x8A: 0x0160,
+    0x8B: 0x2039,
+    0x8C: 0x0152,
+    0x8E: 0x017D,
+    0x91: 0x2018,
+    0x92: 0x2019,
+    0x93: 0x201C,
+    0x94: 0x201D,
+    0x95: 0x2022,
+    0x96: 0x2013,
+    0x97: 0x2014,
+    0x98: 0x02DC,
+    0x99: 0x2122,
+    0x9A: 0x0161,
+    0x9B: 0x203A,
+    0x9C: 0x0153,
+    0x9E: 0x017E,
+    0x9F: 0x0178,
+  };
+
+  static const Set<int> _commonArabicLetters = {
+    0x0627, 0x0644, 0x064A, 0x0645, 0x0646, 0x0648, 0x0647, 0x0631, 0x0628,
+    0x062A, 0x0643, 0x062F, 0x0639, 0x0633, 0x062D, 0x0641, 0x0642, 0x0629,
+    0x0649,
+  };
+
+  /// Decodes raw M3U file [bytes] trying strict UTF-8 (honouring UTF-8 BOM)
+  /// first, then Windows-1256 when Arabic evidence matches, and finally
+  /// Windows-1252 / Latin-1.
+  static String decodeM3uBytes(List<int> bytes) {
+    final hasUtf8Bom = bytes.length >= 3 &&
+        bytes[0] == 0xEF &&
+        bytes[1] == 0xBB &&
+        bytes[2] == 0xBF;
+    final payload = hasUtf8Bom ? bytes.sublist(3) : bytes;
+
+    try {
+      return utf8.decode(payload, allowMalformed: false);
+    } on FormatException catch (e, st) {
+      AppLogger.instance.debug(
+        'M3U',
+        'Strict UTF-8 decode failed, attempting CP1256/CP1252 fallback',
+        e,
+        st,
+      );
+    }
+
+    final cp1256 = _tryDecodeCp1256(bytes);
+    if (cp1256 != null) {
+      return cp1256;
+    }
+    return _decodeCp1252(bytes);
+  }
+
+  static String? _tryDecodeCp1256(List<int> bytes) {
+    var tokenHasAsciiLetter = false;
+    var tokenHasHighByte = false;
+    var hasMixedToken = false;
+    var arabicLetters = 0;
+    var commonArabicLetters = 0;
+    var nonAsciiNonSpace = 0;
+    var arabicChars = 0;
+    final codes = <int>[];
+
+    for (final b in bytes) {
+      final isSep = b <= 0x20 ||
+          (b >= 0x21 && b <= 0x2F) ||
+          (b >= 0x3A && b <= 0x40) ||
+          (b >= 0x5B && b <= 0x60) ||
+          (b >= 0x7B && b <= 0x7E);
+      if (isSep) {
+        tokenHasAsciiLetter = false;
+        tokenHasHighByte = false;
+      } else if ((b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A)) {
+        tokenHasAsciiLetter = true;
+      } else if (b >= 0x80) {
+        tokenHasHighByte = true;
+      }
+      if (tokenHasAsciiLetter && tokenHasHighByte) {
+        hasMixedToken = true;
+      }
+
+      final cp = b < 0x80 ? b : kCp1256HighBytes[b - 0x80];
+      if (cp == 0xFFFD) return null;
+      if (b >= 0x80 &&
+          cp >= 0x00C0 &&
+          cp <= 0x024F &&
+          cp != 0x00D7 &&
+          cp != 0x00F7) {
+        return null;
+      }
+      codes.add(cp);
+      if (cp >= 0x80 && cp != 0x00A0 && !(cp >= 0x2000 && cp <= 0x200F)) {
+        nonAsciiNonSpace++;
+        if (cp >= 0x0600 && cp <= 0x06FF) {
+          arabicChars++;
+          final isLetter = (cp >= 0x0621 && cp <= 0x063A) ||
+              (cp >= 0x0641 && cp <= 0x064A) ||
+              (cp >= 0x066E && cp <= 0x06D3);
+          if (isLetter) {
+            arabicLetters++;
+            if (_commonArabicLetters.contains(cp)) {
+              commonArabicLetters++;
+            }
+          }
+        }
+      }
+    }
+
+    if (hasMixedToken || nonAsciiNonSpace == 0) return null;
+    if ((arabicChars / nonAsciiNonSpace) < 0.70) return null;
+    if (arabicLetters < 2 || (commonArabicLetters / arabicLetters) < 0.35) {
+      return null;
+    }
+    return String.fromCharCodes(codes);
+  }
+
+  static String _decodeCp1252(List<int> bytes) {
+    final codes = List<int>.generate(bytes.length, (i) {
+      final b = bytes[i];
+      if (b < 0x80) return b;
+      return _cp1252SpecialBytes[b] ?? b;
+    }, growable: false);
+    return String.fromCharCodes(codes);
+  }
 
   /// Builds an extended M3U string from [entries] and optional [playlistName].
   static String buildM3u(
@@ -602,8 +739,8 @@ abstract final class M3u {
       if (fileContentReader != null) {
         content = await fileContentReader(filePath);
       } else {
-        final file = File(filePath);
-        content = await file.readAsString(encoding: utf8);
+        final bytes = await File(filePath).readAsBytes();
+        content = decodeM3uBytes(bytes);
       }
       final baseDir = filePath.contains(r'\')
           ? p.windows.dirname(filePath)

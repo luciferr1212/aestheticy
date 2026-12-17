@@ -138,6 +138,7 @@ enum SmartOp {
   withinLastDays('within_last_days'),
   before('before'),
   after('after'),
+  thisYear('this_year'),
   neverPlayed('never_played'),
   notPlayedInDays('not_played_in_days'),
 
@@ -163,6 +164,7 @@ enum SmartOp {
   bool get isUnary =>
       this == SmartOp.isTrue ||
       this == SmartOp.isFalse ||
+      this == SmartOp.thisYear ||
       this == SmartOp.neverPlayed;
 
   /// Returns all valid operators for [field].
@@ -191,6 +193,7 @@ enum SmartOp {
             SmartOp.withinLastDays,
             SmartOp.before,
             SmartOp.after,
+            SmartOp.thisYear,
             SmartOp.neverPlayed,
             SmartOp.notPlayedInDays,
           ];
@@ -199,6 +202,7 @@ enum SmartOp {
           SmartOp.withinLastDays,
           SmartOp.before,
           SmartOp.after,
+          SmartOp.thisYear,
         ];
       case SmartFieldType.boolean:
         return const [
@@ -683,15 +687,14 @@ abstract final class SmartPlaylistBuiltIns {
     }
   }
 
-  /// Generates the canonical list of 7 built-in preset specs using [now].
+  /// Generates the canonical list of 7 built-in preset specs.
   static List<
       ({
         String builtinKey,
         String defaultName,
         int position,
         SmartPlaylistRules rules,
-      })> definitions(DateTime now) {
-    final startOfYearMs = DateTime(now.year, 1, 1).millisecondsSinceEpoch;
+      })> definitions([DateTime? now]) {
     return [
       (
         builtinKey: recentlyAdded,
@@ -812,11 +815,10 @@ abstract final class SmartPlaylistBuiltIns {
         position: 6,
         rules: SmartPlaylistRules(
           match: SmartMatchMode.all,
-          rules: [
+          rules: const [
             SmartRule(
               field: SmartField.dateAdded,
-              op: SmartOp.after,
-              value: startOfYearMs,
+              op: SmartOp.thisYear,
             ),
           ],
           sort: const SmartSortSpec(

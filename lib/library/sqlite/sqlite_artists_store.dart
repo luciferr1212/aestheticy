@@ -134,6 +134,7 @@ class SqliteArtistsStore {
         .join(' AND ');
 
     final u = _userSchema();
+    final cfg = SchemaMigrator.readSortConfig(_db);
     final effectiveLimit = limit ?? 50;
     final sql = '''
       SELECT
@@ -161,7 +162,7 @@ class SqliteArtistsStore {
       JOIN main.tracks t ON t.id = ta.track_id
       WHERE $whereClauses
       GROUP BY ta.artist_key
-      ORDER BY sort_key(artist_name) ASC
+      ORDER BY sort_key(artist_name, ?, ?) ASC
       LIMIT ?;
     ''';
 
@@ -171,6 +172,8 @@ class SqliteArtistsStore {
       params.add(escaped);
       params.add(escaped);
     }
+    params.add(cfg.ignoreLeadingArticles ? 1 : 0);
+    params.add(cfg.scriptOrder.name);
     params.add(effectiveLimit);
 
     final rows = _db.select(sql, params);

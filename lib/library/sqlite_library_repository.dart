@@ -68,6 +68,7 @@ class SqliteLibraryRepository implements LibraryRepository {
     this.userDataSchema = 'userdata',
     DatabaseStartupReport? startupReport,
     bool migrationAttempted = true,
+    DateTime Function()? clock,
   })  : _backupsDirectory = backupsDirectory,
         _userDataAccessMode = userDataAccessMode,
         _migrationAttemptedInRun = migrationAttempted,
@@ -108,6 +109,7 @@ class SqliteLibraryRepository implements LibraryRepository {
       _db,
       userSchema: schemaProvider,
       accessMode: modeProvider,
+      clock: clock,
     );
   }
 
@@ -163,11 +165,11 @@ class SqliteLibraryRepository implements LibraryRepository {
   /// database, applying schema migrations to both.
   ///
   /// Primarily intended for isolated unit testing.
-  factory SqliteLibraryRepository.inMemory() {
+  factory SqliteLibraryRepository.inMemory({DateTime Function()? clock}) {
     final db = sqlite3.openInMemory();
     SqliteDbInitializer.init(db, attachMemoryUserData: true);
     LegacyUserDataMigrator.run(db);
-    return SqliteLibraryRepository._(db);
+    return SqliteLibraryRepository._(db, clock: clock);
   }
 
   /// Opens or creates `library.db` at [filePath] and attaches `userdata.db`
@@ -298,6 +300,7 @@ class SqliteLibraryRepository implements LibraryRepository {
         userDataAccessMode: mode,
         userDataSchema: schema,
         startupReport: report,
+        clock: clock,
       );
       return repo;
     } on SimulatedCrashException {
@@ -396,7 +399,10 @@ class SqliteLibraryRepository implements LibraryRepository {
 
   /// Wraps an existing [Database] instance, attaching `:memory:` as `userdata`
   /// if not already attached, and applying schema + legacy migrations.
-  factory SqliteLibraryRepository.fromDatabase(Database db) {
+  factory SqliteLibraryRepository.fromDatabase(
+    Database db, {
+    DateTime Function()? clock,
+  }) {
     SqliteDbInitializer.init(
       db,
       attachMemoryUserData: true,
@@ -409,6 +415,7 @@ class SqliteLibraryRepository implements LibraryRepository {
       db,
       userDataAccessMode: mode,
       userDataSchema: schema,
+      clock: clock,
     );
   }
 

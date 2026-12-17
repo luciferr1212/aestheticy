@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../diagnostics/app_logger.dart';
 import '../audio_engine.dart';
 import '../audio_models.dart';
@@ -10,25 +12,55 @@ class PlaybackGaplessPreloader {
   final bool Function() isDisposed;
   final void Function(AudioError error) emitError;
   final bool Function()? isStopAfterArmed;
+  final bool Function()? hasCurrentTrack;
 
-  const PlaybackGaplessPreloader({
+  int _gen = 0;
+  Future<void>? _activePreload;
+
+  PlaybackGaplessPreloader({
     required this.engine,
     required this.queue,
     required this.isDisposed,
     required this.emitError,
     this.isStopAfterArmed,
+    this.hasCurrentTrack,
   });
 
-  /// Asks the engine to prepare the next track. Never throws: a failure is
-  /// reported as a non-fatal error and playback continues.
+  /// Asks the engine to prepare the next track. Serialized latest-wins and
+  /// never throws: a failure is reported as a non-fatal error and playback continues.
   Future<void> preloadNext() async {
     if (isDisposed() || !engine.capabilities.gapless) return;
+    final gen = ++_gen;
+    final prev = _activePreload;
+    final next = prev == null
+        ? _runPreload(gen)
+        : prev.catchError((Object e, StackTrace st) {
+            AppLogger.instance.warn(
+              'PlaybackController',
+              'Previous preload failed in serialization chain',
+              e,
+              st,
+            );
+          }).then((_) => _runPreload(gen));
+    late final Future<void> tracked;
+    tracked = next.whenComplete(() {
+      if (identical(_activePreload, tracked)) {
+        _activePreload = null;
+      }
+    });
+    _activePreload = tracked;
+    await tracked;
+  }
+
+  Future<void> _runPreload(int gen) async {
+    if (gen != _gen || isDisposed() || !engine.capabilities.gapless) return;
     try {
-      if (isStopAfterArmed?.call() == true) {
-        await engine.preloadNext(null);
+      final target =
+          isStopAfterArmed?.call() == true ? null : queue.peekNext();
+      if (target != null && hasCurrentTrack != null && !hasCurrentTrack!()) {
         return;
       }
-      await engine.preloadNext(queue.peekNext());
+      await engine.preloadNext(target);
     } catch (e, st) {
       AppLogger.instance.warn(
         'PlaybackController',

@@ -2,6 +2,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/file_path_utils.dart';
+import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/sqlite/sqlite_row_mappers.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
@@ -216,6 +217,7 @@ class SqliteCollectionsStore {
 
   Future<List<PlaylistSummary>> listPlaylists() async {
     final u = _userSchema();
+    final cfg = SchemaMigrator.readSortConfig(_db);
     final sql = '''
       SELECT p.id, p.name, p.created_at_ms, p.updated_at_ms,
              COUNT(pi.id) AS track_count,
@@ -231,9 +233,12 @@ class SqliteCollectionsStore {
       LEFT JOIN $u.playlist_items pi ON p.id = pi.playlist_id
       LEFT JOIN main.tracks t ON pi.path = t.path
       GROUP BY p.id
-      ORDER BY sort_key(p.name) ASC;
+      ORDER BY sort_key(p.name, ?, ?) ASC;
     ''';
-    final rows = _db.select(sql);
+    final rows = _db.select(sql, [
+      cfg.ignoreLeadingArticles ? 1 : 0,
+      cfg.scriptOrder.name,
+    ]);
     return rows
         .map(
           (r) => PlaylistSummary(

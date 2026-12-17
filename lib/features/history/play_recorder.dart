@@ -19,7 +19,9 @@ class _PlaybackSession {
   DateTime? playSegmentStartTime;
   bool isCounted = false;
   int? playEventId;
-  Future<int>? insertFuture;
+  Future<void>? pendingWrite;
+  int insertAttempts = 0;
+  bool heartbeatInFlight = false;
   bool isCompleted = false;
 
   _PlaybackSession({
@@ -58,6 +60,9 @@ class PlayRecorder {
   /// Default interval for crash-safety heartbeat updates while playing.
   static const Duration kDefaultHeartbeatInterval = Duration(seconds: 30);
 
+  /// Maximum number of insert attempts per playback session (initial + retries).
+  static const int kMaxInsertAttempts = 3;
+
   final PlaybackController? controller;
   final LibraryRepository repository;
   final DateTime Function() clock;
@@ -73,11 +78,13 @@ class PlayRecorder {
   final void Function()? onHistoryRecorded;
 
   final List<StreamSubscription<dynamic>> _subs = [];
+  final Set<Future<void>> _pendingWrites = <Future<void>>{};
   _PlaybackSession? _session;
   AudioSource? _lastSource;
   PlaybackState _currentState = PlaybackState.idle;
   Timer? _thresholdTimer;
   Timer? _heartbeatTimer;
+  Future<void>? _disposeFuture;
   bool _disposed = false;
   bool _loggedReadOnlyWarning = false;
 
@@ -170,7 +177,7 @@ class PlayRecorder {
     if (_session != null) {
       // Switching to a different track (or null) before natural completion.
       if (source == null || source.uri != _session!.source.uri) {
-        _endSession(endedReason: source == null ? 'stopped' : 'skipped');
+        unawaited(_endSession(endedReason: source == null ? 'stopped' : 'skipped'));
       }
     }
 
@@ -206,18 +213,19 @@ class PlayRecorder {
     if (state == PlaybackState.completed) {
       if (_session != null) {
         _session!.isCompleted = true;
-        _endSession(endedReason: 'completed');
+        unawaited(_endSession(endedReason: 'completed'));
       }
     } else if (state == PlaybackState.idle) {
       if (_session != null) {
-        _endSession(endedReason: 'stopped');
+        unawaited(_endSession(endedReason: 'stopped'));
       }
     }
   }
 
-  void _onPlaybackError(AudioError _) {
+  void _onPlaybackError(AudioError error) {
     if (_disposed || _session == null) return;
-    _endSession(endedReason: 'error');
+    if (!error.isFatal) return;
+    unawaited(_endSession(endedReason: 'error'));
   }
 
   void _onDurationChanged(Duration duration) {
@@ -249,7 +257,9 @@ class PlayRecorder {
     unawaited(
       repository.resolveTrackUid(source.uri).then((uid) {
         sess.trackUid = uid;
-      }).catchError((_) {}),
+      }).catchError((Object e, StackTrace st) {
+        logger?.debug('PlayRecorder', 'Failed resolving track UID: $e', e, st);
+      }),
     );
 
     if (_isPlaying) {
@@ -313,6 +323,76 @@ class PlayRecorder {
     });
   }
 
+  Future<void> _runSerializedWrite(
+    _PlaybackSession sess,
+    Future<void> Function() op,
+  ) {
+    final previous = sess.pendingWrite;
+    late final Future<void> current;
+    if (previous == null) {
+      current = Future<void>.sync(op);
+    } else {
+      current = previous.whenComplete(op);
+    }
+    final tracked = current.catchError((Object e, StackTrace st) {
+      logger?.error('PlayRecorder', 'Play event write failed: $e', e, st);
+    });
+    sess.pendingWrite = tracked;
+    _pendingWrites.add(tracked);
+    tracked.whenComplete(() {
+      if (identical(sess.pendingWrite, tracked)) {
+        sess.pendingWrite = null;
+      }
+      _pendingWrites.remove(tracked);
+    });
+    return tracked;
+  }
+
+  Future<int> _insertSessionEvent(
+    _PlaybackSession sess, {
+    required int listenedMs,
+    required bool counted,
+    required bool completed,
+    required String? endedReason,
+    required String failureContext,
+  }) async {
+    if (sess.playEventId != null && sess.playEventId! > 0) {
+      return sess.playEventId!;
+    }
+    if (sess.insertAttempts >= kMaxInsertAttempts) {
+      return -1;
+    }
+    sess.insertAttempts++;
+    final attempt = sess.insertAttempts;
+    final event = _buildEvent(
+      sess,
+      listenedMs: listenedMs,
+      counted: counted,
+      completed: completed,
+      endedReason: endedReason,
+    );
+    try {
+      final id = await repository.insertPlayEvent(event);
+      if (id > 0) {
+        sess.playEventId = id;
+        return id;
+      }
+      logger?.error(
+        'PlayRecorder',
+        '$failureContext (attempt $attempt/$kMaxInsertAttempts): repository returned invalid id $id',
+      );
+      return -1;
+    } catch (e, st) {
+      logger?.error(
+        'PlayRecorder',
+        '$failureContext (attempt $attempt/$kMaxInsertAttempts): $e',
+        e,
+        st,
+      );
+      return -1;
+    }
+  }
+
   /// Persists the current accumulated listening duration for crash safety.
   ///
   /// Invoked automatically every [heartbeatInterval] while playing, and
@@ -320,6 +400,7 @@ class PlayRecorder {
   Future<void> sendHeartbeat() async {
     final sess = _session;
     if (_disposed || sess == null) return;
+    if (sess.heartbeatInFlight) return;
 
     final listened = sess.currentListenedMs(clock(), _isPlaying);
     if (repository.userDataAccessMode == UserDataAccessMode.safeReadOnly) {
@@ -327,33 +408,29 @@ class PlayRecorder {
       return;
     }
 
+    sess.heartbeatInFlight = true;
     try {
-      final existingId = sess.playEventId ??
-          (sess.insertFuture != null ? await sess.insertFuture! : null);
-      if (existingId != null && existingId > 0) {
-        await repository.updatePlayEventHeartbeat(existingId, listened);
-        return;
-      }
-
-      if (sess.insertFuture == null) {
-        final event = _buildEvent(
+      await _runSerializedWrite(sess, () async {
+        final existingId = sess.playEventId;
+        if (existingId != null && existingId > 0) {
+          try {
+            await repository.updatePlayEventHeartbeat(existingId, listened);
+          } catch (e, st) {
+            logger?.error('PlayRecorder', 'Heartbeat update failed: $e', e, st);
+          }
+          return;
+        }
+        await _insertSessionEvent(
           sess,
           listenedMs: listened,
           counted: sess.isCounted,
           completed: sess.isCompleted,
           endedReason: null,
+          failureContext: 'Failed to insert heartbeat row',
         );
-        sess.insertFuture = repository.insertPlayEvent(event).then((id) {
-          sess.playEventId = id;
-          return id;
-        }).catchError((Object e, StackTrace st) {
-          logger?.error('PlayRecorder', 'Failed to insert heartbeat row: $e', e, st);
-          return -1;
-        });
-        await sess.insertFuture;
-      }
-    } catch (e, st) {
-      logger?.error('PlayRecorder', 'Heartbeat update failed: $e', e, st);
+      });
+    } finally {
+      sess.heartbeatInFlight = false;
     }
   }
 
@@ -404,48 +481,47 @@ class PlayRecorder {
       return;
     }
 
-    if (sess.playEventId != null || sess.insertFuture != null) {
-      unawaited(
-        Future<void>(() async {
+    unawaited(
+      _runSerializedWrite(sess, () async {
+        final existingId = sess.playEventId;
+        if (existingId != null && existingId > 0) {
           try {
-            final id = sess.playEventId ?? await sess.insertFuture;
-            if (id != null && id > 0) {
-              await repository.updatePlayEvent(
-                id,
-                listenedMs: listenedMs,
-                counted: true,
-                completed: sess.isCompleted,
-              );
-            }
+            await repository.updatePlayEvent(
+              existingId,
+              listenedMs: listenedMs,
+              counted: true,
+              completed: sess.isCompleted,
+            );
+            onHistoryRecorded?.call();
           } catch (e, st) {
-            logger?.error('PlayRecorder', 'Failed to update counted row: $e', e, st);
+            logger?.error(
+              'PlayRecorder',
+              'Failed to update counted row: $e',
+              e,
+              st,
+            );
           }
-        }),
-      );
-      return;
-    }
+          return;
+        }
 
-    final event = _buildEvent(
-      sess,
-      listenedMs: listenedMs,
-      counted: true,
-      completed: sess.isCompleted,
-      endedReason: null,
+        final id = await _insertSessionEvent(
+          sess,
+          listenedMs: listenedMs,
+          counted: true,
+          completed: sess.isCompleted,
+          endedReason: null,
+          failureContext: 'Failed to insert counted play event',
+        );
+        if (id > 0) {
+          onHistoryRecorded?.call();
+        }
+      }),
     );
-
-    sess.insertFuture = repository.insertPlayEvent(event).then((id) {
-      sess.playEventId = id;
-      if (id > 0) onHistoryRecorded?.call();
-      return id;
-    }).catchError((Object e, StackTrace st) {
-      logger?.error('PlayRecorder', 'Failed to insert counted play event: $e', e, st);
-      return -1;
-    });
   }
 
-  void _endSession({String endedReason = 'stopped'}) {
+  Future<void> _endSession({String endedReason = 'stopped'}) {
     final sess = _session;
-    if (sess == null) return;
+    if (sess == null) return Future<void>.value();
     _session = null;
     _thresholdTimer?.cancel();
     _heartbeatTimer?.cancel();
@@ -454,62 +530,88 @@ class PlayRecorder {
     sess.onPlayingPausedOrStopped(now);
     final listened = sess.accumulatedMs;
 
-    if (sess.isCounted || sess.playEventId != null || sess.insertFuture != null) {
-      if (repository.userDataAccessMode == UserDataAccessMode.safeReadOnly) {
-        _logReadOnlySkipOnce();
+    if (!sess.isCounted &&
+        sess.playEventId == null &&
+        sess.pendingWrite == null &&
+        listened < 5000) {
+      return Future<void>.value();
+    }
+
+    if (repository.userDataAccessMode == UserDataAccessMode.safeReadOnly) {
+      _logReadOnlySkipOnce();
+      return Future<void>.value();
+    }
+
+    return _runSerializedWrite(sess, () async {
+      final existingId = sess.playEventId;
+      if (existingId != null && existingId > 0) {
+        try {
+          await repository.updatePlayEvent(
+            existingId,
+            listenedMs: listened,
+            counted: sess.isCounted,
+            completed: sess.isCompleted,
+            endedReason: endedReason,
+          );
+          onHistoryRecorded?.call();
+        } catch (e, st) {
+          logger?.error(
+            'PlayRecorder',
+            'Failed to update play event: $e',
+            e,
+            st,
+          );
+        }
         return;
       }
-      Future<void> updateOp() async {
-        try {
-          final id = sess.playEventId ?? await sess.insertFuture;
-          if (id != null && id > 0) {
-            await repository.updatePlayEvent(
-              id,
-              listenedMs: listened,
-              counted: sess.isCounted,
-              completed: sess.isCompleted,
-              endedReason: endedReason,
-            );
-            onHistoryRecorded?.call();
-          }
-        } catch (e, st) {
-          logger?.error('PlayRecorder', 'Failed to update play event: $e', e, st);
+
+      if (sess.isCounted || listened >= 5000) {
+        final id = await _insertSessionEvent(
+          sess,
+          listenedMs: listened,
+          counted: sess.isCounted,
+          completed: sess.isCompleted,
+          endedReason: endedReason,
+          failureContext: sess.isCounted
+              ? 'Failed to insert counted play event'
+              : 'Failed to insert uncounted play event',
+        );
+        if (sess.isCounted && id > 0) {
+          onHistoryRecorded?.call();
         }
       }
+    });
+  }
 
-      unawaited(updateOp());
-    } else if (listened >= 5000) {
-      if (repository.userDataAccessMode == UserDataAccessMode.safeReadOnly) {
-        _logReadOnlySkipOnce();
-        return;
-      }
-      final event = _buildEvent(
-        sess,
-        listenedMs: listened,
-        counted: false,
-        completed: sess.isCompleted,
-        endedReason: endedReason,
-      );
-
-      unawaited(
-        repository.insertPlayEvent(event).catchError((Object e, StackTrace st) {
-          logger?.error('PlayRecorder', 'Failed to insert uncounted play event: $e', e, st);
-          return -1;
-        }),
-      );
+  /// Awaits all in-flight play-event database writes.
+  Future<void> flush() async {
+    while (_pendingWrites.isNotEmpty) {
+      await Future.wait(List<Future<void>>.of(_pendingWrites));
     }
   }
 
-  /// Cleanly ends active session, cancels timers, and cancels all listeners.
-  Future<void> dispose() async {
-    if (_disposed) return;
+  /// Cleanly ends active session, cancels timers, cancels all listeners,
+  /// and awaits any pending play-event database writes.
+  Future<void> dispose() {
+    if (_disposeFuture != null) return _disposeFuture!;
+    final future = _disposeInternal();
+    _disposeFuture = future;
+    return future;
+  }
+
+  Future<void> _disposeInternal() async {
+    if (_disposed) {
+      await flush();
+      return;
+    }
     _disposed = true;
     _thresholdTimer?.cancel();
     _heartbeatTimer?.cancel();
-    _endSession(endedReason: 'stopped');
     for (final s in _subs) {
       await s.cancel();
     }
     _subs.clear();
+    await _endSession(endedReason: 'stopped');
+    await flush();
   }
 }

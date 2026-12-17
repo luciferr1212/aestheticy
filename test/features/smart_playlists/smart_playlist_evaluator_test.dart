@@ -695,6 +695,7 @@ void main() {
         roV4.rawDatabase,
         userSchema: () => 'userdata',
         accessMode: () => UserDataAccessMode.safeReadOnly,
+        clock: () => DateTime.utc(2026, 6, 15, 12, 0),
       );
       final readList = await roStore.listSmartPlaylists();
       expect(readList.map((s) => s.id), contains(created.id));
@@ -741,9 +742,76 @@ void main() {
       stmt.close();
       db.execute('COMMIT;');
 
-      final store = SqliteSmartPlaylistsStore(db);
+      final store = SqliteSmartPlaylistsStore(
+        db,
+        clock: () => DateTime.utc(2026, 6, 15, 12, 0),
+      );
       final results = await store.evaluateRules(SmartPlaylistRules(rules: const []));
       expect(results.length, equals(kSmartPlaylistMaxResults));
+    });
+
+    test('B10: Added this year updates dynamically from 2026-12-31 to 2027-01-01, migrates legacy row, and leaves user playlists untouched', () async {
+      final db = sqlite3.openInMemory();
+      addTearDown(db.close);
+      SqliteDbInitializer.init(db, attachMemoryUserData: true);
+      db.execute("INSERT INTO main.folders (path) VALUES ('M');");
+
+      final added2026 = DateTime.utc(2026, 12, 31, 20, 0).millisecondsSinceEpoch;
+      final added2027 = DateTime.utc(2027, 1, 1, 2, 0).millisecondsSinceEpoch;
+      db.execute(
+        '''
+        INSERT INTO main.tracks (path, folder_id, title, duration_ms, mtime_ms, size_bytes, added_at, search_text, title_sort_key)
+        VALUES
+          ('M/2026.mp3', 1, 'Song 2026', 180000, 1, 100, ?, 'song 2026', ?),
+          ('M/2027.mp3', 1, 'Song 2027', 180000, 1, 100, ?, 'song 2027', ?);
+        ''',
+        [added2026, SortKey.compute('Song 2026'), added2027, SortKey.compute('Song 2027')],
+      );
+
+      // Seed a legacy static 2026-01-01 built-in row AND a user-created playlist with the same static rule.
+      final legacyJan1Ms = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+      final legacyRulesJson = SmartPlaylistRules(
+        rules: [
+          SmartRule(field: SmartField.dateAdded, op: SmartOp.after, value: legacyJan1Ms),
+        ],
+        sort: const SmartSortSpec(field: SmartField.dateAdded, dir: SmartSortDir.desc),
+      ).toJsonString();
+      db.execute(
+        '''
+        INSERT INTO userdata.smart_playlists (
+          id, name, rules_json, builtin_key, sort_field, sort_dir, created_ms, updated_ms, position
+        ) VALUES
+          ('builtin_added_this_year', 'Added this year', ?, 'added_this_year', 'date_added', 'desc', 100, 100, 6),
+          ('user_custom_2026', 'Since 2026', ?, NULL, 'date_added', 'desc', 200, 200, 0);
+        ''',
+        [legacyRulesJson, legacyRulesJson],
+      );
+
+      var currentNow = DateTime.utc(2026, 12, 31, 23, 50);
+      final dynamicStore = SqliteSmartPlaylistsStore(
+        db,
+        clock: () => currentNow,
+      );
+
+      await dynamicStore.ensureBuiltIns();
+
+      final tracks2026 =
+          await dynamicStore.evaluateSmartPlaylist('builtin_added_this_year');
+      expect(tracks2026.map((t) => t.title), equals(['Song 2026']));
+
+      // Advance fake clock to 2027-01-01 without recreating playlists.
+      currentNow = DateTime.utc(2027, 1, 1, 12, 0);
+      final tracks2027 =
+          await dynamicStore.evaluateSmartPlaylist('builtin_added_this_year');
+      expect(tracks2027.map((t) => t.title), equals(['Song 2027']));
+
+      // User-authored playlist must remain completely untouched.
+      final userPl = await dynamicStore.getSmartPlaylist('user_custom_2026');
+      expect(userPl, isNotNull);
+      expect(userPl!.rulesJson, equals(legacyRulesJson));
+      final userTracks =
+          await dynamicStore.evaluateSmartPlaylist('user_custom_2026');
+      expect(userTracks.map((t) => t.title), containsAll(['Song 2026', 'Song 2027']));
     });
   });
 }

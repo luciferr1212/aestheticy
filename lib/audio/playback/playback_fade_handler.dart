@@ -104,6 +104,16 @@ class PlaybackFadeHandler {
     }
   }
 
+  /// Cancels any standalone fade-in timer (without aborting awaited
+  /// ramp-out/gap transitions) and restores unity fade gain (1.0).
+  Future<void> restoreUnityFadeGain() async {
+    if (_activeWaitCompleter == null) {
+      _fadeTimer?.cancel();
+      _fadeTimer = null;
+    }
+    await ensureUnityFadeGain();
+  }
+
   static double _smoothStep(double t) => 0.5 * (1.0 - math.cos(math.pi * t));
 
   double _fadeProgress(int step, int totalDurationUs, int swElapsedUs) {

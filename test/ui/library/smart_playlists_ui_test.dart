@@ -29,7 +29,8 @@ void main() {
 
     setUp(() async {
       tempDir = Directory.systemTemp.createTempSync('smart_pl_ui_test_');
-      repo = FakeLibraryRepository();
+      final fixedNow = DateTime.utc(2026, 6, 15, 12, 0);
+      repo = FakeLibraryRepository(clock: () => fixedNow);
       final folder = await repo.addFolder('${tempDir.path}/music');
       await repo.upsertTracks([
         Track(
@@ -42,7 +43,7 @@ void main() {
           durationMs: 210000,
           mtimeMs: 1,
           sizeBytes: 100,
-          addedAt: DateTime.now(),
+          addedAt: fixedNow,
         ),
         Track(
           path: '${tempDir.path}/music/2.mp3',
@@ -54,7 +55,7 @@ void main() {
           durationMs: 180000,
           mtimeMs: 1,
           sizeBytes: 100,
-          addedAt: DateTime.now(),
+          addedAt: fixedNow,
         ),
       ]);
       await repo.setFavorite('${tempDir.path}/music/1.flac', true);

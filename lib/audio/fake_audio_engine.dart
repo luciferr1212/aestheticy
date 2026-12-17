@@ -200,10 +200,12 @@ class FakeAudioEngine extends AudioEngine {
     bool autoPlay = false,
     bool continuingGapless = false,
   }) async {
-    // Mimics the real engine: a gapless confirmation does not reload.
+    // Mimics the real engine: a gapless confirmation does not reload,
+    // and confirms playback state as playing for the new track.
     if (continuingGapless &&
         _state == PlaybackState.playing &&
         _openedSource?.uri == source.uri) {
+      _playbackStateCtrl.add(PlaybackState.playing);
       return;
     }
     openCallCount++;

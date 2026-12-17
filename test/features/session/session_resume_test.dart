@@ -583,5 +583,98 @@ void main() {
       await freshCtrl.dispose();
       await freshEngine.dispose();
     });
+
+    test('A13: SessionSaver.dispose() persists and flushes latest snapshot to disk before completing', () async {
+      final t1 = createTrack('dispose_t1');
+      final t2 = createTrack('dispose_t2');
+      var now = DateTime.utc(2026, 11, 26, 16, 0, 0);
+
+      final saver = SessionSaver(
+        controller: controller,
+        sessionStore: sessionStore,
+        settingsStore: settingsStore,
+        clock: () => now,
+      );
+
+      await controller.playQueue([t1, t2]);
+      now = now.add(const Duration(seconds: 42));
+      engine.simulateTick(const Duration(seconds: 42));
+      await Future<void>.delayed(Duration.zero);
+
+      // Call dispose() directly WITHOUT calling sessionStore.flush() separately.
+      await saver.dispose();
+
+      final freshStore = SessionStore(directory: tempDir);
+      await freshStore.init();
+      expect(freshStore.session.currentUri, equals(t1.uri));
+      expect(freshStore.session.positionMs, equals(42000));
+      freshStore.dispose();
+    });
+
+    test('A3: changing track at 90s resets snapshot position to 0 for the new track', () async {
+      final t1 = createTrack('track_90s_a');
+      final t2 = createTrack('track_90s_b');
+      final t3 = createTrack('track_90s_c');
+      var now = DateTime.utc(2026, 11, 26, 17, 0, 0);
+
+      final fadeController = PlaybackController(
+        engine: engine,
+        queue: PlaybackQueue(),
+        fadeProfile: FadeProfile.soft,
+        fadeTickInterval: const Duration(milliseconds: 5),
+      );
+      await fadeController.init();
+      addTearDown(fadeController.dispose);
+
+      final saver = SessionSaver(
+        controller: fadeController,
+        sessionStore: sessionStore,
+        settingsStore: settingsStore,
+        clock: () => now,
+      );
+      addTearDown(saver.dispose);
+
+      await fadeController.playQueue([t1, t2]);
+      await Future<void>.delayed(Duration.zero);
+
+      // Play track 1 to 90s.
+      now = now.add(const Duration(seconds: 90));
+      engine.simulateTick(const Duration(seconds: 90));
+      await Future<void>.delayed(Duration.zero);
+      expect(sessionStore.session.currentUri, equals(t1.uri));
+      expect(sessionStore.session.positionMs, equals(90000));
+
+      // Replace queue with t3 while t1 is still at 90s (queueChangeStream fires before engine.open).
+      await fadeController.playQueue([t3]);
+      await sessionStore.flush();
+      expect(sessionStore.session.currentUri, equals(t3.uri));
+      expect(sessionStore.session.positionMs, equals(0));
+
+      // Advance t3 to 90s, then skipNext during fade-out (mid-switch snapshot must also be 0).
+      await fadeController.playQueue([t1, t2]);
+      now = now.add(const Duration(seconds: 90));
+      engine.simulateTick(const Duration(seconds: 90));
+      await Future<void>.delayed(Duration.zero);
+
+      final skipFuture = fadeController.skipNext();
+      // Immediately snapshot while fade-out is still running and engine position is still 90s.
+      saver.saveSnapshot(debounce: false);
+      expect(sessionStore.session.currentUri, equals(t2.uri));
+      expect(sessionStore.session.positionMs, equals(0));
+
+      await skipFuture;
+      await sessionStore.flush();
+      expect(sessionStore.session.currentUri, equals(t2.uri));
+      expect(sessionStore.session.positionMs, equals(0));
+
+      // Once t2 plays 5s, snapshot records t2's real 5s position.
+      now = now.add(const Duration(seconds: 5));
+      engine.simulateTick(const Duration(seconds: 5));
+      await Future<void>.delayed(Duration.zero);
+      saver.saveSnapshot(debounce: false);
+      await sessionStore.flush();
+      expect(sessionStore.session.currentUri, equals(t2.uri));
+      expect(sessionStore.session.positionMs, equals(5000));
+    });
   });
 }

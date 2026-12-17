@@ -162,6 +162,7 @@ void main() {
         libPath,
         userDataPath: userPath,
         backupsDir: Directory(blockedBackups.path),
+        clock: () => DateTime.utc(2026, 11, 27, 1, 0),
       );
       addTearDown(repo.close);
 
@@ -201,7 +202,7 @@ void main() {
           addedAt: DateTime.utc(2026, 11, 20),
         ),
       ]);
-      await repo.reconcileTrackIdentities();
+      await repo.reconcileTrackIdentities(now: DateTime.utc(2026, 11, 20));
 
       await repo.setFavorite(oldPath, true);
       await repo.setRating(oldPath, 4);
@@ -245,7 +246,8 @@ void main() {
           addedAt: DateTime.utc(2026, 11, 20),
         ),
       ]);
-      final report = await repo.reconcileTrackIdentities();
+      final report =
+          await repo.reconcileTrackIdentities(now: DateTime.utc(2026, 11, 25));
       expect(report.relinked, equals(1));
 
       final expectedNewKey = FilePathUtils.canonicalKey(newPath);
@@ -282,15 +284,16 @@ void main() {
       final userPath = p.join(tempDir.path, 'perf_user.db');
       final backupsDir = Directory(p.join(tempDir.path, 'backups'));
 
+      final now = DateTime.utc(2026, 11, 26);
       final repo = SqliteLibraryRepository.openFile(
         libPath,
         userDataPath: userPath,
         backupsDir: backupsDir,
+        clock: () => now,
       );
       addTearDown(repo.close);
 
       final folder = await repo.addFolder('C:\\Music');
-      final now = DateTime.utc(2026, 11, 26);
 
       // 1. Seed 3000 tracks
       final initialTracks = List.generate(
@@ -380,7 +383,7 @@ void main() {
 
       // 4. Time the reconcile
       final sw = Stopwatch()..start();
-      final report = await repo.reconcileTrackIdentities();
+      final report = await repo.reconcileTrackIdentities(now: now);
       sw.stop();
 
       expect(report.relinked, equals(2000));

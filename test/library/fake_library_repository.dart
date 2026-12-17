@@ -13,6 +13,13 @@ import 'package:aestheticy/library/user_data_access_mode.dart';
 
 /// Pure-Dart in-memory implementation of [LibraryRepository] for fast, deterministic unit testing.
 class FakeLibraryRepository implements LibraryRepository {
+  /// Injectable clock used for smart-playlist and date-sensitive queries.
+  final DateTime Function() clock;
+
+  /// Creates a [FakeLibraryRepository].
+  FakeLibraryRepository({DateTime Function()? clock})
+      : clock = clock ?? DateTime.now;
+
   @override
   UserDataAccessMode get userDataAccessMode => UserDataAccessMode.normal;
   final List<LibraryFolder> _folders = [];
@@ -1174,7 +1181,7 @@ class FakeLibraryRepository implements LibraryRepository {
 
   @override
   Future<void> ensureBuiltInSmartPlaylists() async {
-    final now = DateTime.now();
+    final now = clock();
     final nowMs = now.millisecondsSinceEpoch;
     for (final def in SmartPlaylistBuiltIns.definitions(now)) {
       final id = 'builtin_${def.builtinKey}';
@@ -1235,7 +1242,8 @@ class FakeLibraryRepository implements LibraryRepository {
     if (trimmed.isEmpty) {
       throw ArgumentError('Smart playlist name must not be empty');
     }
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final now = clock();
+    final nowMs = now.millisecondsSinceEpoch;
     final pos = _nextSmartId++;
     final id = 'sp_$pos';
     final count = await countSmartPlaylistRules(rules);
@@ -1303,7 +1311,8 @@ class FakeLibraryRepository implements LibraryRepository {
   Future<List<Track>> evaluateSmartPlaylistRules(
     SmartPlaylistRules rules,
   ) async {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final now = clock();
+    final nowMs = now.millisecondsSinceEpoch;
     bool matchesRule(Track t, SmartRule r) {
       final pathKey = FilePathUtils.canonicalKey(t.path);
       switch (r.field) {
@@ -1386,6 +1395,17 @@ class FakeLibraryRepository implements LibraryRepository {
             }
           }
           if (r.op == SmartOp.neverPlayed) return (ts ?? 0) <= 0;
+          if (r.op == SmartOp.thisYear) {
+            final yearStart = (now.isUtc
+                    ? DateTime.utc(now.year, 1, 1)
+                    : DateTime(now.year, 1, 1))
+                .millisecondsSinceEpoch;
+            final nextYearStart = (now.isUtc
+                    ? DateTime.utc(now.year + 1, 1, 1)
+                    : DateTime(now.year + 1, 1, 1))
+                .millisecondsSinceEpoch;
+            return ts != null && ts >= yearStart && ts < nextYearStart;
+          }
           final v = (r.value as num).round();
           if (r.op == SmartOp.withinLastDays) {
             final cutoff = nowMs - (v * Duration.millisecondsPerDay);

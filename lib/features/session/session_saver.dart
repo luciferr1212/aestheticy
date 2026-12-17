@@ -16,8 +16,11 @@ class SessionSaver {
   final List<StreamSubscription<dynamic>> _subs = [];
   Duration _lastPosition = Duration.zero;
   String? _lastPositionUri;
+  int? _lastPositionEntryId;
   DateTime? _lastPositionSaveTime;
+  bool _disposing = false;
   bool _disposed = false;
+  Future<void>? _disposeFuture;
 
   /// Creates a [SessionSaver].
   SessionSaver({
@@ -31,24 +34,34 @@ class SessionSaver {
     if (armed != null) {
       _lastPosition = armed;
       _lastPositionUri = controller.queue.current?.uri;
+      _lastPositionEntryId = controller.queue.currentEntry?.id;
     } else if (sessionStore.session.isNotEmpty &&
         sessionStore.session.positionMs > 0) {
       _lastPosition = Duration(milliseconds: sessionStore.session.positionMs);
       _lastPositionUri = sessionStore.session.currentUri;
+      _lastPositionEntryId = sessionStore.session.currentEntryId;
     } else if (controller.engine.currentPosition > Duration.zero) {
       _lastPosition = controller.engine.currentPosition;
       _lastPositionUri = controller.queue.current?.uri;
+      _lastPositionEntryId = controller.queue.currentEntry?.id;
     }
 
     _subs.add(controller.currentStream.listen((source) {
-      if (source != null && source.uri != _lastPositionUri) {
+      if (_disposed || _disposing) return;
+      final currentEntryId = controller.queue.currentEntry?.id;
+      if (source != null &&
+          (source.uri != _lastPositionUri ||
+              (currentEntryId != null &&
+                  currentEntryId != _lastPositionEntryId))) {
         if (controller.armedResumePosition != null &&
-            source.uri == controller.queue.current?.uri) {
+            source.uri == controller.queue.current?.uri &&
+            controller.currentState == PlaybackState.idle) {
           _lastPosition = controller.armedResumePosition!;
         } else {
           _lastPosition = Duration.zero;
         }
         _lastPositionUri = source.uri;
+        _lastPositionEntryId = currentEntryId;
       }
       saveSnapshot(debounce: false);
     }));
@@ -64,6 +77,7 @@ class SessionSaver {
     _subs.add(controller.seekStream.listen((pos) {
       _lastPosition = pos;
       _lastPositionUri = controller.queue.current?.uri;
+      _lastPositionEntryId = controller.queue.currentEntry?.id;
       saveSnapshot(debounce: false);
     }));
 
@@ -75,6 +89,7 @@ class SessionSaver {
   }
 
   void _onPosition(Duration pos) {
+    if (_disposed || _disposing) return;
     if (pos == Duration.zero &&
         (controller.currentState == PlaybackState.idle ||
             controller.currentState == PlaybackState.completed)) {
@@ -83,9 +98,18 @@ class SessionSaver {
     }
 
     final currentTrack = controller.queue.current;
+    final currentEntryId = controller.queue.currentEntry?.id;
+    final trackChanged = currentTrack != null &&
+        (currentTrack.uri != _lastPositionUri ||
+            (currentEntryId != null &&
+                currentEntryId != _lastPositionEntryId));
+    if (trackChanged && !controller.isCurrentTrackOpened) {
+      // Ignore position ticks from the outgoing track while switching.
+      return;
+    }
     if (pos == Duration.zero &&
         currentTrack != null &&
-        _lastPositionUri == currentTrack.uri &&
+        !trackChanged &&
         _lastPosition > Duration.zero) {
       // Do not overwrite non-zero position with zero for the same track
       return;
@@ -93,6 +117,7 @@ class SessionSaver {
 
     _lastPosition = pos;
     _lastPositionUri = currentTrack?.uri;
+    _lastPositionEntryId = currentEntryId;
 
     if (controller.currentState == PlaybackState.playing) {
       final now = clock();
@@ -106,31 +131,43 @@ class SessionSaver {
 
   SavedSession _buildSessionSnapshot() {
     final currentTrack = controller.queue.current;
+    final currentEntryId = controller.queue.currentEntry?.id;
     final syncPos = controller.engine.currentPosition;
 
     if (currentTrack != null) {
-      if (currentTrack.uri != _lastPositionUri) {
-        // Track changed
+      final trackChanged = currentTrack.uri != _lastPositionUri ||
+          (currentEntryId != null && currentEntryId != _lastPositionEntryId);
+      if (trackChanged) {
+        // Track changed: position belongs only to the new track (never outgoing).
         if (controller.armedResumePosition != null &&
             currentTrack.uri == controller.queue.current?.uri &&
             controller.currentState == PlaybackState.idle) {
           _lastPosition = controller.armedResumePosition!;
-        } else if (syncPos > Duration.zero) {
+        } else if (controller.isCurrentTrackOpened &&
+            syncPos > Duration.zero) {
           _lastPosition = syncPos;
         } else {
           _lastPosition = Duration.zero;
         }
         _lastPositionUri = currentTrack.uri;
+        _lastPositionEntryId = currentEntryId;
       } else {
         // Same track: read synchronously from engine.currentPosition,
         // and never write a zero position over a non-zero one for the same track.
-        if (syncPos > Duration.zero) {
+        if (controller.isCurrentTrackOpened && syncPos > Duration.zero) {
           _lastPosition = syncPos;
-        } else if (_lastPosition == Duration.zero && controller.armedResumePosition != null) {
+        } else if (syncPos > Duration.zero &&
+            controller.openedUri == null &&
+            controller.currentState != PlaybackState.idle) {
+          _lastPosition = syncPos;
+        } else if (_lastPosition == Duration.zero &&
+            controller.armedResumePosition != null) {
           _lastPosition = controller.armedResumePosition!;
         }
       }
     } else {
+      _lastPositionUri = null;
+      _lastPositionEntryId = null;
       // Nothing is loaded: keep armed-resume position
       if (controller.armedResumePosition != null) {
         _lastPosition = controller.armedResumePosition!;
@@ -187,7 +224,7 @@ class SessionSaver {
 
   /// Takes a snapshot of active queue, position, and modes, then persists it.
   void saveSnapshot({bool debounce = true}) {
-    if (_disposed) return;
+    if (_disposed || _disposing) return;
     if (!settingsStore.settings.resumeSession) return;
 
     final session = _buildSessionSnapshot();
@@ -196,7 +233,7 @@ class SessionSaver {
 
   /// Takes a snapshot and flushes it to disk synchronously.
   void saveSnapshotSync() {
-    if (_disposed) return;
+    if (_disposed || _disposing) return;
     if (!settingsStore.settings.resumeSession) return;
 
     final session = _buildSessionSnapshot();
@@ -204,13 +241,32 @@ class SessionSaver {
   }
 
   /// Cancels all subscriptions and writes final snapshot to disk.
-  Future<void> dispose() async {
-    if (_disposed) return;
-    _disposed = true;
-    saveSnapshot(debounce: false);
-    for (final s in _subs) {
-      await s.cancel();
+  Future<void> dispose() {
+    if (_disposeFuture != null) return _disposeFuture!;
+    final future = _disposeInternal();
+    _disposeFuture = future;
+    return future;
+  }
+
+  Future<void> _disposeInternal() async {
+    if (_disposed || _disposing) return;
+    _disposing = true;
+    try {
+      Future<void>? saveFuture;
+      if (settingsStore.settings.resumeSession) {
+        final session = _buildSessionSnapshot();
+        saveFuture = sessionStore.saveAndFlush(session);
+      }
+      for (final s in _subs) {
+        await s.cancel();
+      }
+      _subs.clear();
+      if (saveFuture != null) {
+        await saveFuture;
+      }
+    } finally {
+      _disposed = true;
+      _disposing = false;
     }
-    _subs.clear();
   }
 }

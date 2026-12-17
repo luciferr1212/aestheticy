@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
@@ -63,6 +64,10 @@ class SqliteUserDataBackupService implements UserDataBackupService {
   /// `wal_checkpoint` + copy fallback.
   final bool forceVacuumFailure;
 
+  /// Optional test hook overriding the final temp-to-target rename.
+  @visibleForTesting
+  final void Function(File tmpFile, String targetPath)? renameBackup;
+
   /// Creates a [SqliteUserDataBackupService].
   SqliteUserDataBackupService({
     required this.backupsUserDataDir,
@@ -72,6 +77,7 @@ class SqliteUserDataBackupService implements UserDataBackupService {
     this.logger,
     this.maxBackups = 5,
     this.forceVacuumFailure = false,
+    @visibleForTesting this.renameBackup,
   }) : clock = clock ?? DateTime.now;
 
   AppLogger get _log => logger ?? AppLogger.instance;
@@ -230,9 +236,23 @@ class SqliteUserDataBackupService implements UserDataBackupService {
     }
 
     final targetFile = File(targetPath);
-    _deleteIfExists(targetFile);
-    tmpFile.renameSync(targetPath);
-    return targetFile;
+    try {
+      if (renameBackup != null) {
+        renameBackup!(tmpFile, targetPath);
+      } else {
+        tmpFile.renameSync(targetPath);
+      }
+      return targetFile;
+    } catch (e, st) {
+      _log.error(
+        'Backup',
+        'Failed replacing backup ${p.basename(targetPath)} atomically; keeping existing target',
+        e,
+        st,
+      );
+      _deleteIfExists(tmpFile);
+      return null;
+    }
   }
 
   bool _tryVacuumInto(String destPath) {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/sqlite/database_protection.dart';
 import 'package:aestheticy/library/sqlite/userdata_backup_service.dart';
 import 'package:aestheticy/library/sqlite_library_repository.dart';
@@ -183,6 +184,60 @@ void main() {
         DatabaseProtection.checkFile(preMigration.path).status,
         equals(QuickCheckStatus.ok),
       );
+    });
+
+    test('B3: replaces pre-existing target atomically without pre-delete and keeps old target if rename fails',
+        () async {
+      final repo = SqliteLibraryRepository.openFile(
+        libPath,
+        userDataPath: userPath,
+      );
+      addTearDown(repo.close);
+      await repo.setFavorite('C:\\Music\\v1.mp3', true);
+
+      final day = DateTime(2026, 11, 26, 10, 0);
+      backupsUserDataDir.createSync(recursive: true);
+      final targetFile = File(p.join(backupsUserDataDir.path, 'userdata-20261126.db'));
+
+      // 1. Pre-existing invalid target is atomically replaced without leaving .tmp.
+      targetFile.writeAsStringSync('old invalid backup');
+      final svcOk = SqliteUserDataBackupService(
+        backupsUserDataDir: backupsUserDataDir,
+        userDataDbPath: userPath,
+        databaseProvider: () => repo.rawDatabase,
+      );
+      final replaced = await svcOk.runDailyBackup(
+        accessMode: UserDataAccessMode.normal,
+        now: day,
+      );
+      expect(replaced, isNotNull);
+      expect(
+        DatabaseProtection.checkFile(targetFile.path).status,
+        equals(QuickCheckStatus.ok),
+      );
+      expect(File('${targetFile.path}.tmp').existsSync(), isFalse);
+
+      // 2. When pre-existing target is valid or rename fails, failure logs and preserves old target bytes.
+      final oldBytes = 'preserved-previous-target'.codeUnits;
+      targetFile.writeAsBytesSync(oldBytes);
+      final logSink = StringBuffer();
+      final svcFailRename = SqliteUserDataBackupService(
+        backupsUserDataDir: backupsUserDataDir,
+        userDataDbPath: userPath,
+        databaseProvider: () => repo.rawDatabase,
+        logger: AppLogger(customSink: logSink),
+        renameBackup: (_, _) =>
+            throw const FileSystemException('Simulated rename lock'),
+      );
+      final failed = await svcFailRename.runDailyBackup(
+        accessMode: UserDataAccessMode.normal,
+        now: day,
+      );
+      expect(failed, isNull);
+      expect(targetFile.existsSync(), isTrue);
+      expect(targetFile.readAsBytesSync(), equals(oldBytes));
+      expect(File('${targetFile.path}.tmp').existsSync(), isFalse);
+      expect(logSink.toString(), contains('keeping existing target'));
     });
   });
 }

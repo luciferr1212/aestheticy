@@ -32,6 +32,7 @@ class AppShutdownCoordinator {
   final FolderAvailabilityService? folderAvailabilityService;
   final FileDropService? fileDropService;
   final BatteryEffectsController? batteryEffectsController;
+  final Duration stepTimeout;
 
   bool _isShuttingDown = false;
   bool _hasShutdown = false;
@@ -51,6 +52,7 @@ class AppShutdownCoordinator {
     this.folderAvailabilityService,
     this.fileDropService,
     this.batteryEffectsController,
+    this.stepTimeout = const Duration(milliseconds: 1500),
   }) : logger = logger ?? AppLogger.instance;
 
   /// Whether shutdown has completed.
@@ -144,14 +146,13 @@ class AppShutdownCoordinator {
   Future<void> _runStep(String name, FutureOr<void> Function() action) async {
     final sw = Stopwatch()..start();
     try {
-      await Future<void>.sync(action)
-          .timeout(const Duration(milliseconds: 1500));
+      await Future<void>.sync(action).timeout(stepTimeout);
       sw.stop();
       logger.info('Shutdown', '$name finished in ${sw.elapsedMilliseconds}ms');
     } on TimeoutException {
       sw.stop();
       logger.warning('Shutdown',
-          '$name timed out after 1500ms (took ${sw.elapsedMilliseconds}ms)');
+          '$name timed out after ${stepTimeout.inMilliseconds}ms (took ${sw.elapsedMilliseconds}ms)');
     } catch (e, st) {
       sw.stop();
       logger.error('Shutdown',

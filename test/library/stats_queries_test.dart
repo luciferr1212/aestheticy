@@ -6,6 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/sqlite/legacy_userdata_migrator.dart';
+import 'package:aestheticy/library/sqlite/sqlite_history_analytics.dart';
 import 'package:aestheticy/library/sqlite_library_repository.dart';
 import 'package:aestheticy/library/user_data_access_mode.dart';
 
@@ -173,6 +174,75 @@ void main() {
       expect(cells.first.weekday, DateTime.tuesday);
       expect(cells.first.hour, 14);
       expect(cells.first.totalListenedMs, 180000);
+    });
+  });
+
+  group('B14: listeningMinutesPerDay localtime grouping', () {
+    test('play at 23:30 local time lands on the local calendar day (deterministic fixed offset & localtime)', () async {
+      final repo = SqliteLibraryRepository.inMemory();
+      addTearDown(repo.close);
+
+      // 2026-11-24 23:30 at UTC-05:00 equals 2026-11-25 04:30 UTC.
+      final utcInstantFor2330Minus5 = DateTime.utc(2026, 11, 25, 4, 30);
+      await repo.insertPlayEvent(
+        PlayEvent(
+          uri: 'C:\\Music\\late_night.mp3',
+          title: 'Late Night',
+          startedAt: utcInstantFor2330Minus5,
+          listenedMs: 120000,
+          counted: true,
+          completed: true,
+        ),
+      );
+
+      final analytics = SqliteHistoryAnalytics(
+        repo.rawDatabase,
+        userSchema: () => repo.userDataSchema,
+      );
+      final fixedOffsetDays = await analytics.listeningMinutesPerDay(
+        DateTime.utc(2026, 11, 24),
+        DateTime.utc(2026, 11, 26),
+        countedOnly: true,
+        utcOffset: const Duration(hours: -5),
+      );
+      expect(fixedOffsetDays, hasLength(1));
+      expect(fixedOffsetDays.single.dateKey, equals('2026-11-24'));
+      expect(fixedOffsetDays.single.totalListenedMs, equals(120000));
+
+      // Also verify default 'localtime' SQL path groups local 23:30 and 00:30 by local day.
+      final repoLocal = SqliteLibraryRepository.inMemory();
+      addTearDown(repoLocal.close);
+      final lateLocal = DateTime(2026, 11, 24, 23, 30);
+      final earlyNextLocal = DateTime(2026, 11, 25, 0, 30);
+      await repoLocal.insertPlayEvent(
+        PlayEvent(
+          uri: 'C:\\Music\\local_late.mp3',
+          title: 'Local Late',
+          startedAt: lateLocal,
+          listenedMs: 60000,
+          counted: true,
+          completed: true,
+        ),
+      );
+      await repoLocal.insertPlayEvent(
+        PlayEvent(
+          uri: 'C:\\Music\\local_early.mp3',
+          title: 'Local Early',
+          startedAt: earlyNextLocal,
+          listenedMs: 90000,
+          counted: true,
+          completed: true,
+        ),
+      );
+
+      final localDays = await repoLocal.listeningMinutesPerDay(
+        DateTime(2026, 11, 24, 0, 0),
+        DateTime(2026, 11, 25, 23, 59, 59, 999),
+        countedOnly: true,
+      );
+      expect(localDays.map((d) => d.dateKey), equals(['2026-11-24', '2026-11-25']));
+      expect(localDays[0].totalListenedMs, equals(60000));
+      expect(localDays[1].totalListenedMs, equals(90000));
     });
   });
 }

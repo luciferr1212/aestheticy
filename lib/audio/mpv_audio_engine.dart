@@ -107,7 +107,12 @@ bool? _isLossless(String? codec) {
 /// All interaction with libmpv goes through this class. Other code only
 /// depends on [AudioEngine].
 class MpvAudioEngine extends AudioEngine {
-  mpv.Player? _player;
+  /// Optional factory for injecting a fake [mpv.PlayerApi] in unit tests.
+  final mpv.PlayerApi Function()? playerFactory;
+  mpv.PlayerApi? _player;
+
+  /// Creates an [MpvAudioEngine].
+  MpvAudioEngine({this.playerFactory});
 
   // ── Cached state ────────────────────────────────────────────────────
 
@@ -135,6 +140,8 @@ class MpvAudioEngine extends AudioEngine {
   /// own mirror instead of reading `player.state.playlist`, which can be
   /// stale right after `open()`.
   String? _preloadedUri;
+  int _preloadGen = 0;
+  Future<void>? _activePreload;
 
   // ── Stream controllers ──────────────────────────────────────────────
 
@@ -153,15 +160,19 @@ class MpvAudioEngine extends AudioEngine {
 
   @override
   Future<void> init() async {
-    // MpvAudioKit.ensureInitialized() loads the native libmpv library.
-    mpv.MpvAudioKit.ensureInitialized();
+    if (playerFactory != null) {
+      _player = playerFactory!();
+    } else {
+      // MpvAudioKit.ensureInitialized() loads the native libmpv library.
+      mpv.MpvAudioKit.ensureInitialized();
 
-    _player = mpv.Player(
-      configuration: const mpv.PlayerConfiguration(
-        autoPlay: false,
-        initialVolume: 100,
-      ),
-    );
+      _player = mpv.Player(
+        configuration: const mpv.PlayerConfiguration(
+          autoPlay: false,
+          initialVolume: 100,
+        ),
+      );
+    }
 
     // Disable automatic sidecar file loading (subtitles/.lrc and companion audio files).
     // This prevents mpv from failing when external .lrc lyrics or sidecar tracks are present.
@@ -247,21 +258,6 @@ class MpvAudioEngine extends AudioEngine {
     // errors  →  mpv error stream (EndFileError | LogError)
     _subs.add(p.stream.error.listen((e) {
       final msg = e.message;
-      final isLyricsOrSubError = msg.toLowerCase().contains('.lrc') ||
-          msg.toLowerCase().contains('external file') ||
-          msg.toLowerCase().contains('subtitles') ||
-          msg.toLowerCase().contains('sub track');
-
-      if (isLyricsOrSubError) {
-        // Non-fatal lyrics/subtitle warning. Do NOT abort or skip audio track!
-        _errorCtrl.add(AudioError(
-          code: AudioErrorCode.engineFailure,
-          message: 'Lyrics file failed to load: $msg',
-          isFatal: false,
-        ));
-        return;
-      }
-
       final AudioErrorCode code;
       switch (e) {
         case mpv.EndFileError():
@@ -274,10 +270,16 @@ class MpvAudioEngine extends AudioEngine {
                       : AudioErrorCode.engineFailure;
           _errorCtrl.add(AudioError(code: code, message: msg, isFatal: true));
         case mpv.LogError():
+          final lower = msg.toLowerCase();
+          final isLyricsOrSubError = lower.contains('.lrc') ||
+              lower.contains('external file') ||
+              lower.contains('subtitles') ||
+              lower.contains('sub track');
           // Internal mpv log warnings are non-fatal diagnostics.
           _errorCtrl.add(AudioError(
             code: AudioErrorCode.engineFailure,
-            message: msg,
+            message:
+                isLyricsOrSubError ? 'Lyrics file failed to load: $msg' : msg,
             isFatal: false,
           ));
       }
@@ -300,6 +302,7 @@ class MpvAudioEngine extends AudioEngine {
         _lastMpvPlaylistIndex = playlist.index;
         // The preloaded entry has been consumed: it is the current one now.
         _preloadedUri = null;
+        _currentPosition = Duration.zero;
         // Previous track reached EOF and mpv transitioned to the next entry.
         _playbackStateCtrl.add(PlaybackState.completed);
       }
@@ -373,6 +376,7 @@ class MpvAudioEngine extends AudioEngine {
 
   @override
   Future<void> dispose() async {
+    _preloadGen++;
     for (final s in _subs) {
       await s.cancel();
     }
@@ -407,6 +411,7 @@ class MpvAudioEngine extends AudioEngine {
     bool autoPlay = false,
     bool continuingGapless = false,
   }) async {
+    final prevUri = _currentUri;
     _currentUri = source.uri;
 
     final p = _player;
@@ -423,32 +428,50 @@ class MpvAudioEngine extends AudioEngine {
               (playlist.index >= 0 &&
                   playlist.index < playlist.items.length &&
                   playlist.items[playlist.index].uri == source.uri))) {
+        _currentPosition = Duration.zero;
         _rebuildStreamInfo();
+        if (!_playbackStateCtrl.isClosed) {
+          _playbackStateCtrl.add(PlaybackState.playing);
+        }
         return;
       }
     }
 
     // A normal open replaces mpv's playlist with this single entry.
+    _preloadGen++;
     _lastMpvPlaylistIndex = 0;
     _preloadedUri = null;
     final player = _player!;
     final shouldLoadPausedFirst = autoPlay && !player.state.playing;
-    if (shouldLoadPausedFirst) {
-      // Open paused first so mpv_audio_kit never sends pause=no before
-      // loadfile replace completes while an outgoing track was paused.
-      await player.open(
-        mpv.Media(source.uri, extras: source.extras),
-        play: false,
-      );
-      if (_currentUri == source.uri) {
-        await player.play();
+    try {
+      if (shouldLoadPausedFirst) {
+        // Open paused first so mpv_audio_kit never sends pause=no before
+        // loadfile replace completes while an outgoing track was paused.
+        await player.open(
+          mpv.Media(source.uri, extras: source.extras),
+          play: false,
+        );
+        if (_currentUri == source.uri) {
+          await player.play();
+        }
+      } else {
+        // player.open()  →  mpv command `loadfile`
+        await player.open(
+          mpv.Media(source.uri, extras: source.extras),
+          play: autoPlay,
+        );
       }
-    } else {
-      // player.open()  →  mpv command `loadfile`
-      await player.open(
-        mpv.Media(source.uri, extras: source.extras),
-        play: autoPlay,
+    } catch (e, st) {
+      if (_currentUri == source.uri) {
+        _currentUri = prevUri;
+      }
+      AppLogger.instance.warn(
+        'MpvAudioEngine',
+        'Failed opening source ${source.uri}',
+        e,
+        st,
       );
+      rethrow;
     }
   }
 
@@ -466,6 +489,7 @@ class MpvAudioEngine extends AudioEngine {
 
   @override
   Future<void> stop() async {
+    _preloadGen++;
     _currentUri = null;
     _currentStreamInfo = null;
     _currentPosition = Duration.zero;
@@ -477,11 +501,30 @@ class MpvAudioEngine extends AudioEngine {
     await _player!.stop();
   }
 
+  Future<T> _runNative<T>(String action, Future<T> Function() op) async {
+    try {
+      return await op();
+    } catch (e, st) {
+      AppLogger.instance.warn('MpvAudioEngine', 'Failed $action', e, st);
+      rethrow;
+    }
+  }
+
   @override
   Future<void> seek(Duration position) async {
-    _currentPosition = position;
+    final p = _player;
+    if (p == null || _currentUri == null) {
+      AppLogger.instance.debug(
+        'MpvAudioEngine',
+        'Ignoring seek($position): no track loaded',
+      );
+      return;
+    }
     // player.seek()  →  mpv command `seek <seconds> absolute`
-    await _player!.seek(position);
+    await _runNative('seeking to $position', () async {
+      await p.seek(position);
+      _currentPosition = position;
+    });
   }
 
   @override
@@ -490,41 +533,80 @@ class MpvAudioEngine extends AudioEngine {
   @override
   Future<void> setVolume(double volume) async {
     final clamped = volume.clamp(0.0, 1.0);
-    _volume = clamped;
+    final prevIgnore = _ignoreMpvVolumeUpdates;
     _ignoreMpvVolumeUpdates = true;
-    _volumeCtrl.add(_volume);
-    // player.setVolume()  →  mpv property `volume` (0–100 scale)
-    await _player!.setVolume((_volume * _fadeGain).clamp(0.0, 1.0) * 100.0);
+    try {
+      // player.setVolume()  →  mpv property `volume` (0–100 scale)
+      await _player!.setVolume((clamped * _fadeGain).clamp(0.0, 1.0) * 100.0);
+      _volume = clamped;
+      if (!_volumeCtrl.isClosed) _volumeCtrl.add(_volume);
+    } catch (e, st) {
+      _ignoreMpvVolumeUpdates = prevIgnore;
+      AppLogger.instance.warn('MpvAudioEngine', 'Failed setting volume to $clamped', e, st);
+      rethrow;
+    }
   }
 
   @override
   Future<void> setFadeGain(double gain) async {
     final clamped = gain.clamp(0.0, 1.0);
-    _fadeGain = clamped;
-    _ignoreMpvVolumeUpdates = true;
     final p = _player;
-    if (p == null) return;
-    await p.setVolume((_volume * _fadeGain).clamp(0.0, 1.0) * 100.0);
+    if (p == null) {
+      _fadeGain = clamped;
+      return;
+    }
+    final prevIgnore = _ignoreMpvVolumeUpdates;
+    _ignoreMpvVolumeUpdates = true;
+    try {
+      await p.setVolume((_volume * clamped).clamp(0.0, 1.0) * 100.0);
+      _fadeGain = clamped;
+    } catch (e, st) {
+      _ignoreMpvVolumeUpdates = prevIgnore;
+      AppLogger.instance.warn('MpvAudioEngine', 'Failed setting fade gain to $clamped', e, st);
+      rethrow;
+    }
   }
 
   @override
-  Future<void> setMuted(bool muted) async {
-    // player.setMute()  →  mpv property `mute`
-    await _player!.setMute(muted);
-  }
+  Future<void> setMuted(bool muted) =>
+      // player.setMute()  →  mpv property `mute`
+      _runNative('setting muted=$muted', () => _player!.setMute(muted));
 
   @override
-  Future<void> setSpeed(double speed) async {
-    // player.setRate()  →  mpv property `speed`
-    await _player!.setRate(speed);
-  }
+  Future<void> setSpeed(double speed) =>
+      // player.setRate()  →  mpv property `speed`
+      _runNative('setting speed=$speed', () => _player!.setRate(speed));
 
   // ── Gapless ─────────────────────────────────────────────────────────
 
   @override
-  Future<void> preloadNext(AudioSource? next) async {
+  Future<void> preloadNext(AudioSource? next) {
+    final gen = ++_preloadGen;
+    final prev = _activePreload;
+    final run = prev == null
+        ? _runPreloadNext(next, gen)
+        : prev.catchError((Object e, StackTrace st) {
+            AppLogger.instance.warn(
+              'MpvAudioEngine',
+              'Previous preload failed in serialization chain',
+              e,
+              st,
+            );
+          }).then((_) => _runPreloadNext(next, gen));
+    late final Future<void> tracked;
+    tracked = run.whenComplete(() {
+      if (identical(_activePreload, tracked)) {
+        _activePreload = null;
+      }
+    });
+    _activePreload = tracked;
+    return tracked;
+  }
+
+  Future<void> _runPreloadNext(AudioSource? next, int gen) async {
+    if (gen != _preloadGen) return;
     final p = _player;
-    if (p == null) return;
+    if (p == null || _currentUri == null) return;
 
     try {
       if (next == null) {
@@ -532,6 +614,7 @@ class MpvAudioEngine extends AudioEngine {
           await p.remove(_lastMpvPlaylistIndex + 1);
           _preloadedUri = null;
         }
+        if (gen != _preloadGen) return;
         // Disable prefetch  →  mpv property `prefetch-playlist=no`
         await p.setPrefetchPlaylist(false);
         return;
@@ -553,6 +636,7 @@ class MpvAudioEngine extends AudioEngine {
       }
       _preloadedUri = next.uri;
 
+      if (gen != _preloadGen) return;
       // Enable prefetch  →  mpv property `prefetch-playlist=yes`
       await p.setPrefetchPlaylist(true);
     } catch (e, st) {
@@ -565,11 +649,13 @@ class MpvAudioEngine extends AudioEngine {
         st,
       );
       _preloadedUri = null;
-      _errorCtrl.add(AudioError(
-        code: AudioErrorCode.engineFailure,
-        message: 'Could not preload the next track: $e',
-        isFatal: false,
-      ));
+      if (!_errorCtrl.isClosed) {
+        _errorCtrl.add(AudioError(
+          code: AudioErrorCode.engineFailure,
+          message: 'Could not preload the next track: $e',
+          isFatal: false,
+        ));
+      }
     }
   }
 
@@ -697,20 +783,23 @@ class MpvAudioEngine extends AudioEngine {
 
   @override
   Future<void> selectDevice(String id) async {
-    _selectedDeviceId = id;
     final match = _cachedDevices.where((d) => d.id == id).firstOrNull;
-    _wasSelectedDevicePresent = id == AudioDevice.auto.id || match != null;
-    _currentDevice = match ?? AudioDevice(id: id, name: id);
-    // player.setAudioDevice()  →  mpv property `audio-device`
-    await _player!.setAudioDevice(mpv.Device(name: id, description: ''));
+    await _runNative('selecting audio device $id', () async {
+      // player.setAudioDevice()  →  mpv property `audio-device`
+      await _player!.setAudioDevice(mpv.Device(name: id, description: ''));
+      _selectedDeviceId = id;
+      _wasSelectedDevicePresent = id == AudioDevice.auto.id || match != null;
+      _currentDevice = match ?? AudioDevice(id: id, name: id);
+    });
   }
 
   @override
-  Future<void> setExclusiveMode(bool enabled) async {
-    _exclusiveMode = enabled;
-    // player.setAudioExclusive()  →  mpv property `audio-exclusive`
-    await _player!.setAudioExclusive(enabled);
-  }
+  Future<void> setExclusiveMode(bool enabled) =>
+      _runNative('setting exclusiveMode=$enabled', () async {
+        // player.setAudioExclusive()  →  mpv property `audio-exclusive`
+        await _player!.setAudioExclusive(enabled);
+        _exclusiveMode = enabled;
+      });
 
   @override
   bool get isExclusiveMode => _exclusiveMode;
@@ -718,10 +807,11 @@ class MpvAudioEngine extends AudioEngine {
   // ── DSP: Equalizer ──────────────────────────────────────────────────
 
   @override
-  Future<void> setEqEnabled(bool enabled) async {
-    _eqEnabled = enabled;
-    await _applyEq();
-  }
+  Future<void> setEqEnabled(bool enabled) =>
+      _runNative('setting eqEnabled=$enabled', () async {
+        await _applyEq(enabled: enabled, gains: _eqGains, preamp: _preamp);
+        _eqEnabled = enabled;
+      });
 
   @override
   bool get isEqEnabled => _eqEnabled;
@@ -731,8 +821,14 @@ class MpvAudioEngine extends AudioEngine {
     if (gains.length != 10) {
       throw ArgumentError('Expected exactly 10 EQ gains, got ${gains.length}');
     }
-    _eqGains = gains.map((g) => g.clamp(-12.0, 12.0)).toList();
-    if (_eqEnabled) await _applyEq();
+    final clamped = gains.map((g) => g.clamp(-12.0, 12.0)).toList();
+    if (_eqEnabled) {
+      await _runNative(
+        'setting EQ gains',
+        () => _applyEq(enabled: true, gains: clamped, preamp: _preamp),
+      );
+    }
+    _eqGains = clamped;
   }
 
   @override
@@ -740,8 +836,14 @@ class MpvAudioEngine extends AudioEngine {
 
   @override
   Future<void> setPreamp(double preampDb) async {
-    _preamp = preampDb.clamp(-12.0, 12.0);
-    if (_eqEnabled) await _applyEq();
+    final clamped = preampDb.clamp(-12.0, 12.0);
+    if (_eqEnabled) {
+      await _runNative(
+        'setting EQ preamp=$clamped',
+        () => _applyEq(enabled: true, gains: _eqGains, preamp: clamped),
+      );
+    }
+    _preamp = clamped;
   }
 
   @override
@@ -755,8 +857,12 @@ class MpvAudioEngine extends AudioEngine {
   /// When positive band gains are used, reduces the preamp automatically so that
   /// the peak sum (preamp + maxPositiveGain) does not exceed 0.0 dBFS, avoiding
   /// digital distortion. When the EQ is disabled, volume gain is reset to 0.0 dB.
-  Future<void> _applyEq() async {
-    if (!_eqEnabled) {
+  Future<void> _applyEq({
+    required bool enabled,
+    required List<double> gains,
+    required double preamp,
+  }) async {
+    if (!enabled) {
       // Remove all audio effects and reset preamp volume gain to 0
       await _player!.setAudioEffects([]);
       await _player!.setVolumeGain(0.0);
@@ -767,12 +873,12 @@ class MpvAudioEngine extends AudioEngine {
 
     // Auto-protection against clipping:
     // If positive band gains are present, lower the preamp so (effectivePreamp + maxPositiveGain) <= 0.0 dB.
-    final maxPositiveGain = _eqGains.fold(0.0, (max, g) => g > max ? g : max);
+    final maxPositiveGain = gains.fold(0.0, (max, g) => g > max ? g : max);
     final double effectivePreamp;
-    if (maxPositiveGain > 0.0 && (_preamp + maxPositiveGain > 0.0)) {
+    if (maxPositiveGain > 0.0 && (preamp + maxPositiveGain > 0.0)) {
       effectivePreamp = -maxPositiveGain;
     } else {
-      effectivePreamp = _preamp;
+      effectivePreamp = preamp;
     }
 
     await _player!.setVolumeGain(effectivePreamp);
@@ -781,7 +887,7 @@ class MpvAudioEngine extends AudioEngine {
     for (var i = 0; i < 10; i++) {
       effects.add(mpv.EqualizerEffect(
         frequency: AudioEngine.eqFrequencies[i].toDouble(),
-        gain: _eqGains[i],
+        gain: gains[i],
         width: 1.0, // ~1 octave Q factor
       ));
     }
@@ -791,35 +897,38 @@ class MpvAudioEngine extends AudioEngine {
 
   // ── DSP: ReplayGain ─────────────────────────────────────────────────
 
-  @override
-  Future<void> setReplayGainMode(ReplayGainMode mode) async {
-    _replayGainMode = mode;
-    await _player!.setReplayGain(mpv.ReplayGainSettings(
-      mode: switch (mode) {
+  mpv.ReplayGain _toMpvReplayGain(ReplayGainMode mode) => switch (mode) {
         ReplayGainMode.off => mpv.ReplayGain.no,
         ReplayGainMode.track => mpv.ReplayGain.track,
         ReplayGainMode.album => mpv.ReplayGain.album,
-      },
-      preamp: _replayGainPreamp,
-    ));
-  }
+      };
+
+  @override
+  Future<void> setReplayGainMode(ReplayGainMode mode) =>
+      _runNative('setting ReplayGain mode=$mode', () async {
+        await _player!.setReplayGain(mpv.ReplayGainSettings(
+          mode: _toMpvReplayGain(mode),
+          preamp: _replayGainPreamp,
+        ));
+        _replayGainMode = mode;
+      });
 
   @override
   ReplayGainMode get replayGainMode => _replayGainMode;
 
   @override
   Future<void> setReplayGainPreamp(double preampDb) async {
-    _replayGainPreamp = preampDb.clamp(-24.0, 24.0);
+    final clamped = preampDb.clamp(-24.0, 24.0);
     if (_replayGainMode != ReplayGainMode.off) {
-      await _player!.setReplayGain(mpv.ReplayGainSettings(
-        mode: switch (_replayGainMode) {
-          ReplayGainMode.off => mpv.ReplayGain.no,
-          ReplayGainMode.track => mpv.ReplayGain.track,
-          ReplayGainMode.album => mpv.ReplayGain.album,
-        },
-        preamp: _replayGainPreamp,
-      ));
+      await _runNative(
+        'setting ReplayGain preamp=$clamped',
+        () => _player!.setReplayGain(mpv.ReplayGainSettings(
+          mode: _toMpvReplayGain(_replayGainMode),
+          preamp: clamped,
+        )),
+      );
     }
+    _replayGainPreamp = clamped;
   }
 
   @override

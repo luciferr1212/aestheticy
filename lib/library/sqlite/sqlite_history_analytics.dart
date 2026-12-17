@@ -4,6 +4,7 @@ library;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/library/history_models.dart';
+import 'package:aestheticy/library/migrations.dart';
 import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/sqlite/sqlite_row_mappers.dart';
@@ -257,28 +258,31 @@ class SqliteHistoryAnalytics {
         .toList();
   }
 
-  /// Returns daily UTC listening totals within `[start, end]` ordered by day.
+  /// Returns daily local listening totals within `[start, end]` ordered by day.
   Future<List<DailyListeningStat>> listeningMinutesPerDay(
     DateTime start,
     DateTime end, {
     bool countedOnly = false,
+    Duration? utcOffset,
   }) async {
     final u = _userSchema();
     final startMs = start.toUtc().millisecondsSinceEpoch;
     final endMs = end.toUtc().millisecondsSinceEpoch;
     final countedClause = countedOnly ? ' AND counted = 1' : '';
+    final tzModifier =
+        utcOffset == null ? 'localtime' : '${utcOffset.inSeconds} seconds';
 
     final rows = _db.select(
       '''
       SELECT
-        strftime('%Y-%m-%d', started_at_ms / 1000.0, 'unixepoch') AS date_key,
+        strftime('%Y-%m-%d', started_at_ms / 1000.0, 'unixepoch', ?) AS date_key,
         COALESCE(SUM(listened_ms), 0) AS total_listened_ms
       FROM $u.play_events
       WHERE started_at_ms >= ? AND started_at_ms <= ?$countedClause
       GROUP BY date_key
       ORDER BY date_key ASC;
       ''',
-      [startMs, endMs],
+      [tzModifier, startMs, endMs],
     );
 
     return rows
@@ -371,6 +375,9 @@ class SqliteHistoryAnalytics {
     if (limit <= 0) return const [];
     final u = _userSchema();
     final res = _playEventTrackResolution(u);
+    final cfg = SchemaMigrator.readSortConfig(_db);
+    final ignoreArticles = cfg.ignoreLeadingArticles ? 1 : 0;
+    final scriptName = cfg.scriptOrder.name;
 
     final rows = _db.select(
       '''
@@ -391,7 +398,7 @@ class SqliteHistoryAnalytics {
         FROM latest_track_play ltp
         INNER JOIN main.tracks t ON normalize_file_path(t.path) = ltp.resolved_path_key
         GROUP BY album_key
-        ORDER BY last_played_ms DESC, sort_key(sort_album_name) ASC
+        ORDER BY last_played_ms DESC, sort_key(sort_album_name, ?, ?) ASC
         LIMIT ?
       )
       SELECT
@@ -408,9 +415,9 @@ class SqliteHistoryAnalytics {
       INNER JOIN main.tracks t
         ON album_identity_key(t.album, t.album_artist, t.artist, t.path) = rak.album_key
       GROUP BY rak.album_key
-      ORDER BY MAX(rak.last_played_ms) DESC, sort_key(album_name) ASC;
+      ORDER BY MAX(rak.last_played_ms) DESC, sort_key(album_name, ?, ?) ASC;
       ''',
-      [limit],
+      [ignoreArticles, scriptName, limit, ignoreArticles, scriptName],
     );
     return rows.map(SqliteRowMappers.mapAlbum).toList();
   }
@@ -525,6 +532,7 @@ class SqliteHistoryAnalytics {
       }
     }
 
+    final cfg = SchemaMigrator.readSortConfig(_db);
     final sorted = byPath.values.toList()
       ..sort((a, b) {
         final timeCmp = b.lastPlayedMs.compareTo(a.lastPlayedMs);
@@ -535,7 +543,12 @@ class SqliteHistoryAnalytics {
         final bTitle = (b.track.title?.trim().isNotEmpty ?? false)
             ? b.track.title!.trim()
             : b.track.path;
-        return SortKey.compare(aTitle, bTitle);
+        return SortKey.compare(
+          aTitle,
+          bTitle,
+          ignoreLeadingArticles: cfg.ignoreLeadingArticles,
+          scriptOrder: cfg.scriptOrder,
+        );
       });
     return sorted.take(limit).map((e) => e.track).toList();
   }
@@ -587,6 +600,7 @@ class SqliteHistoryAnalytics {
   /// Returns albums ordered by latest track `added_at` descending.
   Future<List<AlbumSummary>> recentlyAddedAlbums({int limit = 8}) async {
     if (limit <= 0) return const [];
+    final cfg = SchemaMigrator.readSortConfig(_db);
     final rows = _db.select(
       '''
       SELECT
@@ -601,10 +615,10 @@ class SqliteHistoryAnalytics {
         MAX(added_at) AS latest_added_at
       FROM main.tracks
       GROUP BY album_key
-      ORDER BY latest_added_at DESC, sort_key(album_name) ASC
+      ORDER BY latest_added_at DESC, sort_key(album_name, ?, ?) ASC
       LIMIT ?;
       ''',
-      [limit],
+      [cfg.ignoreLeadingArticles ? 1 : 0, cfg.scriptOrder.name, limit],
     );
     return rows.map(SqliteRowMappers.mapAlbum).toList();
   }

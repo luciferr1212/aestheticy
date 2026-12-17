@@ -126,6 +126,16 @@ class SessionStore {
     writeToDiskSync();
   }
 
+  /// Updates the stored session and immediately flushes it to disk.
+  Future<void> saveAndFlush(SavedSession newSession) async {
+    _writeGeneration++;
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    _session = newSession;
+    await _writeToDisk();
+    await _writer?.flush();
+  }
+
   /// Synchronously writes session snapshot to disk atomically.
   void writeToDiskSync() {
     final writer = _getWriter();

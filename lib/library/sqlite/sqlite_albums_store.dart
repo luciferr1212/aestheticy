@@ -91,8 +91,16 @@ class SqliteAlbumsStore {
       }
     }
 
+    final cfg = SchemaMigrator.readSortConfig(_db);
     final result = seen.values.toList()
-      ..sort((a, b) => SortKey.compare(a.album, b.album));
+      ..sort(
+        (a, b) => SortKey.compare(
+          a.album,
+          b.album,
+          ignoreLeadingArticles: cfg.ignoreLeadingArticles,
+          scriptOrder: cfg.scriptOrder,
+        ),
+      );
     return result;
   }
 
@@ -100,6 +108,7 @@ class SqliteAlbumsStore {
     List<String> artistKeys,
   ) async {
     final u = _userSchema();
+    final cfg = SchemaMigrator.readSortConfig(_db);
     final placeholders = List.filled(artistKeys.length, '?').join(', ');
     final normalizedPlaceholders =
         List.filled(artistKeys.length, 'normalize_text(?)').join(', ');
@@ -140,7 +149,7 @@ class SqliteAlbumsStore {
           SELECT album_key FROM matching_album_keys
         )
       GROUP BY album_key
-      ORDER BY sort_key(album_name) ASC;
+      ORDER BY sort_key(album_name, ?, ?) ASC;
       ''',
       [
         ...artistKeys,
@@ -150,6 +159,8 @@ class SqliteAlbumsStore {
         ...artistKeys,
         ...artistKeys,
         ...artistKeys,
+        cfg.ignoreLeadingArticles ? 1 : 0,
+        cfg.scriptOrder.name,
       ],
     );
 
@@ -200,6 +211,7 @@ class SqliteAlbumsStore {
         terms.map((_) => "searchable LIKE ? ESCAPE '\\'").join(' AND ');
 
     final u = _userSchema();
+    final cfg = SchemaMigrator.readSortConfig(_db);
     final effectiveLimit = limit ?? 50;
     final sql = '''
       WITH album_rows AS (
@@ -251,7 +263,7 @@ class SqliteAlbumsStore {
         latest_added_at
       FROM searchable_albums
       WHERE $whereClauses
-      ORDER BY sort_key(album_name) ASC
+      ORDER BY sort_key(album_name, ?, ?) ASC
       LIMIT ?;
     ''';
 
@@ -259,6 +271,8 @@ class SqliteAlbumsStore {
     for (final t in terms) {
       params.add('%${SqliteRowMappers.escapeLike(t)}%');
     }
+    params.add(cfg.ignoreLeadingArticles ? 1 : 0);
+    params.add(cfg.scriptOrder.name);
     params.add(effectiveLimit);
 
     final rows = _db.select(sql, params);

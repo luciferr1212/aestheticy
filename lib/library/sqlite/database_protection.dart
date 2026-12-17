@@ -63,6 +63,15 @@ class DatabaseProtection {
   /// Filename pattern for automatic daily backups of `userdata.db`.
   static final RegExp backupFilePattern = RegExp(r'^userdata-(\d{8})\.db$');
 
+  /// Filename pattern for pre-migration backups of `userdata.db`.
+  static final RegExp preMigrationBackupFilePattern = RegExp(
+    r'^userdata-pre-.+\.db$',
+  );
+
+  static final RegExp _preMigrationStampPattern = RegExp(
+    r'(\d{8})-(\d{6})\.db$',
+  );
+
   /// Runs `PRAGMA quick_check` on a standalone SQLite file at [dbPath].
   ///
   /// When [verifyWritable] is `true`, also probes `BEGIN IMMEDIATE` +
@@ -412,8 +421,9 @@ class DatabaseProtection {
     }
   }
 
-  /// Returns the newest backup file matching `userdata-<yyyyMMdd>.db` in
-  /// [backupsUserDataDir] that passes `PRAGMA quick_check`.
+  /// Returns the newest valid backup file in [backupsUserDataDir] (matching
+  /// daily `userdata-<yyyyMMdd>.db` or pre-migration `userdata-pre-*.db`) that
+  /// passes `PRAGMA quick_check`.
   static File? findNewestValidBackup(
     Directory backupsUserDataDir, {
     AppLogger? logger,
@@ -421,14 +431,14 @@ class DatabaseProtection {
     final log = logger ?? AppLogger.instance;
     if (!backupsUserDataDir.existsSync()) return null;
 
-    final candidates = <({File file, String dateKey})>[];
+    final candidates = <({File file, DateTime timestamp})>[];
     try {
       for (final entity in backupsUserDataDir.listSync()) {
         if (entity is! File) continue;
         final name = p.basename(entity.path);
-        final match = backupFilePattern.firstMatch(name);
-        if (match != null) {
-          candidates.add((file: entity, dateKey: match.group(1)!));
+        final ts = _parseBackupTimestamp(name, entity);
+        if (ts != null) {
+          candidates.add((file: entity, timestamp: ts));
         }
       }
     } catch (e) {
@@ -436,7 +446,11 @@ class DatabaseProtection {
       return null;
     }
 
-    candidates.sort((a, b) => b.dateKey.compareTo(a.dateKey));
+    candidates.sort((a, b) {
+      final cmp = b.timestamp.compareTo(a.timestamp);
+      if (cmp != 0) return cmp;
+      return b.file.path.compareTo(a.file.path);
+    });
     for (final candidate in candidates) {
       final qc = checkFile(candidate.file.path);
       if (qc.status == QuickCheckStatus.ok) {
@@ -448,6 +462,51 @@ class DatabaseProtection {
       );
     }
     return null;
+  }
+
+  static DateTime? _parseBackupTimestamp(String fileName, File file) {
+    final dailyMatch = backupFilePattern.firstMatch(fileName);
+    if (dailyMatch != null) {
+      final d = dailyMatch.group(1)!;
+      return _parseYyyyMmDd(d);
+    }
+    if (preMigrationBackupFilePattern.hasMatch(fileName)) {
+      final stampMatch = _preMigrationStampPattern.firstMatch(fileName);
+      if (stampMatch != null) {
+        final d = stampMatch.group(1)!;
+        final t = stampMatch.group(2)!;
+        final date = _parseYyyyMmDd(d);
+        if (date != null) {
+          final hh = int.tryParse(t.substring(0, 2));
+          final mm = int.tryParse(t.substring(2, 4));
+          final ss = int.tryParse(t.substring(4, 6));
+          if (hh != null && mm != null && ss != null) {
+            return DateTime.utc(date.year, date.month, date.day, hh, mm, ss);
+          }
+        }
+      }
+      try {
+        return file.lastModifiedSync().toUtc();
+      } catch (e, st) {
+        AppLogger.instance.debug(
+          'Database',
+          'Failed reading backup mtime for $fileName',
+          e,
+          st,
+        );
+        return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+      }
+    }
+    return null;
+  }
+
+  static DateTime? _parseYyyyMmDd(String raw) {
+    if (raw.length != 8) return null;
+    final y = int.tryParse(raw.substring(0, 4));
+    final m = int.tryParse(raw.substring(4, 6));
+    final d = int.tryParse(raw.substring(6, 8));
+    if (y == null || m == null || d == null) return null;
+    return DateTime.utc(y, m, d);
   }
 
   /// Enables `WAL` journal mode and `synchronous=NORMAL` on file-backed

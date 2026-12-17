@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,10 +12,26 @@ import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
 import 'package:aestheticy/features/session/session_saver.dart';
 import 'package:aestheticy/features/session/session_store.dart';
+import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/platform/fake_platform_services.dart';
 import 'package:aestheticy/platform/tray_service.dart';
 import 'package:aestheticy/ui/settings/settings_store.dart';
 import '../../library/fake_library_repository.dart';
+
+class _GatedPlayRepository extends FakeLibraryRepository {
+  Completer<void>? insertGate;
+  final List<PlayEvent> recordedEvents = [];
+
+  @override
+  Future<int> insertPlayEvent(PlayEvent e) async {
+    if (insertGate != null) {
+      await insertGate!.future;
+    }
+    final id = recordedEvents.length + 1;
+    recordedEvents.add(e.copyWith(id: id));
+    return id;
+  }
+}
 
 void main() {
   group('AppShutdownCoordinator Tests', () {
@@ -156,6 +173,77 @@ void main() {
       expect(fakeMediaSession.calls, contains('disable'));
       expect(fakeTrayService.calls, contains('hide'));
       expect(testCoordinator.hasShutdown, isTrue);
+    });
+
+    test('A12: shutdown awaits PlayRecorder final flush before completing and logs on timeout', () async {
+      final gatedRepo = _GatedPlayRepository();
+      final gate = Completer<void>();
+      gatedRepo.insertGate = gate;
+
+      var now = DateTime.utc(2026, 11, 26, 12, 0, 0);
+      final gatedRecorder = PlayRecorder(
+        controller: controller,
+        repository: gatedRepo,
+        clock: () => now,
+      );
+
+      await controller.playQueue([
+        const AudioSource('file:///music/flush_test.mp3', extras: {'durationMs': '120000'}),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      now = now.add(const Duration(seconds: 20));
+
+      final coordinator = AppShutdownCoordinator(
+        sessionSaver: sessionSaver,
+        playRecorder: gatedRecorder,
+        settingsStore: settingsStore,
+        logger: AppLogger(customSink: StringBuffer()),
+        mediaSessionService: fakeMediaSession,
+        sleepInhibitor: fakeSleepInhibitor,
+        trayService: fakeTrayService,
+      );
+
+      var shutdownDone = false;
+      final shutdownFuture = coordinator.shutdown().then((_) {
+        shutdownDone = true;
+      });
+
+      await pumpEventQueue();
+      expect(shutdownDone, isFalse);
+      expect(gatedRepo.recordedEvents, isEmpty);
+
+      gate.complete();
+      await shutdownFuture;
+      expect(shutdownDone, isTrue);
+      expect(gatedRepo.recordedEvents, hasLength(1));
+      expect(gatedRepo.recordedEvents.first.listenedMs, equals(20000));
+
+      // Verify timeout logs warning when flush exceeds bounded stepTimeout.
+      final neverRepo = _GatedPlayRepository()..insertGate = Completer<void>();
+      final stuckRecorder = PlayRecorder(
+        controller: controller,
+        repository: neverRepo,
+        clock: () => now,
+      );
+      await controller.playQueue([
+        const AudioSource('file:///music/stuck_test.mp3', extras: {'durationMs': '120000'}),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      now = now.add(const Duration(seconds: 20));
+
+      final timeoutLog = StringBuffer();
+      final timeoutCoordinator = AppShutdownCoordinator(
+        sessionSaver: sessionSaver,
+        playRecorder: stuckRecorder,
+        settingsStore: settingsStore,
+        logger: AppLogger(customSink: timeoutLog),
+        mediaSessionService: fakeMediaSession,
+        sleepInhibitor: fakeSleepInhibitor,
+        trayService: fakeTrayService,
+        stepTimeout: const Duration(milliseconds: 20),
+      );
+      await timeoutCoordinator.shutdown();
+      expect(timeoutLog.toString(), contains('Step 2 (play recorder) timed out after 20ms'));
     });
   });
 }

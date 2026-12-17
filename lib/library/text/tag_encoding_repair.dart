@@ -72,6 +72,33 @@ class TagEncodingRepair {
     0x0178: 0x9F, // Ÿ
   };
 
+  /// Common high-frequency Arabic letters required as evidence in CP1256 repair:
+  /// ا ل ي م ن و ه ر ب ت ك د ع س ح ف ق ة ى.
+  static const Set<int> _commonArabicLetters = {
+    0x0627, // ا
+    0x0644, // ل
+    0x064A, // ي
+    0x0645, // م
+    0x0646, // ن
+    0x0648, // و
+    0x0647, // ه
+    0x0631, // ر
+    0x0628, // ب
+    0x062A, // ت
+    0x0643, // ك
+    0x062F, // د
+    0x0639, // ع
+    0x0633, // س
+    0x062D, // ح
+    0x0641, // ف
+    0x0642, // ق
+    0x0629, // ة
+    0x0649, // ى
+  };
+
+  /// Minimum fraction of decoded Arabic letters that must belong to [_commonArabicLetters].
+  static const double _minCommonArabicRatio = 0.35;
+
   /// Attempts to repair [raw] tag text if it matches UTF-8 mojibake or
   /// Windows-1256 bytes decoded as Latin-1 / Windows-1252.
   static RepairResult tryRepair(String raw) {
@@ -84,6 +111,9 @@ class TagEncodingRepair {
     var currentHighRun = 0;
     var maxHighRun = 0;
     var asciiLetterCount = 0;
+    var tokenHasAsciiLetter = false;
+    var tokenHasHighByte = false;
+    var hasMixedLatinHighToken = false;
 
     for (final unit in raw.codeUnits) {
       int? byteValue;
@@ -100,26 +130,37 @@ class TagEncodingRepair {
       }
 
       bytes.add(byteValue);
+      if (_isTokenSeparatorByte(byteValue)) {
+        tokenHasAsciiLetter = false;
+        tokenHasHighByte = false;
+      }
+
       if (byteValue >= 0x80) {
         highByteCount++;
         currentHighRun++;
         if (currentHighRun > maxHighRun) {
           maxHighRun = currentHighRun;
         }
+        tokenHasHighByte = true;
       } else {
         currentHighRun = 0;
-        if ((byteValue >= 0x41 && byteValue <= 0x5A) ||
-            (byteValue >= 0x61 && byteValue <= 0x7A)) {
+        if (_isAsciiLetter(byteValue)) {
           asciiLetterCount++;
+          tokenHasAsciiLetter = true;
         }
+      }
+
+      if (tokenHasAsciiLetter && tokenHasHighByte) {
+        hasMixedLatinHighToken = true;
       }
     }
 
-    if (highByteCount < 3) {
+    // Strict UTF-8 check runs whenever >= 2 high bytes exist (e.g. "CafÃ©", "Ã©").
+    if (highByteCount < 2) {
       return RepairResult(text: raw, kind: RepairKind.none);
     }
 
-    // 1. Strict UTF-8 check first (handles "Ã©", "Ã¨", and UTF-8 Arabic read as Latin-1).
+    // 1. Strict UTF-8 check first (handles "Ã©", "CafÃ©", and UTF-8 Arabic read as Latin-1).
     if (_isValidStrictUtf8(bytes)) {
       final decoded = utf8.decode(bytes, allowMalformed: false);
       if (decoded != raw && _containsNonAscii(decoded)) {
@@ -127,11 +168,15 @@ class TagEncodingRepair {
       }
     }
 
-    // 2. CP1256 -> Unicode check.
-    // Guard against Western European strings that happen to have >= 3 isolated
-    // accented characters (e.g. "Beyoncé & Mötley Crüe", French/German/Spanish titles):
-    // genuine CP1256 Arabic words produce runs of consecutive high bytes (>= 2),
-    // and mixed Latin + Arabic tags still contain solid Arabic word runs (>= 3).
+    // 2. CP1256 -> Unicode check (requires >= 3 high bytes).
+    // Guard against Western/Nordic strings ("ÆØÅ", "Täällä", "Beyoncé", "Mötley Crüe"):
+    // - reject any word/token mixing ASCII Latin letters with high bytes;
+    // - require runs of >= 2 consecutive high bytes;
+    // - require >= 2 decoded Arabic letters with >= 35% from common Arabic letters;
+    // - reject decoded CP1256 outputs that yield Latin letters.
+    if (highByteCount < 3 || hasMixedLatinHighToken) {
+      return RepairResult(text: raw, kind: RepairKind.none);
+    }
     if (maxHighRun < 2) {
       return RepairResult(text: raw, kind: RepairKind.none);
     }
@@ -142,10 +187,16 @@ class TagEncodingRepair {
     final mappedCodes = <int>[];
     var nonAsciiNonSpace = 0;
     var arabicChars = 0;
+    var arabicLetters = 0;
+    var commonArabicLetters = 0;
 
     for (final byte in bytes) {
       final codePoint = byte < 0x80 ? byte : kCp1256HighBytes[byte - 0x80];
       if (codePoint == 0xFFFD) {
+        return RepairResult(text: raw, kind: RepairKind.none);
+      }
+      // Reject high bytes that decode to Latin letters (e.g. é, ü, ç, Œ).
+      if (byte >= 0x80 && _isLatinLetterCodePoint(codePoint)) {
         return RepairResult(text: raw, kind: RepairKind.none);
       }
       mappedCodes.add(codePoint);
@@ -153,11 +204,21 @@ class TagEncodingRepair {
         nonAsciiNonSpace++;
         if (codePoint >= 0x0600 && codePoint <= 0x06FF) {
           arabicChars++;
+          if (_isArabicLetter(codePoint)) {
+            arabicLetters++;
+            if (_commonArabicLetters.contains(codePoint)) {
+              commonArabicLetters++;
+            }
+          }
         }
       }
     }
 
     if (nonAsciiNonSpace == 0 || (arabicChars / nonAsciiNonSpace) < 0.70) {
+      return RepairResult(text: raw, kind: RepairKind.none);
+    }
+    if (arabicLetters < 2 ||
+        (commonArabicLetters / arabicLetters) < _minCommonArabicRatio) {
       return RepairResult(text: raw, kind: RepairKind.none);
     }
 
@@ -166,6 +227,26 @@ class TagEncodingRepair {
       kind: RepairKind.cp1256,
     );
   }
+
+  static bool _isAsciiLetter(int b) =>
+      (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A);
+
+  static bool _isTokenSeparatorByte(int b) {
+    if (b <= 0x20) return true;
+    if (b >= 0x21 && b <= 0x2F) return true;
+    if (b >= 0x3A && b <= 0x40) return true;
+    if (b >= 0x5B && b <= 0x60) return true;
+    if (b >= 0x7B && b <= 0x7E) return true;
+    return false;
+  }
+
+  static bool _isLatinLetterCodePoint(int cp) =>
+      (cp >= 0x00C0 && cp <= 0x024F && cp != 0x00D7 && cp != 0x00F7);
+
+  static bool _isArabicLetter(int cp) =>
+      (cp >= 0x0621 && cp <= 0x063A) ||
+      (cp >= 0x0641 && cp <= 0x064A) ||
+      (cp >= 0x066E && cp <= 0x06D3);
 
   /// Validates [bytes] strictly per RFC 3629 UTF-8 without throwing exceptions.
   static bool _isValidStrictUtf8(List<int> bytes) {
