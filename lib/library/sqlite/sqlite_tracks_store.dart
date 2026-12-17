@@ -1,5 +1,6 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import 'package:aestheticy/core/result.dart';
 import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/file_path_utils.dart';
 import 'package:aestheticy/library/migrations.dart';
@@ -20,21 +21,36 @@ class SqliteTracksStore {
   }) : _userSchema = userSchema ?? (() => 'userdata');
 
   Future<LibraryFolder> addFolder(String path) async {
-    final existing = _db.select(
-      'SELECT id, path, last_scan_at FROM main.folders WHERE path = ? LIMIT 1;',
-      [path],
+    final existingRows = _db.select(
+      'SELECT id, path, last_scan_at FROM main.folders;',
     );
 
-    if (existing.isNotEmpty) {
-      final row = existing.first;
-      final scanAtMs = row['last_scan_at'] as int?;
-      return LibraryFolder(
-        id: row['id'] as int,
-        path: row['path'] as String,
-        lastScanAt: scanAtMs != null
-            ? DateTime.fromMillisecondsSinceEpoch(scanAtMs, isUtc: true)
-            : null,
-      );
+    for (final row in existingRows) {
+      final existingPath = row['path'] as String;
+      final relation = FilePathUtils.folderRelation(path, existingPath);
+      switch (relation) {
+        case FolderPathRelation.duplicate:
+          final scanAtMs = row['last_scan_at'] as int?;
+          return LibraryFolder(
+            id: row['id'] as int,
+            path: existingPath,
+            lastScanAt: scanAtMs != null
+                ? DateTime.fromMillisecondsSinceEpoch(scanAtMs, isUtc: true)
+                : null,
+          );
+        case FolderPathRelation.insideExisting:
+          throw const ValidationFailure(
+            code: 'folder_inside_existing',
+            messageKey: 'error.folderInsideExisting',
+          );
+        case FolderPathRelation.containsExisting:
+          throw const ValidationFailure(
+            code: 'folder_contains_existing',
+            messageKey: 'error.folderContainsExisting',
+          );
+        case FolderPathRelation.unrelated:
+          break;
+      }
     }
 
     _db.execute('INSERT INTO main.folders (path) VALUES (?);', [path]);
@@ -114,6 +130,31 @@ class SqliteTracksStore {
 
     _db.execute('BEGIN IMMEDIATE TRANSACTION;');
     try {
+      final folderIds = tracks.map((t) => t.folderId).toSet();
+      final existingFolderIds = <int>{};
+      for (final fid in folderIds) {
+        final rows = _db.select(
+          'SELECT id FROM main.folders WHERE id = ? LIMIT 1;',
+          [fid],
+        );
+        if (rows.isNotEmpty) {
+          existingFolderIds.add(fid);
+        }
+      }
+      final validTracks =
+          tracks.where((t) => existingFolderIds.contains(t.folderId)).toList();
+      if (validTracks.length < tracks.length) {
+        final missingIds = folderIds.difference(existingFolderIds);
+        AppLogger.instance.warn(
+          'TracksStore',
+          'Skipping upsert of ${tracks.length - validTracks.length} track(s) for removed folder(s): $missingIds',
+        );
+      }
+      if (validTracks.isEmpty) {
+        _db.execute('COMMIT;');
+        return;
+      }
+
       final stmt = _db.prepare('''
         INSERT INTO main.tracks (
           path, folder_id, title, artist, album_artist, album,
@@ -144,7 +185,7 @@ class SqliteTracksStore {
           album_sort_key = excluded.album_sort_key;
       ''');
 
-      for (final track in tracks) {
+      for (final track in validTracks) {
         final searchText = TextNormalizer.normalizeForSearch(
           '${track.title ?? ''} ${track.artist ?? ''} ${track.album ?? ''} ${track.albumArtist ?? ''}',
         );

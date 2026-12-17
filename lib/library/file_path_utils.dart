@@ -6,6 +6,21 @@ import 'package:path/path.dart' as p;
 
 import '../diagnostics/app_logger.dart';
 
+/// Relationship between a candidate library folder root and an existing root.
+enum FolderPathRelation {
+  /// Neither folder contains or duplicates the other.
+  unrelated,
+
+  /// Candidate refers to the exact same canonical folder root as existing.
+  duplicate,
+
+  /// Candidate is a subfolder inside the existing folder root.
+  insideExisting,
+
+  /// Candidate is a parent folder containing the existing folder root.
+  containsExisting,
+}
+
 /// Pure utilities for converting between `file://` URIs and filesystem paths.
 abstract final class FilePathUtils {
   /// Returns `true` when [value] uses Windows drive/UNC syntax or backslashes.
@@ -84,10 +99,21 @@ abstract final class FilePathUtils {
   }
 
   /// Produces a canonical comparison key for [raw] (accepting plain Windows,
-  /// POSIX, or `file://` URI inputs) so equivalent paths compare equal.
+  /// POSIX, extended-length `\\?\` paths, or `file://` URI inputs) so
+  /// equivalent paths compare equal.
   static String canonicalKey(String raw) {
-    final plain = fromUriOrPath(raw);
+    var plain = fromUriOrPath(raw);
     if (plain.isEmpty) return '';
+
+    // Normalize Windows extended-length prefixes:
+    //   \\?\UNC\server\share\... -> //server/share/...
+    //   \\?\D:\Music\...         -> D:\Music\...
+    final lowerPlain = plain.toLowerCase();
+    if (lowerPlain.startsWith(r'\\?\unc\') || lowerPlain.startsWith('//?/unc/')) {
+      plain = '//${plain.substring(8)}';
+    } else if (plain.startsWith(r'\\?\') || plain.startsWith('//?/')) {
+      plain = plain.substring(4);
+    }
 
     final isUnc = plain.startsWith(r'\\') || plain.startsWith('//');
     var unified = plain.replaceAll(r'\', '/');
@@ -98,14 +124,51 @@ abstract final class FilePathUtils {
 
     if (isUnc) {
       final withoutPrefix = unified.replaceFirst(RegExp(r'^/+'), '');
-      final normalized = p.posix.normalize(withoutPrefix);
+      var normalized = p.posix.normalize(withoutPrefix);
+      if (normalized.length > 1 && normalized.endsWith('/')) {
+        normalized = normalized.substring(0, normalized.length - 1);
+      }
       return '//$normalized'.toLowerCase();
     }
 
-    final normalized = p.posix.normalize(unified);
+    var normalized = p.posix.normalize(unified);
+    if (normalized.length > 1 && normalized.endsWith('/')) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
     if (RegExp(r'^[a-zA-Z]:(/|$)').hasMatch(normalized)) {
       return normalized.toLowerCase();
     }
     return normalized;
+  }
+
+  /// Compares [candidatePath] against an [existingPath] using [canonicalKey]
+  /// to detect exact duplicates or parent/child folder overlap without
+  /// confusing sibling prefixes (e.g. `D:\Music` vs `D:\Music2`).
+  static FolderPathRelation folderRelation(
+    String candidatePath,
+    String existingPath,
+  ) {
+    final candidateKey = canonicalKey(candidatePath);
+    final existingKey = canonicalKey(existingPath);
+    if (candidateKey.isEmpty || existingKey.isEmpty) {
+      return FolderPathRelation.unrelated;
+    }
+    if (candidateKey == existingKey) {
+      return FolderPathRelation.duplicate;
+    }
+    if (_isSubpath(candidateKey, existingKey)) {
+      return FolderPathRelation.insideExisting;
+    }
+    if (_isSubpath(existingKey, candidateKey)) {
+      return FolderPathRelation.containsExisting;
+    }
+    return FolderPathRelation.unrelated;
+  }
+
+  static bool _isSubpath(String childKey, String parentKey) {
+    if (parentKey == '/') {
+      return childKey.startsWith('/') && childKey.length > 1;
+    }
+    return childKey.startsWith('$parentKey/');
   }
 }

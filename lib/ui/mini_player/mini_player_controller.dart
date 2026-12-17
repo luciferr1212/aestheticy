@@ -32,6 +32,7 @@ class MiniPlayerController extends ChangeNotifier {
   bool? _desiredMini;
   bool _resizePending = false;
   bool _isTransitioning = false;
+  Future<void>? _restoreForCloseFuture;
   final List<Completer<void>> _transitionWaiters = [];
 
   /// Target window size in logical pixels for wide mini layout.
@@ -246,12 +247,26 @@ class MiniPlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Restores normal window frame if the app is closing or hiding while in mini mode.
+  /// Hides the window first and then restores the normal window frame
+  /// off-screen when closing or hiding from mini mode, preventing a visible
+  /// flash of the full desktop frame. Idempotent and re-entrancy safe.
   Future<void> restoreFrameForClose() {
-    if (_mode == MiniPlayerMode.mini || _desiredMini == true) {
-      return exit();
+    final inFlight = _restoreForCloseFuture;
+    if (inFlight != null) return inFlight;
+    if (_mode != MiniPlayerMode.mini && _desiredMini != true) {
+      return Future<void>.value();
     }
-    return Future<void>.value();
+    final future = () async {
+      await windowService.hide();
+      await exit();
+    }();
+    _restoreForCloseFuture = future;
+    future.whenComplete(() {
+      if (identical(_restoreForCloseFuture, future)) {
+        _restoreForCloseFuture = null;
+      }
+    });
+    return future;
   }
 
   /// Toggles always-on-top pinning state live.

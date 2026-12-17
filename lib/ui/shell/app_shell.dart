@@ -109,6 +109,12 @@ class AppShell extends StatefulWidget {
   /// Optional startup database integrity/recovery report.
   final DatabaseStartupReport? startupReport;
 
+  /// Whether [startupReport] has already been handled during this app launch.
+  final bool startupReportHandled;
+
+  /// Callback invoked once [startupReport] is handled so remounts never re-run it.
+  final VoidCallback? onStartupReportHandled;
+
   /// Optional callback to open the logs folder from the safe read-only banner.
   final VoidCallback? onOpenLogsFolder;
 
@@ -152,6 +158,8 @@ class AppShell extends StatefulWidget {
     this.dataCache,
     this.sidePanelController,
     this.startupReport,
+    this.startupReportHandled = false,
+    this.onStartupReportHandled,
     this.onOpenLogsFolder,
     this.onOpenBackupsFolder,
     this.sessionStore,
@@ -225,7 +233,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     _userCollections = widget.userCollections ??
         UserCollections(repository: widget.repository);
-    _userCollections.onReadOnlyBlocked ??= _showReadOnlyBlockedNotice;
+    _userCollections.onReadOnlyBlocked = _showReadOnlyBlockedNotice;
     if (!_userCollections.isLoaded) {
       _userCollections.init();
     }
@@ -283,9 +291,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _handleStartupReport() {
-    if (!mounted) return;
+    if (!mounted || widget.startupReportHandled) return;
     final report = widget.startupReport;
     if (report == null) return;
+    widget.onStartupReportHandled?.call();
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (report.libraryRecreatedAfterCorruption) {
       messenger?.showSnackBar(
@@ -326,6 +335,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       onToggleFullScreen: widget.navigator.toggleFullScreen,
       onEnterMiniPlayer: widget.miniPlayerController?.enter,
       onShowShortcutsCheatSheet: _openShortcutsCheatSheet,
+      isModalOpen: () => mounted && ModalRoute.of(context)?.isCurrent == false,
       isShortcutsCheatSheetOpen: () => _shortcutsDialogOpen,
       onNavigateBack: () {
         if (widget.navigator.canGoBack) {
@@ -368,6 +378,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _playbackKeysHandler.dispose();
+    if (_userCollections.onReadOnlyBlocked == _showReadOnlyBlockedNotice) {
+      _userCollections.onReadOnlyBlocked = null;
+    }
     if (_createdLyricsControllerLocally) {
       _lyricsController.dispose();
     }

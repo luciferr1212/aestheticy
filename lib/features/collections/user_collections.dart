@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/result.dart';
 import '../../diagnostics/app_logger.dart';
+import '../../library/file_path_utils.dart';
 import '../../library/library_repository.dart';
 import '../../library/models.dart';
 import '../../library/user_data_access_mode.dart';
@@ -44,14 +45,16 @@ class UserCollections extends ChangeNotifier {
   /// Whether collections data has finished loading from [repository].
   bool get isLoaded => _loaded;
 
+  static String _pathKey(String path) => FilePathUtils.canonicalKey(path);
+
   /// Synchronously returns whether track at [path] is a favorite.
-  bool isFavorite(String path) => _favorites.contains(path);
+  bool isFavorite(String path) => _favorites.contains(_pathKey(path));
 
   /// Synchronously returns the list of all favorite tracks, newest first.
   List<Track> get favoriteTracks => List.unmodifiable(_favoriteTracks);
 
   /// Synchronously returns star rating (1..5) for track at [path], or 0 if unrated.
-  int ratingOf(String path) => _ratings[path] ?? 0;
+  int ratingOf(String path) => _ratings[_pathKey(path)] ?? 0;
 
   /// Synchronously returns all playlist summaries.
   List<PlaylistSummary> get playlists => List.unmodifiable(_playlists);
@@ -73,7 +76,7 @@ class UserCollections extends ChangeNotifier {
     _favoriteTracks.clear();
     _favoriteTracks.addAll(favorites);
     _favorites.clear();
-    _favorites.addAll(favorites.map((t) => t.path));
+    _favorites.addAll(favorites.map((t) => _pathKey(t.path)));
     _loaded = true;
     notifyListeners();
   }
@@ -92,10 +95,12 @@ class UserCollections extends ChangeNotifier {
       _favoriteTracks.addAll(favTracks);
 
       _favorites.clear();
-      _favorites.addAll(favPaths);
+      _favorites.addAll(favPaths.map(_pathKey));
 
       _ratings.clear();
-      _ratings.addAll(rates);
+      for (final entry in rates.entries) {
+        _ratings[_pathKey(entry.key)] = entry.value;
+      }
 
       _playlists = pls;
       _smartPlaylists = smart;
@@ -114,7 +119,8 @@ class UserCollections extends ChangeNotifier {
 
   /// Optimistically toggles favorite status for [path]. Reverts on repository failure.
   Future<void> toggleFavorite(String path, {Track? track}) async {
-    final wasFavorite = _favorites.contains(path);
+    final key = _pathKey(path);
+    final wasFavorite = _favorites.contains(key);
     final targetState = !wasFavorite;
 
     Track? removedTrack;
@@ -122,7 +128,7 @@ class UserCollections extends ChangeNotifier {
 
     // Optimistic update
     if (targetState) {
-      _favorites.add(path);
+      _favorites.add(key);
       final effectiveTrack = track ??
           Track(
             folderId: 0,
@@ -133,11 +139,11 @@ class UserCollections extends ChangeNotifier {
             sizeBytes: 0,
             addedAt: DateTime.now(),
           );
-      _favoriteTracks.removeWhere((t) => t.path == path);
+      _favoriteTracks.removeWhere((t) => _pathKey(t.path) == key);
       _favoriteTracks.insert(0, effectiveTrack);
     } else {
-      _favorites.remove(path);
-      removedIndex = _favoriteTracks.indexWhere((t) => t.path == path);
+      _favorites.remove(key);
+      removedIndex = _favoriteTracks.indexWhere((t) => _pathKey(t.path) == key);
       if (removedIndex >= 0) {
         removedTrack = _favoriteTracks.removeAt(removedIndex);
       }
@@ -148,9 +154,9 @@ class UserCollections extends ChangeNotifier {
       await repository.setFavorite(path, targetState);
       if (targetState && track == null) {
         final favs = await repository.favoriteTracks();
-        final match = favs.where((t) => t.path == path).firstOrNull;
-        if (match != null && _favorites.contains(path)) {
-          final idx = _favoriteTracks.indexWhere((t) => t.path == path);
+        final match = favs.where((t) => _pathKey(t.path) == key).firstOrNull;
+        if (match != null && _favorites.contains(key)) {
+          final idx = _favoriteTracks.indexWhere((t) => _pathKey(t.path) == key);
           if (idx != -1) {
             _favoriteTracks[idx] = match;
             notifyListeners();
@@ -161,7 +167,7 @@ class UserCollections extends ChangeNotifier {
     } catch (e, st) {
       // Revert optimistic update
       if (wasFavorite) {
-        _favorites.add(path);
+        _favorites.add(key);
         if (removedTrack != null) {
           final insertIndex = (removedIndex != null &&
                   removedIndex >= 0 &&
@@ -171,8 +177,8 @@ class UserCollections extends ChangeNotifier {
           _favoriteTracks.insert(insertIndex, removedTrack);
         }
       } else {
-        _favorites.remove(path);
-        _favoriteTracks.removeWhere((t) => t.path == path);
+        _favorites.remove(key);
+        _favoriteTracks.removeWhere((t) => _pathKey(t.path) == key);
       }
       notifyListeners();
 
@@ -205,13 +211,14 @@ class UserCollections extends ChangeNotifier {
 
   /// Optimistically sets star rating for [path]. Reverts on repository failure.
   Future<void> setRating(String path, int stars) async {
-    final oldStars = _ratings[path] ?? 0;
+    final key = _pathKey(path);
+    final oldStars = _ratings[key] ?? 0;
 
     // Optimistic update
     if (stars == 0) {
-      _ratings.remove(path);
+      _ratings.remove(key);
     } else {
-      _ratings[path] = stars;
+      _ratings[key] = stars;
     }
     notifyListeners();
 
@@ -221,9 +228,9 @@ class UserCollections extends ChangeNotifier {
     } catch (e, st) {
       // Revert optimistic update
       if (oldStars == 0) {
-        _ratings.remove(path);
+        _ratings.remove(key);
       } else {
-        _ratings[path] = oldStars;
+        _ratings[key] = oldStars;
       }
       notifyListeners();
 
@@ -581,10 +588,15 @@ class UserCollections extends ChangeNotifier {
       final pls = await repository.listPlaylists();
       final smart = await repository.listSmartPlaylists();
 
+      final favKeys = favPaths.map(_pathKey).toSet();
+      final rateMap = <String, int>{
+        for (final entry in rates.entries) _pathKey(entry.key): entry.value,
+      };
+
       final changed = !_loaded ||
           !listEquals(_favoriteTracks, favTracks) ||
-          !setEquals(_favorites, favPaths) ||
-          !mapEquals(_ratings, rates) ||
+          !setEquals(_favorites, favKeys) ||
+          !mapEquals(_ratings, rateMap) ||
           !listEquals(_playlists, pls) ||
           !_smartListsEqual(_smartPlaylists, smart);
 
@@ -593,10 +605,10 @@ class UserCollections extends ChangeNotifier {
         ..addAll(favTracks);
       _favorites
         ..clear()
-        ..addAll(favPaths);
+        ..addAll(favKeys);
       _ratings
         ..clear()
-        ..addAll(rates);
+        ..addAll(rateMap);
       _playlists = pls;
       _smartPlaylists = smart;
       _loaded = true;

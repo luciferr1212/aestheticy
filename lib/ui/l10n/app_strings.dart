@@ -733,6 +733,17 @@ abstract final class AppStrings {
     'error.settingsSaveFailed': 'Could not save settings to disk.',
     'error.userDataActionFailed': 'Could not save changes to your library data.',
     'error.folderAddFailed': 'Could not add the music folder.',
+    'error.folderAlreadyAdded': 'This folder is already in your library.',
+    'error.folderInsideExisting':
+        'This folder is already covered by an existing library folder.',
+    'error.folderContainsExisting':
+        'This folder contains an existing library folder. Remove the subfolder first.',
+    'startup.fatalTitle': 'Aestheticy could not start',
+    'startup.fatalBody':
+        'An unexpected error prevented Aestheticy from starting. Copy the details below to report the issue:',
+    'startup.copyDetails': 'Copy details',
+    'startup.detailsCopied': 'Details copied to clipboard.',
+    'startup.closeApp': 'Close',
     'stats.title': 'Listening stats',
     'stats.range.week': 'This week',
     'stats.range.month': 'This month',
@@ -1679,6 +1690,17 @@ abstract final class AppStrings {
     'error.settingsSaveFailed': 'تعذّر حفظ الإعدادات على القرص.',
     'error.userDataActionFailed': 'تعذّر حفظ التغييرات في بيانات المكتبة.',
     'error.folderAddFailed': 'تعذّر إضافة مجلد الموسيقى.',
+    'error.folderAlreadyAdded': 'هذا المجلد مضاف بالفعل إلى مكتبتك.',
+    'error.folderInsideExisting':
+        'هذا المجلد مشمول بالفعل ضمن مجلد مكتبة موجود.',
+    'error.folderContainsExisting':
+        'يحتوي هذا المجلد على مجلد مكتبة موجود. أزل المجلد الفرعي أولاً.',
+    'startup.fatalTitle': 'تعذّر تشغيل Aestheticy',
+    'startup.fatalBody':
+        'حدث خطأ غير متوقع منع تشغيل Aestheticy. انسخ التفاصيل أدناه للإبلاغ عن المشكلة:',
+    'startup.copyDetails': 'نسخ التفاصيل',
+    'startup.detailsCopied': 'تم نسخ التفاصيل إلى الحافظة.',
+    'startup.closeApp': 'إغلاق',
     'stats.title': 'إحصائيات الاستماع',
     'stats.range.week': 'هذا الأسبوع',
     'stats.range.month': 'هذا الشهر',

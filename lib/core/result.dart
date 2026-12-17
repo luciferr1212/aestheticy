@@ -241,3 +241,15 @@ final class PlatformFailure extends AppError {
     super.stackTrace,
   });
 }
+
+/// Domain or user-input validation failure (e.g., duplicate or overlapping folder).
+final class ValidationFailure extends AppError {
+  /// Creates a [ValidationFailure].
+  const ValidationFailure({
+    super.code = 'validation_failure',
+    required super.messageKey,
+    super.messageArgs,
+    super.cause,
+    super.stackTrace,
+  });
+}

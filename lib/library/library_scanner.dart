@@ -313,6 +313,18 @@ class LibraryScanner {
         if (message is _WorkerControlPortMessage) {
           _workerControlPort = message.controlPort;
         } else if (message is _BatchMessage) {
+          // Guard against inserting tracks for a folder that was removed mid-scan.
+          final folderStillExists = (await repository.listFolders())
+              .any((f) => f.id == folderId);
+          if (!folderStillExists) {
+            AppLogger.instance.warn(
+              'LibraryScanner',
+              'Stopping scan batch insert for removed folder id=$folderId',
+            );
+            _isCancelled = true;
+            break;
+          }
+
           // Build Track models and batch upsert in one transaction.
           final tracks = message.items.map((item) {
             return Track(
@@ -362,6 +374,17 @@ class LibraryScanner {
           );
           yield progress;
         } else if (message is _ScanCompleteMessage) {
+          final folderStillExists = (await repository.listFolders())
+              .any((f) => f.id == folderId);
+          if (!folderStillExists) {
+            AppLogger.instance.warn(
+              'LibraryScanner',
+              'Skipping scan completion writes for removed folder id=$folderId',
+            );
+            _isCancelled = true;
+            break;
+          }
+
           var trippedSafetyValve = false;
           var pendingMissing = const <String>[];
           if (!_isCancelled &&

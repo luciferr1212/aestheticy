@@ -313,7 +313,7 @@ class TrayWindowController {
   }
 
   Future<void> _toggleWindowVisibility() async {
-    if (_isWindowVisible) {
+    if (_isWindowVisible && !(await windowService.isMinimized())) {
       await windowService.hide();
       _setWindowVisible(false);
     } else {

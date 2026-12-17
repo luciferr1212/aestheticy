@@ -105,7 +105,7 @@ class _FolderManagementSheetState extends State<FolderManagementSheet> {
           ErrorPresenter.show(
             context,
             error,
-            onRetry: _pickAndAddFolder,
+            onRetry: error is ValidationFailure ? null : _pickAndAddFolder,
           );
       }
     } catch (error, stackTrace) {

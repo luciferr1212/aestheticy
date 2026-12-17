@@ -49,6 +49,7 @@ class SqliteLibraryRepository implements LibraryRepository {
   final String userDataSchema;
   final DatabaseStartupReport _startupReport;
   bool _migrationAttemptedInRun = false;
+  bool _closed = false;
 
   late final SqliteTracksStore _tracks;
   late final SqliteAlbumsStore _albums;
@@ -858,6 +859,33 @@ class SqliteLibraryRepository implements LibraryRepository {
 
   @override
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    if (libraryFilePath != null) {
+      try {
+        _db.execute('PRAGMA main.wal_checkpoint(TRUNCATE);');
+      } catch (e, st) {
+        AppLogger.instance.warn(
+          'Database',
+          'WAL checkpoint for main failed on close',
+          e,
+          st,
+        );
+      }
+    }
+    if (userDataFilePath != null &&
+        SqliteDbInitializer.hasAttachedUserData(_db)) {
+      try {
+        _db.execute('PRAGMA userdata.wal_checkpoint(TRUNCATE);');
+      } catch (e, st) {
+        AppLogger.instance.warn(
+          'Database',
+          'WAL checkpoint for userdata failed on close',
+          e,
+          st,
+        );
+      }
+    }
     _db.close();
   }
 }

@@ -266,6 +266,8 @@ class _AestheticyAppState extends State<AestheticyApp> {
   Timer? _dropExitDebounceTimer;
   bool _isDraggingFiles = false;
   bool _disposed = false;
+  bool _startupReportHandled = false;
+  final _ModalRouteObserver _modalRouteObserver = _ModalRouteObserver();
   bool _showIntro = false;
   late final VolumeHudController _volumeHudController;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
@@ -795,17 +797,28 @@ class _AestheticyAppState extends State<AestheticyApp> {
         focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
+  bool _isModalRouteOpen() {
+    if (_modalRouteObserver.hasPopupRoute) return true;
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    final route = ModalRoute.of(focusContext);
+    return route is PopupRoute ||
+        focusContext.findAncestorWidgetOfExactType<Dialog>() != null;
+  }
+
   KeyEventResult _handleRootKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final registry = _settingsStore.shortcutRegistry;
     final isTextFocused = _isRootEditableTextFocused();
 
-    final galleryBinding = registry.bindingFor('view.designGallery');
-    if (galleryBinding != null &&
-        !(isTextFocused && galleryBinding.isSingleKeyOrShiftOnly) &&
-        registry.matches(event, 'view.designGallery')) {
-      _openDesignGallery();
-      return KeyEventResult.handled;
+    if (!_miniPlayerController.isMini && !_isModalRouteOpen()) {
+      final galleryBinding = registry.bindingFor('view.designGallery');
+      if (galleryBinding != null &&
+          !(isTextFocused && galleryBinding.isSingleKeyOrShiftOnly) &&
+          registry.matches(event, 'view.designGallery')) {
+        _openDesignGallery();
+        return KeyEventResult.handled;
+      }
     }
 
     if (!_miniPlayerController.isMini) {
@@ -860,6 +873,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
               onKeyEvent: _handleRootKeyEvent,
               child: MaterialApp(
                 navigatorKey: _navigatorKey,
+                navigatorObservers: [_modalRouteObserver],
                 title: 'Aestheticy',
                 debugShowCheckedModeBanner: false,
                 locale: _localeController.locale,
@@ -929,6 +943,10 @@ class _AestheticyAppState extends State<AestheticyApp> {
                               trayWindowController: _trayWindowController,
                               startupController: widget.startupController,
                               startupReport: widget.startupReport,
+                              startupReportHandled: _startupReportHandled,
+                              onStartupReportHandled: () {
+                                _startupReportHandled = true;
+                              },
                               onOpenLogsFolder: widget.onOpenLogsFolder,
                               onOpenBackupsFolder: widget.onOpenBackupsFolder,
                               onOpenFolder: widget.onOpenFolder,
@@ -959,5 +977,22 @@ class _AestheticyAppState extends State<AestheticyApp> {
         );
       },
     );
+  }
+}
+
+class _ModalRouteObserver extends NavigatorObserver {
+  int _popupDepth = 0;
+  bool get hasPopupRoute => _popupDepth > 0;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute) _popupDepth++;
+  }
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute && _popupDepth > 0) _popupDepth--;
+  }
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute && _popupDepth > 0) _popupDepth--;
   }
 }

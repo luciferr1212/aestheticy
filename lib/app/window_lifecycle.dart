@@ -27,7 +27,6 @@ class WindowLifecycleCoordinator {
   final void Function(bool visible)? onWindowVisibilityChanged;
   final bool Function() isMounted;
 
-  StreamSubscription<void>? _windowCloseSub;
   AppLifecycleListener? _lifecycleListener;
 
   /// Creates and attaches a [WindowLifecycleCoordinator].
@@ -44,25 +43,17 @@ class WindowLifecycleCoordinator {
     this.onWindowVisibilityChanged,
   });
 
-  /// Registers the window close listener and [AppLifecycleListener].
+  /// Registers the [AppLifecycleListener] as the single close owner for
+  /// mini-mode frame restoration and tray delegation.
   void attach() {
-    // TrayWindowController is the single owner of main-window close handling.
-    // This listener only ensures the mini-player frame restores cleanly when
-    // a close arrives while mini mode is active.
-    _windowCloseSub = miniPlayerController.windowService.closeRequested.listen(
-      (_) {
-        if (miniPlayerController.isMini) {
-          unawaited(miniPlayerController.restoreFrameForClose());
-        }
-      },
-    );
-
     // Root cause fix: Flutter's WindowsLifecycleManager intercepts WM_CLOSE
     // before WindowManagerPlugin (because FlutterViewController is constructed
     // before RegisterPlugins() in windows/runner/flutter_window.cpp). Previously
     // this callback always paused, shut down, destroyed the window, and exited
     // even when closeBehavior == 'tray'. Delegate close handling to the single
     // owner (trayWindowController) and cancel exit when hiding to tray.
+    // Mini-mode frame restoration runs once inside handleExitRequested() /
+    // handleMiniCloseRequested() (hide first, then restore off-screen).
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: handleExitRequested,
       onDetach: () {
@@ -229,8 +220,6 @@ class WindowLifecycleCoordinator {
 
   /// Detaches listeners and subscriptions.
   void dispose() {
-    unawaited(_windowCloseSub?.cancel());
-    _windowCloseSub = null;
     _lifecycleListener?.dispose();
     _lifecycleListener = null;
   }

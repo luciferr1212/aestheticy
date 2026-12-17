@@ -27,6 +27,18 @@ class SqliteCollectionsStore {
     }
   }
 
+  bool _hasPathKeyColumn(String schema, String table) {
+    final rows = _db.select('PRAGMA $schema.table_info($table);');
+    return rows.any((r) => r['name'] == 'path_key');
+  }
+
+  String _pathKeyExpr(String schema, String table, String alias) {
+    if (_hasPathKeyColumn(schema, table)) {
+      return "COALESCE(NULLIF($alias.path_key, ''), normalize_file_path($alias.path))";
+    }
+    return 'normalize_file_path($alias.path)';
+  }
+
   // ── Favorites ────────────────────────────────────────────────────────
 
   Future<Set<String>> favoritePaths() async {
@@ -38,26 +50,68 @@ class SqliteCollectionsStore {
   Future<void> setFavorite(String path, bool value) async {
     _requireWritable('setFavorite');
     final u = _userSchema();
+    final key = FilePathUtils.canonicalKey(path);
+    final hasKey = _hasPathKeyColumn(u, 'favorites');
     if (value) {
       final now = DateTime.now().millisecondsSinceEpoch;
-      final key = FilePathUtils.canonicalKey(path);
-      _db.execute(
-        'INSERT OR REPLACE INTO $u.favorites (path, added_at_ms, path_key) VALUES (?, ?, ?);',
-        [path, now, key],
-      );
+      _db.execute('BEGIN IMMEDIATE TRANSACTION;');
+      try {
+        if (hasKey) {
+          _db.execute(
+            'DELETE FROM $u.favorites WHERE path_key = ? OR path = ? OR (path_key IS NULL AND normalize_file_path(path) = ?);',
+            [key, path, key],
+          );
+          _db.execute(
+            'INSERT OR REPLACE INTO $u.favorites (path, added_at_ms, path_key) VALUES (?, ?, ?);',
+            [path, now, key],
+          );
+        } else {
+          _db.execute(
+            'DELETE FROM $u.favorites WHERE path = ? OR normalize_file_path(path) = ?;',
+            [path, key],
+          );
+          _db.execute(
+            'INSERT OR REPLACE INTO $u.favorites (path, added_at_ms) VALUES (?, ?);',
+            [path, now],
+          );
+        }
+        _db.execute('COMMIT;');
+      } catch (e, st) {
+        AppLogger.instance.error(
+          'CollectionsStore',
+          'Favorite write transaction failed',
+          e,
+          st,
+        );
+        _db.execute('ROLLBACK;');
+        rethrow;
+      }
     } else {
-      _db.execute(
-        'DELETE FROM $u.favorites WHERE path = ?;',
-        [path],
-      );
+      if (hasKey) {
+        _db.execute(
+          'DELETE FROM $u.favorites WHERE path_key = ? OR path = ? OR (path_key IS NULL AND normalize_file_path(path) = ?);',
+          [key, path, key],
+        );
+      } else {
+        _db.execute(
+          'DELETE FROM $u.favorites WHERE path = ? OR normalize_file_path(path) = ?;',
+          [path, key],
+        );
+      }
     }
   }
 
   Future<List<Track>> favoriteTracks() async {
     final u = _userSchema();
+    final favKeyExpr = _pathKeyExpr(u, 'favorites', 'f');
     final rows = _db.select('''
       SELECT t.* FROM main.tracks t
-      INNER JOIN $u.favorites f ON t.path = f.path
+      INNER JOIN (
+        SELECT $favKeyExpr AS resolved_key,
+               MAX(f.added_at_ms) AS added_at_ms
+        FROM $u.favorites f
+        GROUP BY resolved_key
+      ) f ON f.resolved_key = normalize_file_path(t.path)
       ORDER BY f.added_at_ms DESC;
     ''');
     return rows.map(SqliteRowMappers.mapTrack).toList();
@@ -83,15 +137,54 @@ class SqliteCollectionsStore {
       );
     }
     final u = _userSchema();
+    final key = FilePathUtils.canonicalKey(path);
+    final hasKey = _hasPathKeyColumn(u, 'ratings');
     if (stars == 0) {
-      _db.execute('DELETE FROM $u.ratings WHERE path = ?;', [path]);
+      if (hasKey) {
+        _db.execute(
+          'DELETE FROM $u.ratings WHERE path_key = ? OR path = ? OR (path_key IS NULL AND normalize_file_path(path) = ?);',
+          [key, path, key],
+        );
+      } else {
+        _db.execute(
+          'DELETE FROM $u.ratings WHERE path = ? OR normalize_file_path(path) = ?;',
+          [path, key],
+        );
+      }
     } else {
       final now = DateTime.now().millisecondsSinceEpoch;
-      final key = FilePathUtils.canonicalKey(path);
-      _db.execute(
-        'INSERT OR REPLACE INTO $u.ratings (path, stars, rated_at_ms, path_key) VALUES (?, ?, ?, ?);',
-        [path, stars, now, key],
-      );
+      _db.execute('BEGIN IMMEDIATE TRANSACTION;');
+      try {
+        if (hasKey) {
+          _db.execute(
+            'DELETE FROM $u.ratings WHERE path_key = ? OR path = ? OR (path_key IS NULL AND normalize_file_path(path) = ?);',
+            [key, path, key],
+          );
+          _db.execute(
+            'INSERT OR REPLACE INTO $u.ratings (path, stars, rated_at_ms, path_key) VALUES (?, ?, ?, ?);',
+            [path, stars, now, key],
+          );
+        } else {
+          _db.execute(
+            'DELETE FROM $u.ratings WHERE path = ? OR normalize_file_path(path) = ?;',
+            [path, key],
+          );
+          _db.execute(
+            'INSERT OR REPLACE INTO $u.ratings (path, stars, rated_at_ms) VALUES (?, ?, ?);',
+            [path, stars, now],
+          );
+        }
+        _db.execute('COMMIT;');
+      } catch (e, st) {
+        AppLogger.instance.error(
+          'CollectionsStore',
+          'Rating write transaction failed',
+          e,
+          st,
+        );
+        _db.execute('ROLLBACK;');
+        rethrow;
+      }
     }
   }
 
@@ -218,20 +311,22 @@ class SqliteCollectionsStore {
   Future<List<PlaylistSummary>> listPlaylists() async {
     final u = _userSchema();
     final cfg = SchemaMigrator.readSortConfig(_db);
+    final piKeyExpr = _pathKeyExpr(u, 'playlist_items', 'pi');
+    final pi2KeyExpr = _pathKeyExpr(u, 'playlist_items', 'pi2');
     final sql = '''
       SELECT p.id, p.name, p.created_at_ms, p.updated_at_ms,
              COUNT(pi.id) AS track_count,
              COALESCE(SUM(t.duration_ms), 0) AS total_duration_ms,
              (
                SELECT t2.cover_key FROM $u.playlist_items pi2
-               INNER JOIN main.tracks t2 ON pi2.path = t2.path
+               INNER JOIN main.tracks t2 ON $pi2KeyExpr = normalize_file_path(t2.path)
                WHERE pi2.playlist_id = p.id AND t2.cover_key IS NOT NULL AND t2.cover_key != ''
                ORDER BY pi2.position ASC
                LIMIT 1
              ) AS cover_key
       FROM $u.playlists p
       LEFT JOIN $u.playlist_items pi ON p.id = pi.playlist_id
-      LEFT JOIN main.tracks t ON pi.path = t.path
+      LEFT JOIN main.tracks t ON $piKeyExpr = normalize_file_path(t.path)
       GROUP BY p.id
       ORDER BY sort_key(p.name, ?, ?) ASC;
     ''';
@@ -262,13 +357,14 @@ class SqliteCollectionsStore {
 
   Future<List<PlaylistEntry>> playlistEntries(int id) async {
     final u = _userSchema();
+    final piKeyExpr = _pathKeyExpr(u, 'playlist_items', 'pi');
     final sql = '''
       SELECT pi.id AS entry_id, pi.position, pi.path,
              t.id AS t_id, t.path AS t_path, t.folder_id, t.title, t.artist, t.album_artist,
              t.album, t.track_no, t.disc_no, t.year, t.duration_ms, t.mtime_ms, t.size_bytes,
              t.cover_key, t.genre, t.raw_title, t.raw_artist, t.raw_album, t.added_at
       FROM $u.playlist_items pi
-      LEFT JOIN main.tracks t ON normalize_file_path(pi.path) = normalize_file_path(t.path)
+      LEFT JOIN main.tracks t ON $piKeyExpr = normalize_file_path(t.path)
       WHERE pi.playlist_id = ?
       ORDER BY pi.position ASC;
     ''';

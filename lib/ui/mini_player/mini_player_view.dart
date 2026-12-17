@@ -88,7 +88,9 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
         widget.controller.exit();
         return true;
       },
+      onEnterMiniPlayer: widget.controller.exit,
       onShowShortcutsCheatSheet: _openShortcutsCheatSheet,
+      isModalOpen: () => mounted && ModalRoute.of(context)?.isCurrent == false,
       isShortcutsCheatSheetOpen: () => _shortcutsDialogOpen,
     );
   }

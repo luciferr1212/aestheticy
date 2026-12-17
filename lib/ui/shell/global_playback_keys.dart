@@ -43,6 +43,10 @@ class GlobalPlaybackKeysHandler {
   /// Opens the keyboard shortcuts cheat sheet (`?` / `Ctrl + /`).
   final VoidCallback? onShowShortcutsCheatSheet;
 
+  /// Returns `true` if a modal dialog or bottom sheet is currently open above
+  /// the host route.
+  final bool Function()? isModalOpen;
+
   /// Returns `true` if the cheat sheet dialog is currently open.
   final bool Function()? isShortcutsCheatSheetOpen;
 
@@ -80,6 +84,7 @@ class GlobalPlaybackKeysHandler {
     this.onToggleFullScreen,
     this.onEnterMiniPlayer,
     this.onShowShortcutsCheatSheet,
+    this.isModalOpen,
     this.isShortcutsCheatSheetOpen,
     this.onNavigateBack,
     this.onNavigateForward,
@@ -117,6 +122,7 @@ class GlobalPlaybackKeysHandler {
   }
 
   bool _isPopupOrDialogFocused() {
+    if (isModalOpen?.call() == true) return true;
     final focusContext = FocusManager.instance.primaryFocus?.context;
     if (focusContext == null) return false;
     final route = ModalRoute.of(focusContext);
@@ -151,8 +157,6 @@ class GlobalPlaybackKeysHandler {
   };
 
   static const Set<String> _popupTolerantActions = {
-    'view.fullScreen',
-    'view.miniPlayer',
     'volume.up',
     'volume.down',
     'volume.mute',
