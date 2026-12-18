@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -8,8 +9,11 @@ import '../../../audio/playback_controller.dart';
 import '../../../features/collections/user_collections.dart';
 import '../../../library/cover_cache.dart';
 import '../../artist_names/artist_name_scope.dart';
+import '../../glass/glass_quality.dart';
+import '../../glass/glass_scope.dart';
 import '../../l10n/app_strings.dart';
 import '../../l10n/number_format.dart';
+import '../../settings/settings_scope.dart';
 import '../../shell/app_navigator.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -425,7 +429,11 @@ class QueueFavoriteButton extends StatelessWidget {
   }
 }
 
-/// Play/pause icon indicator shown next to the active track in [QueueRow].
+/// Play-state indicator shown next to the active track in [QueueRow].
+///
+/// Renders a symmetric 3-bar equalizer while playing (animated only when
+/// motion and full glass quality are active and the row is visible) and a
+/// static pause glyph while paused, avoiding confusion with action buttons.
 class QueuePlayingIndicator extends StatefulWidget {
   /// Active playback controller.
   final PlaybackController controller;
@@ -437,39 +445,154 @@ class QueuePlayingIndicator extends StatefulWidget {
   State<QueuePlayingIndicator> createState() => _QueuePlayingIndicatorState();
 }
 
-class _QueuePlayingIndicatorState extends State<QueuePlayingIndicator> {
+class _QueuePlayingIndicatorState extends State<QueuePlayingIndicator>
+    with SingleTickerProviderStateMixin {
+  static const List<double> _staticBarFactors = [0.55, 1.0, 0.70];
+
   StreamSubscription<PlaybackState>? _sub;
   late PlaybackState _state;
+  late final AnimationController _animController;
+  bool _shouldAnimate = false;
 
   @override
   void initState() {
     super.initState();
     _state = widget.controller.currentState;
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
     _sub = widget.controller.stateStream.listen((s) {
-      if (mounted) {
+      if (mounted && _state != s) {
         setState(() {
           _state = s;
         });
+        _syncAnimation();
       }
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant QueuePlayingIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      _sub?.cancel();
+      _state = widget.controller.currentState;
+      _sub = widget.controller.stateStream.listen((s) {
+        if (mounted && _state != s) {
+          setState(() {
+            _state = s;
+          });
+          _syncAnimation();
+        }
+      });
+    }
+    _syncAnimation();
+  }
+
+  bool _computeShouldAnimate(BuildContext context) {
+    if (_state != PlaybackState.playing) return false;
+    if (!TickerMode.valuesOf(context).enabled) return false;
+    final glassCtrl = GlassScope.maybeOf(context);
+    if (glassCtrl == null) return false;
+    final settings = SettingsScope.maybeOf(context)?.settings;
+    final reduceMotion =
+        glassCtrl.reduceMotion || (settings?.reduceMotion ?? false);
+    if (reduceMotion) return false;
+    if (glassCtrl.reduceEffectsForBattery) return false;
+    final quality = glassCtrl.quality;
+    return quality == GlassQuality.full;
+  }
+
+  void _syncAnimation() {
+    if (!mounted) return;
+    final next = _computeShouldAnimate(context);
+    _shouldAnimate = next;
+    if (next) {
+      if (!_animController.isAnimating) {
+        _animController.repeat();
+      }
+    } else if (_animController.isAnimating) {
+      _animController.stop();
+    }
+  }
+
+  @override
   void dispose() {
     _sub?.cancel();
+    _animController.dispose();
     super.dispose();
+  }
+
+  Widget _buildEqualizerBars() {
+    if (!_shouldAnimate) {
+      return _buildBarRow(_staticBarFactors);
+    }
+    return AnimatedBuilder(
+      animation: _animController,
+      builder: (context, _) {
+        final t = _animController.value * 2 * math.pi;
+        final h1 = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t));
+        final h2 = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t + 2.1));
+        final h3 = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t + 4.2));
+        return _buildBarRow([h1, h2, h3]);
+      },
+    );
+  }
+
+  Widget _buildBarRow(List<double> factors) {
+    return SizedBox(
+      key: const Key('queue_playing_equalizer'),
+      width: 16,
+      height: 16,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < factors.length; i++) ...[
+            if (i > 0) const SizedBox(width: 2),
+            Container(
+              width: 3,
+              height: (14 * factors[i]).clamp(3.0, 14.0),
+              decoration: BoxDecoration(
+                color: AppColors.accent,
+                borderRadius: BorderRadius.circular(1.5),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final isPlaying = _state == PlaybackState.playing;
-    return Container(
-      key: const Key('queue_playing_indicator'),
-      margin: const EdgeInsetsDirectional.only(end: 8),
-      child: Icon(
-        isPlaying ? Icons.play_arrow : Icons.pause,
-        size: 16,
-        color: AppColors.accent,
+    final semanticLabel = isPlaying
+        ? context.t('player.statusPlaying')
+        : context.t('player.statusPaused');
+
+    return Semantics(
+      label: semanticLabel,
+      child: Container(
+        key: const Key('queue_playing_indicator'),
+        width: 16,
+        height: 16,
+        margin: const EdgeInsetsDirectional.only(end: 8),
+        alignment: Alignment.center,
+        child: isPlaying
+            ? _buildEqualizerBars()
+            : const Icon(
+                Icons.pause,
+                size: 16,
+                color: AppColors.accent,
+              ),
       ),
     );
   }

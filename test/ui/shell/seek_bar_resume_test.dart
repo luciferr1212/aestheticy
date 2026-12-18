@@ -196,7 +196,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       final slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChangeStart?.call(42000.0);
       slider.onChanged?.call(90000.0); // 90s
+      await tester.pump(const Duration(milliseconds: 50));
+      // During drag, armed position is not committed until release.
+      expect(controller.armedResumePosition, equals(const Duration(seconds: 42)));
+
+      slider.onChangeEnd?.call(90000.0);
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(controller.currentPosition, equals(const Duration(seconds: 90)));

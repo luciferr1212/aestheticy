@@ -51,6 +51,7 @@ import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
 import 'package:aestheticy/ui/audio_panels/eq_scope.dart';
 import 'package:aestheticy/ui/audio_panels/eq_store.dart';
 import 'package:aestheticy/ui/common/error_presenter.dart';
+import 'package:aestheticy/ui/common/persistence_error_presenter.dart';
 import 'package:aestheticy/ui/gallery/design_gallery_screen.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/intro/intro_overlay.dart';
@@ -111,6 +112,7 @@ class AestheticyApp extends StatefulWidget {
   final FileDropService? fileDropService;
   final PowerStatusService? powerStatusService;
   final BatteryEffectsController? batteryEffectsController;
+  final PersistenceErrorPresenter? persistenceErrorPresenter;
   final List<String> initialOpenFilePaths;
   final bool startMinimized;
 
@@ -158,6 +160,7 @@ class AestheticyApp extends StatefulWidget {
     this.fileDropService,
     this.powerStatusService,
     this.batteryEffectsController,
+    this.persistenceErrorPresenter,
     this.initialOpenFilePaths = const [],
     this.startMinimized = false,
     this.introEnabled,
@@ -206,6 +209,7 @@ class AestheticyApp extends StatefulWidget {
       fileDropService: services.fileDropService,
       powerStatusService: services.powerStatusService,
       batteryEffectsController: services.batteryEffectsController,
+      persistenceErrorPresenter: services.persistenceErrorPresenter,
       initialOpenFilePaths: services.initialOpenFilePaths,
       startMinimized: services.startMinimized,
       introEnabled: introEnabled,
@@ -270,11 +274,13 @@ class _AestheticyAppState extends State<AestheticyApp> {
   final _ModalRouteObserver _modalRouteObserver = _ModalRouteObserver();
   bool _showIntro = false;
   late final VolumeHudController _volumeHudController;
+  late final PersistenceErrorPresenter _errorPresenter;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
+    _errorPresenter = widget.persistenceErrorPresenter ?? PersistenceErrorPresenter();
     _volumeHudController = VolumeHudController();
     _engine = widget.engine ?? FakeAudioEngine();
     _createdEngineLocally = widget.engine == null;
@@ -324,7 +330,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
       isScanning: () => _scanService.isScanning,
       shouldAbort: () => _disposed || !mounted,
     );
-    _settingsStore = widget.settingsStore ?? SettingsStore();
+    _settingsStore = widget.settingsStore ?? SettingsStore(onError: _errorPresenter.report);
     if (widget.scanService == null) {
       _scanService.repairLegacyTagEncodingProvider =
           () => _settingsStore.settings.repairLegacyTagEncoding;
@@ -350,25 +356,19 @@ class _AestheticyAppState extends State<AestheticyApp> {
     _settingsStore.addListener(_syncPlaybackTransitionSetting);
     _localeController = widget.localeController ??
         LocaleController(settingsStore: _settingsStore);
-    _artistNameStore = widget.artistNameStore ?? ArtistNameStore();
-    _eqController = widget.eqController ??
-        EqController(
-          engine: _engine,
-          store: EqStore(),
-        );
-    _userCollections = widget.userCollections ??
-        UserCollections(
-          repository: _repository,
-        );
-    _audioSettingsApplier = widget.audioSettingsApplier ??
-        AudioSettingsApplier(
-          engine: _engine,
-          settingsStore: _settingsStore,
-        );
+    _errorPresenter.attach(
+      languageProvider: () => _localeController.locale.languageCode,
+      onOpenLog: widget.onOpenLogsFolder,
+    );
+    _artistNameStore = widget.artistNameStore ?? ArtistNameStore(onError: _errorPresenter.report);
+    _eqController = widget.eqController ?? EqController(engine: _engine, store: EqStore(onError: _errorPresenter.report));
+    _userCollections = widget.userCollections ?? UserCollections(repository: _repository, onError: _errorPresenter.report);
+    _userCollections.onError ??= _errorPresenter.report;
+    _audioSettingsApplier = widget.audioSettingsApplier ?? AudioSettingsApplier(engine: _engine, settingsStore: _settingsStore);
     if (widget.lyricsController != null) {
       _lyricsController = widget.lyricsController!;
     } else {
-      final offsetStore = LyricsOffsetStore();
+      final offsetStore = LyricsOffsetStore(onError: _errorPresenter.report);
       _lyricsOffsetStore = offsetStore;
       unawaited(offsetStore.init());
       _lyricsController = LyricsController(
@@ -380,7 +380,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
       _createdLyricsControllerLocally = true;
     }
     _navigator = AppNavigator();
-    _sessionStore = widget.sessionStore ?? SessionStore();
+    _sessionStore = widget.sessionStore ?? SessionStore(onError: _errorPresenter.report);
     _sessionSaver = widget.sessionSaver;
     _playRecorder = widget.playRecorder;
 
@@ -872,6 +872,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
               autofocus: true,
               onKeyEvent: _handleRootKeyEvent,
               child: MaterialApp(
+                scaffoldMessengerKey: _errorPresenter.scaffoldMessengerKey,
                 navigatorKey: _navigatorKey,
                 navigatorObservers: [_modalRouteObserver],
                 title: 'Aestheticy',

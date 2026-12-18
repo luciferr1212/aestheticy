@@ -135,6 +135,81 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
     _loadTracks();
   }
 
+  AlbumSummary _hydrateSummaryFromTracks(
+    AlbumSummary current,
+    List<Track> tracks,
+  ) {
+    if (tracks.isEmpty) return current;
+
+    String? albumArtist = current.albumArtist;
+    if (albumArtist == null || albumArtist.trim().isEmpty) {
+      for (final t in tracks) {
+        if (t.albumArtist != null && t.albumArtist!.trim().isNotEmpty) {
+          albumArtist = t.albumArtist!.trim();
+          break;
+        }
+      }
+    }
+
+    String? displayArtist = current.displayArtist;
+    if (displayArtist == null || displayArtist.trim().isEmpty) {
+      if (albumArtist != null && albumArtist.trim().isNotEmpty) {
+        displayArtist = albumArtist;
+      } else {
+        final distinctArtists = tracks
+            .map((t) => t.artist?.trim())
+            .where((a) => a != null && a.isNotEmpty)
+            .cast<String>()
+            .toSet();
+        if (distinctArtists.length == 1) {
+          displayArtist = distinctArtists.first;
+        } else if (distinctArtists.length > 1) {
+          displayArtist = 'various';
+        }
+      }
+    }
+
+    String? coverKey = current.coverKey;
+    if (coverKey == null || coverKey.isEmpty) {
+      for (final t in tracks) {
+        if (t.coverKey != null && t.coverKey!.isNotEmpty) {
+          coverKey = t.coverKey;
+          break;
+        }
+      }
+    }
+
+    int? year = current.year;
+    if (year == null) {
+      for (final t in tracks) {
+        if (t.year != null && (year == null || t.year! > year)) {
+          year = t.year;
+        }
+      }
+    }
+
+    final trackCount =
+        current.trackCount > 0 ? current.trackCount : tracks.length;
+    final identityKey = current.identityKey ??
+        AlbumIdentity.key(
+          album: current.album,
+          albumArtist: albumArtist,
+          artist: tracks.first.artist,
+          trackPath: tracks.first.path,
+        );
+
+    return AlbumSummary(
+      identityKey: identityKey,
+      album: current.album,
+      albumArtist: albumArtist,
+      displayArtist: displayArtist,
+      year: year,
+      trackCount: trackCount,
+      coverKey: coverKey,
+      addedAt: current.addedAt,
+    );
+  }
+
   Future<void> _loadTracks() async {
     final reqId = ++_loadRequestId;
     final tracks = await widget.repository.tracksOfAlbum(
@@ -144,9 +219,11 @@ class _AlbumDetailViewState extends State<AlbumDetailView> {
       albumKey: _album.identityKey,
     );
     if (mounted && reqId == _loadRequestId) {
-      if (!listEquals(_tracks, tracks) || _isLoading) {
+      final hydrated = _hydrateSummaryFromTracks(_album, tracks);
+      if (!listEquals(_tracks, tracks) || _isLoading || hydrated != _album) {
         setState(() {
           _tracks = tracks;
+          _album = hydrated;
           _isLoading = false;
         });
       }

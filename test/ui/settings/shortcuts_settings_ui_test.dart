@@ -189,9 +189,12 @@ void main() {
         isFalse,
       );
 
-      // 5. Reset all clears remaining overrides
+      // 5. Reset all confirms and clears remaining overrides
       await scrollToKey(tester, const Key('settings_shortcuts_reset_all'));
       await tester.tap(find.byKey(const Key('settings_shortcuts_reset_all')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shortcut_reset_all_confirm_dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shortcut_reset_all_confirm_button')));
       await tester.pumpAndSettle();
       expect(settingsStore.settings.shortcutOverrides, isEmpty);
 

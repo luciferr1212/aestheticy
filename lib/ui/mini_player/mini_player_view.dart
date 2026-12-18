@@ -141,11 +141,14 @@ class _MiniPlayerViewState extends State<MiniPlayerView> {
     _updatePalette(source?.extras?['coverKey']);
   }
 
+  int _paletteRequestToken = 0;
+
   Future<void> _updatePalette(String? coverKey) async {
     if (coverKey == _lastCoverKey) return;
     _lastCoverKey = coverKey;
+    final token = ++_paletteRequestToken;
     final palette = await paletteForCover(coverKey);
-    if (mounted) {
+    if (mounted && token == _paletteRequestToken) {
       setState(() => _palette = palette);
     }
   }

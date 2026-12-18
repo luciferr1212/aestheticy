@@ -219,7 +219,41 @@ class _SettingsShortcutsSectionState extends State<SettingsShortcutsSection> {
     }
   }
 
-  void _resetAll() {
+  Future<void> _resetAll() async {
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('shortcut_reset_all_confirm_dialog'),
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.r16),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        title: Text(
+          dialogContext.t('shortcuts.resetAllConfirmTitle'),
+          style: AppTypography.title.copyWith(color: AppColors.text),
+        ),
+        content: Text(
+          dialogContext.t('shortcuts.resetAllConfirmBody'),
+          style: AppTypography.body.copyWith(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('shortcut_reset_all_cancel_button'),
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.t('common.cancel')),
+          ),
+          ElevatedButton(
+            key: const Key('shortcut_reset_all_confirm_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.t('shortcuts.resetAll')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     widget.settingsStore.update((s) => s.copyWith(shortcutOverrides: const {}));
     _stopRecording();
   }

@@ -142,7 +142,10 @@ class _TracksViewState extends State<TracksView> {
     };
   }
 
+  int _loadTracksRequestToken = 0;
+
   Future<void> _loadTracks() async {
+    final token = ++_loadTracksRequestToken;
     final sortKey = widget.settingsStore.settings.trackSort;
     final reversed = widget.settingsStore.settings.tracksSortReversed;
     final trackSort = _resolveSort(sortKey);
@@ -153,7 +156,7 @@ class _TracksViewState extends State<TracksView> {
 
     _applySort(tracks, sortKey, reversed);
 
-    if (mounted) {
+    if (mounted && token == _loadTracksRequestToken) {
       final changed = !listEquals(_tracks, tracks) || _isLoading;
       if (changed) {
         setState(() {

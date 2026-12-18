@@ -301,6 +301,9 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                                           artist: artist,
                                           album: album,
                                           rawArtist: rawArtist,
+                                          albumArtist: current?.extras?['albumArtist'],
+                                          coverKey: coverKey,
+                                          year: int.tryParse(current?.extras?['year'] ?? ''),
                                           navigator: widget.navigator,
                                           reduceMotion: widget.settingsStore
                                               .settings.reduceMotion,

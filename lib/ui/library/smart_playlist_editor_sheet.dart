@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/result.dart';
 import '../../diagnostics/app_logger.dart';
 import '../../features/collections/user_collections.dart';
 import '../../features/smart_playlists/smart_playlist_models.dart';
 import '../../library/models.dart';
+import '../../library/user_data_access_mode.dart';
+import '../common/error_presenter.dart';
 import '../glass/glass_button.dart';
 import '../l10n/app_strings.dart';
 import '../l10n/number_format.dart';
@@ -192,6 +195,7 @@ class _SmartPlaylistEditorSheetState extends State<SmartPlaylistEditorSheet> {
   final List<_DraftRuleRow> _rows = [];
   Timer? _previewTimer;
   int _previewCount = 0;
+  int _previewRequestToken = 0;
   bool _isSaving = false;
 
   @override
@@ -267,18 +271,24 @@ class _SmartPlaylistEditorSheetState extends State<SmartPlaylistEditorSheet> {
 
   void _schedulePreview() {
     _previewTimer?.cancel();
+    _previewRequestToken++;
     _previewTimer = Timer(const Duration(milliseconds: 120), _runPreview);
   }
 
   Future<void> _runPreview() async {
+    final token = ++_previewRequestToken;
     final rules = _buildCurrentRules();
     if (rules == null) {
-      if (mounted) setState(() => _previewCount = 0);
+      if (mounted && token == _previewRequestToken) {
+        setState(() => _previewCount = 0);
+      }
       return;
     }
     try {
       final count = await widget.collections.countSmartPlaylistRules(rules);
-      if (mounted) setState(() => _previewCount = count);
+      if (mounted && token == _previewRequestToken) {
+        setState(() => _previewCount = count);
+      }
     } catch (e, st) {
       AppLogger.instance.debug(
         'SmartPlaylistEditor',
@@ -305,6 +315,27 @@ class _SmartPlaylistEditorSheetState extends State<SmartPlaylistEditorSheet> {
         await widget.collections.createSmartPlaylist(name: name, rules: rules);
       }
       if (mounted) Navigator.of(context).pop(true);
+    } on UserDataReadOnlyException catch (e, st) {
+      AppLogger.instance.warn(
+        'SmartPlaylistEditor',
+        'Save smart playlist blocked in safe read-only mode',
+        e,
+        st,
+      );
+      if (mounted) {
+        setState(() => _isSaving = false);
+        if (widget.collections.onReadOnlyBlocked == null) {
+          ErrorPresenter.show(
+            context,
+            DatabaseFailure(
+              code: 'userdata_read_only',
+              messageKey: e.messageKey,
+              cause: e,
+              stackTrace: st,
+            ),
+          );
+        }
+      }
     } catch (e, st) {
       AppLogger.instance.warn(
         'SmartPlaylistEditor',
@@ -312,7 +343,15 @@ class _SmartPlaylistEditorSheetState extends State<SmartPlaylistEditorSheet> {
         e,
         st,
       );
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) {
+        setState(() => _isSaving = false);
+        if (widget.collections.onError == null) {
+          ErrorPresenter.show(
+            context,
+            AppError.fromException(e, st, 'error.userDataActionFailed'),
+          );
+        }
+      }
     }
   }
 

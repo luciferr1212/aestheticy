@@ -128,6 +128,12 @@ class FullScreenArtworkColumn extends StatelessWidget {
   /// Raw artist tag for artist-detail navigation.
   final String? rawArtist;
 
+  /// Album artist tag for disambiguating same-named albums.
+  final String? albumArtist;
+
+  /// Release year for fallback album navigation summary.
+  final int? year;
+
   /// Album title text.
   final String album;
 
@@ -149,6 +155,8 @@ class FullScreenArtworkColumn extends StatelessWidget {
     required this.title,
     required this.artist,
     required this.rawArtist,
+    this.albumArtist,
+    this.year,
     required this.album,
     required this.reduceMotion,
     required this.navigator,
@@ -289,8 +297,14 @@ class FullScreenArtworkColumn extends StatelessWidget {
                           : null,
                       onTap: canLink
                           ? () => MetadataNavHelper.openAlbum(
+                                context: context,
                                 navigator: navigator,
                                 albumTitle: album,
+                                albumArtist: albumArtist,
+                                artist: rawArtist,
+                                coverKey: coverKey,
+                                year: year,
+                                trackPath: trackUri,
                                 leaveFullScreenFirst: true,
                               )
                           : null,

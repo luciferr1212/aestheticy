@@ -576,12 +576,136 @@ void main() {
       expect(await repo.trackCount(), equals(0));
     });
   });
+
+  group('FIX-7 P2 Rescan Coalescing', () {
+    test('5 rapid rescanAll calls execute at most 2 scans (1 running + 1 queued) and all futures resolve', () async {
+      final repo = FakeLibraryRepository();
+      await repo.addFolder(r'C:\Music\Folder1');
+
+      final scanner = _SerializedFakeScanner(repository: repo);
+      final gate1 = Completer<void>();
+      scanner.folderGates[r'C:\Music\Folder1'] = gate1;
+
+      final scanService = ScanService(repository: repo, scanner: scanner);
+      addTearDown(scanService.dispose);
+
+      // Start first scan and wait until it is actively running.
+      final f1 = scanService.rescanAll();
+      await scanner.startedCompleterFor(r'C:\Music\Folder1').future;
+      expect(scanService.isScanning, isTrue);
+
+      // Fire 4 more rapid rescanAll calls while f1 is running.
+      final f2 = scanService.rescanAll();
+      final f3 = scanService.rescanAll();
+      final f4 = scanService.rescanAll();
+      final f5 = scanService.rescanAll();
+
+      // Release gate so running scan and the single queued follow-up complete.
+      gate1.complete();
+      await Future.wait([f1, f2, f3, f4, f5]);
+
+      expect(scanner.maxConcurrentScans, equals(1));
+      expect(scanner.scannedOrder.length, lessThanOrEqualTo(2));
+      expect(scanner.scannedOrder.length, equals(2));
+      expect(scanService.isScanning, isFalse);
+    });
+
+    test('rescanFolder(1) and rescanFolder(2) are not merged while duplicate rescanFolder(1) coalesces', () async {
+      final repo = FakeLibraryRepository();
+      final folder1 = await repo.addFolder(r'C:\Music\Folder1');
+      final folder2 = await repo.addFolder(r'C:\Music\Folder2');
+
+      final scanner = _SerializedFakeScanner(repository: repo);
+      final gate1 = Completer<void>();
+      scanner.folderGates[r'C:\Music\Folder1'] = gate1;
+
+      final scanService = ScanService(repository: repo, scanner: scanner);
+      addTearDown(scanService.dispose);
+
+      // Start folder 1 scan (running).
+      final fRun = scanService.rescanFolder(folder1.id!);
+      await scanner.startedCompleterFor(r'C:\Music\Folder1').future;
+
+      // Queue folder 2, folder 1 again, and duplicates of both.
+      final f2a = scanService.rescanFolder(folder2.id!);
+      final f1a = scanService.rescanFolder(folder1.id!);
+      final f2b = scanService.rescanFolder(folder2.id!);
+      final f1b = scanService.rescanFolder(folder1.id!);
+
+      gate1.complete();
+      await Future.wait([fRun, f2a, f1a, f2b, f1b]);
+
+      expect(scanner.maxConcurrentScans, equals(1));
+      expect(
+        scanner.scannedOrder,
+        equals([
+          r'C:\Music\Folder1',
+          r'C:\Music\Folder2',
+          r'C:\Music\Folder1',
+        ]),
+      );
+    });
+
+    test('forceReindex=true never merges into a running plain scan, runs after, and coalesces duplicate forceReindex calls', () async {
+      final repo = FakeLibraryRepository();
+      await repo.addFolder(r'C:\Music\Folder1');
+
+      final scanner = _SerializedFakeScanner(repository: repo);
+      final gate1 = Completer<void>();
+      scanner.folderGates[r'C:\Music\Folder1'] = gate1;
+
+      final scanService = ScanService(repository: repo, scanner: scanner);
+      addTearDown(scanService.dispose);
+
+      // Start a plain rescanAll (running with forceReindex: false).
+      final plainRunning = scanService.rescanAll(forceReindex: false);
+      await scanner.startedCompleterFor(r'C:\Music\Folder1').future;
+
+      // Queue forceReindex: true, then another forceReindex: true, then a plain rescanAll.
+      final force1 = scanService.rescanAll(forceReindex: true);
+      final force2 = scanService.rescanAll(forceReindex: true);
+      final plainAfterForce = scanService.rescanAll(forceReindex: false);
+
+      gate1.complete();
+      await Future.wait([plainRunning, force1, force2, plainAfterForce]);
+
+      expect(scanner.scannedCalls.length, equals(2));
+      expect(scanner.scannedCalls[0].forceReindex, isFalse);
+      expect(scanner.scannedCalls[1].forceReindex, isTrue);
+    });
+
+    test('forceReindex=true arriving behind a queued-not-started plain rescan upgrades the follow-up to forceReindex=true', () async {
+      final repo = FakeLibraryRepository();
+      await repo.addFolder(r'C:\Music\Folder1');
+
+      final scanner = _SerializedFakeScanner(repository: repo);
+      final gate1 = Completer<void>();
+      scanner.folderGates[r'C:\Music\Folder1'] = gate1;
+
+      final scanService = ScanService(repository: repo, scanner: scanner);
+      addTearDown(scanService.dispose);
+
+      final plainRunning = scanService.rescanAll(forceReindex: false);
+      await scanner.startedCompleterFor(r'C:\Music\Folder1').future;
+
+      final plainQueued = scanService.rescanAll(forceReindex: false);
+      final forceQueued = scanService.rescanAll(forceReindex: true);
+
+      gate1.complete();
+      await Future.wait([plainRunning, plainQueued, forceQueued]);
+
+      expect(scanner.scannedCalls.length, equals(2));
+      expect(scanner.scannedCalls[0].forceReindex, isFalse);
+      expect(scanner.scannedCalls[1].forceReindex, isTrue);
+    });
+  });
 }
 
 class _SerializedFakeScanner extends LibraryScanner {
   final Map<String, Completer<void>> folderGates = {};
   final Map<String, Completer<void>> _startedCompleters = {};
   final List<String> scannedOrder = [];
+  final List<({String path, bool forceReindex})> scannedCalls = [];
   final bool insertTrackOnComplete;
 
   int _activeScans = 0;
@@ -624,6 +748,7 @@ class _SerializedFakeScanner extends LibraryScanner {
       maxConcurrentScans = _activeScans;
     }
     scannedOrder.add(target.path);
+    scannedCalls.add((path: target.path, forceReindex: forceReindex));
 
     try {
       yield const ScanProgress(found: 1, processed: 0, done: false);

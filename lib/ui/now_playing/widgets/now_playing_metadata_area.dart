@@ -22,6 +22,15 @@ class NowPlayingMetadataArea extends StatelessWidget {
   /// Raw artist tag for navigation linking.
   final String? rawArtist;
 
+  /// Album artist tag for disambiguating same-named albums.
+  final String? albumArtist;
+
+  /// Cover cache key for fallback album navigation summary.
+  final String? coverKey;
+
+  /// Release year for fallback album navigation summary.
+  final int? year;
+
   /// Application navigation coordinator.
   final AppNavigator navigator;
 
@@ -47,6 +56,9 @@ class NowPlayingMetadataArea extends StatelessWidget {
     required this.artist,
     required this.album,
     this.rawArtist,
+    this.albumArtist,
+    this.coverKey,
+    this.year,
     required this.navigator,
     this.reduceMotion = false,
     this.trackPath,
@@ -123,8 +135,14 @@ class NowPlayingMetadataArea extends StatelessWidget {
                 : null,
             onTap: canLinkAlbum
                 ? () => MetadataNavHelper.openAlbum(
+                      context: context,
                       navigator: navigator,
                       albumTitle: album,
+                      albumArtist: albumArtist,
+                      artist: rawArtist,
+                      coverKey: coverKey,
+                      year: year,
+                      trackPath: trackPath,
                     )
                 : null,
           ),

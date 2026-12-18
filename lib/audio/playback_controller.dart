@@ -80,6 +80,7 @@ class PlaybackController {
   int? _lastEmittedEntryId;
   int _consecutiveFatalErrors = 0;
   bool _isSwitchingTrack = false;
+  bool _isOpeningEngine = false;
   bool _isAdvancing = false;
   bool _awaitingEngineOpenInAdvance = false;
   AudioError? _pendingAdvanceStreamError;
@@ -169,15 +170,21 @@ class PlaybackController {
   Future<void> init() async {
     _subs.add(engine.playbackStateStream.listen(_onPlaybackState));
     _subs.add(engine.positionStream.listen((pos) {
-      if (_isSwitchingTrack) return;
-      _currentPosition = pos;
-      if (pos > Duration.zero) {
-        _consecutiveFatalErrors = 0;
+      if (_isSwitchingTrack) {
+        if (!_isOpeningEngine &&
+            _currentState == PlaybackState.playing &&
+            pos > Duration.zero &&
+            _openedEntryId != null &&
+            queue.currentEntry?.id == _openedEntryId) {
+          _isSwitchingTrack = false;
+        } else {
+          return;
+        }
       }
+      _currentPosition = pos;
+      if (pos > Duration.zero) _consecutiveFatalErrors = 0;
     }));
-    _subs.add(engine.durationStream.listen((dur) {
-      _checkArmedResume(dur);
-    }));
+    _subs.add(engine.durationStream.listen(_checkArmedResume));
     _subs.add(engine.errorStream.listen(_onError));
     _subs.add(engine.deviceLossStream.listen(_onDeviceLost));
   }
@@ -313,28 +320,27 @@ class PlaybackController {
         _openedUri != null && _currentState != PlaybackState.idle;
     if (!hasLoadedTrack) {
       if (queue.current == null) {
-        AppLogger.instance.debug(
-          'PlaybackController',
-          'Ignoring seek($position): no track loaded',
-        );
+        AppLogger.instance.debug('PlaybackController', 'Ignoring seek($position): no track loaded');
         return;
       }
       _currentPosition = position;
       armResume(position);
-      AppLogger.instance.debug(
-        'PlaybackController',
-        'Armed lazy seek($position) while idle',
-      );
-      if (!_disposed) {
-        _seekCtrl.add(position);
-      }
+      AppLogger.instance.debug('PlaybackController', 'Armed lazy seek($position) while idle');
+      if (!_disposed) _seekCtrl.add(position);
       return;
     }
+    final previousPosition = _currentPosition;
     _currentPosition = position;
-    await engine.seek(position);
-    if (!_disposed) {
-      _seekCtrl.add(position);
+    try {
+      await engine.seek(position);
+    } catch (e, st) {
+      _currentPosition = engine.currentPosition != Duration.zero
+          ? engine.currentPosition
+          : previousPosition;
+      AppLogger.instance.warn('PlaybackController', 'Seek to $position failed (state=$_currentState)', e, st);
+      return;
     }
+    if (!_disposed) _seekCtrl.add(position);
   }
 
   /// Arms a lazy seek to [position] when the current track is next opened.
@@ -416,6 +422,7 @@ class PlaybackController {
     if (_currentState == PlaybackState.paused &&
         _openedUri == source.uri &&
         _openedEntryId == currentEntryId) {
+      _isSwitchingTrack = false;
       if (!profile.isOff && profile.resumeFadeIn > Duration.zero) {
         await _fadeHandler.setFadeGain(0.0);
         if (_fadeHandler.isStale(gen)) return;
@@ -434,6 +441,7 @@ class PlaybackController {
     if (_currentState == PlaybackState.playing &&
         _openedUri == source.uri &&
         _openedEntryId == currentEntryId) {
+      _isSwitchingTrack = false;
       if (!profile.isOff && profile.resumeFadeIn > Duration.zero) {
         _fadeHandler.startFadeIn(profile.resumeFadeIn, gen, profile);
       } else {
@@ -468,12 +476,15 @@ class PlaybackController {
   Future<void> playTrack(int index) {
     _consecutiveFatalErrors = 0;
     if (index < 0 || index >= queue.length) return Future<void>.value();
-    _beginTrackSwitch();
     _resumeState.clearIfDifferentUri(queue.items[index].uri);
     queue.jumpTo(index);
     _clearStopAfterIfNeeded();
     final source = queue.current;
-    if (source == null) return Future<void>.value();
+    if (source == null) {
+      _isSwitchingTrack = false;
+      return Future<void>.value();
+    }
+    _beginTrackSwitch();
     final gen = _fadeHandler.beginTransition();
     final profile = _fadeHandler.fadeProfile;
     return _fadeHandler
@@ -553,16 +564,12 @@ class PlaybackController {
   Future<void> pauseImmediately() async {
     if (_disposed) return;
     _fadeHandler.beginTransition();
+    _isSwitchingTrack = false;
     await _fadeHandler.ensureUnityFadeGain();
     try {
       await engine.pause();
     } catch (e, st) {
-      AppLogger.instance.warn(
-        'PlaybackController',
-        'Failed pausing engine immediately on device loss',
-        e,
-        st,
-      );
+      AppLogger.instance.warn('PlaybackController', 'Failed pausing engine immediately on device loss', e, st);
     }
     if (!_disposed && _currentState == PlaybackState.playing) {
       _currentState = PlaybackState.paused;
@@ -572,6 +579,7 @@ class PlaybackController {
 
   Future<void> _pauseInternal(int gen, FadeProfile profile) async {
     if (_fadeHandler.isStale(gen)) return;
+    _isSwitchingTrack = false;
     if (!profile.isOff &&
         profile.pauseFadeOut > Duration.zero &&
         _currentState == PlaybackState.playing) {
@@ -627,8 +635,11 @@ class PlaybackController {
     }
     _openedUri = null;
     _openedEntryId = null;
-    await engine.stop();
-    _isSwitchingTrack = false;
+    try {
+      await engine.stop();
+    } finally {
+      _isSwitchingTrack = false;
+    }
     if (!_disposed) {
       _emitCurrent(null);
     }
@@ -707,29 +718,25 @@ class PlaybackController {
     final entryId = queue.currentEntry?.id;
     _openedUri = source.uri;
     _openedEntryId = entryId;
+    _isOpeningEngine = true;
     try {
       await engine.open(source, autoPlay: autoPlay);
       _isSwitchingTrack = false;
     } catch (e, st) {
       _clearOpenedState();
-      AppLogger.instance.error(
-        'PlaybackController',
-        'Failed opening track in playback path',
-        e,
-        st,
-      );
+      AppLogger.instance.error('PlaybackController', 'Failed opening track in playback path', e, st);
       if (!_disposed && !_fadeHandler.isStale(gen)) {
         await _fadeHandler.setFadeGain(1.0);
         final error = _buildOpenFailureError(e);
         // Schedule asynchronously outside enqueueTransition so _onError
         // can safely advance past the broken track without deadlocking.
         Timer.run(() {
-          if (!_disposed) {
-            unawaited(_onError(error));
-          }
+          if (!_disposed) unawaited(_onError(error));
         });
       }
       return;
+    } finally {
+      _isOpeningEngine = false;
     }
     if (_fadeHandler.isStale(gen)) return;
 
@@ -818,31 +825,19 @@ class PlaybackController {
       await engine.play();
       return true;
     } catch (e, st) {
-      AppLogger.instance.error(
-        'PlaybackController',
-        'Engine play failed',
-        e,
-        st,
-      );
+      AppLogger.instance.error('PlaybackController', 'Engine play failed', e, st);
       if (!_disposed && !_fadeHandler.isStale(gen)) {
         await _fadeHandler.setFadeGain(1.0);
         final selected = engine.currentDevice;
         final isMissingDevice = selected.id != AudioDevice.auto.id &&
             !engine.devices.any((d) => d.id == selected.id);
+        final err = AudioError(
+          code: isMissingDevice ? AudioErrorCode.deviceUnavailable : AudioErrorCode.engineFailure,
+          message: 'Playback failed: $e',
+          isFatal: true,
+        );
         Timer.run(() {
-          if (!_disposed) {
-            unawaited(
-              _onError(
-                AudioError(
-                  code: isMissingDevice
-                      ? AudioErrorCode.deviceUnavailable
-                      : AudioErrorCode.engineFailure,
-                  message: 'Playback failed: $e',
-                  isFatal: true,
-                ),
-              ),
-            );
-          }
+          if (!_disposed) unawaited(_onError(err));
         });
       }
       return false;
@@ -855,9 +850,7 @@ class PlaybackController {
     _isHandlingDeviceLoss = true;
     try {
       await pauseImmediately();
-      if (!_disposed) {
-        _deviceLossCtrl.add(device);
-      }
+      if (!_disposed) _deviceLossCtrl.add(device);
     } finally {
       _isHandlingDeviceLoss = false;
     }
@@ -868,9 +861,7 @@ class PlaybackController {
     _isHandlingDeviceLoss = true;
     try {
       await pauseImmediately();
-      if (!_disposed) {
-        _deviceLossCtrl.add(engine.currentDevice);
-      }
+      if (!_disposed) _deviceLossCtrl.add(engine.currentDevice);
     } finally {
       _isHandlingDeviceLoss = false;
     }
@@ -911,8 +902,11 @@ class PlaybackController {
           _openedUri = null;
           _openedEntryId = null;
           _emitCurrent(null);
-          await engine.stop();
-          _isSwitchingTrack = false;
+          try {
+            await engine.stop();
+          } finally {
+            _isSwitchingTrack = false;
+          }
           return;
         }
         _openedUri = next.uri;
@@ -920,6 +914,7 @@ class PlaybackController {
         // continuingGapless: if the engine already moved on to this track by
         // itself, it only confirms the switch instead of reloading the file.
         _awaitingEngineOpenInAdvance = true;
+        _isOpeningEngine = true;
         try {
           await engine.open(
             next,
@@ -928,12 +923,7 @@ class PlaybackController {
           );
           _isSwitchingTrack = false;
         } catch (e, st) {
-          AppLogger.instance.error(
-            'PlaybackController',
-            'Failed opening track during auto-advance',
-            e,
-            st,
-          );
+          AppLogger.instance.error('PlaybackController', 'Failed opening track during auto-advance', e, st);
           _clearOpenedState();
           if (!_disposed && !_fadeHandler.isStale(gen)) {
             await _fadeHandler.ensureUnityFadeGain();
@@ -941,12 +931,7 @@ class PlaybackController {
               try {
                 await engine.stop();
               } catch (stopErr, stopSt) {
-                AppLogger.instance.warn(
-                  'PlaybackController',
-                  'Failed stopping engine after stop-after-current open failure',
-                  stopErr,
-                  stopSt,
-                );
+                AppLogger.instance.warn('PlaybackController', 'Failed stopping engine after stop-after-current open failure', stopErr, stopSt);
               }
               _emitCurrent(null);
               _errorCtrl.add(_buildOpenFailureError(e));
@@ -956,6 +941,7 @@ class PlaybackController {
           }
           return;
         } finally {
+          _isOpeningEngine = false;
           _awaitingEngineOpenInAdvance = false;
         }
         if (_fadeHandler.isStale(gen)) return;

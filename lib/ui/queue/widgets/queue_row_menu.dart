@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../audio/audio_models.dart';
 import '../../../audio/playback_controller.dart';
 import '../../../features/collections/user_collections.dart';
-import '../../../library/models.dart';
 import '../../l10n/app_strings.dart';
 import '../../library/track_actions_menu.dart';
+import '../../now_playing/metadata_link.dart';
 import '../../shell/app_navigator.dart';
 import '../../theme/app_colors.dart';
 
@@ -221,9 +221,15 @@ class QueueRowMenu extends StatelessWidget {
           MenuItemButton(
             key: const Key('queue_menu_go_to_album'),
             leadingIcon: const Icon(Icons.album_outlined, size: 16),
-            onPressed: () => navigator.openAlbumDetail(
-              album,
-              album: AlbumSummary(album: album, trackCount: 0),
+            onPressed: () => MetadataNavHelper.openAlbum(
+              context: context,
+              navigator: navigator,
+              albumTitle: album,
+              albumArtist: extras?['albumArtist'],
+              artist: rawArtist,
+              coverKey: extras?['coverKey'],
+              year: int.tryParse(extras?['year'] ?? ''),
+              trackPath: path,
             ),
             child: Text(context.t('queue.goToAlbum')),
           ),
@@ -233,13 +239,10 @@ class QueueRowMenu extends StatelessWidget {
           MenuItemButton(
             key: const Key('queue_menu_go_to_artist'),
             leadingIcon: const Icon(Icons.person_outline, size: 16),
-            onPressed: () => navigator.openArtistDetail(
-              rawArtist,
-              artist: ArtistSummary(
-                name: rawArtist,
-                albumCount: 0,
-                trackCount: 0,
-              ),
+            onPressed: () => MetadataNavHelper.openArtist(
+              context: context,
+              navigator: navigator,
+              rawArtist: rawArtist,
             ),
             child: Text(context.t('queue.goToArtist')),
           ),

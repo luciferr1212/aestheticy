@@ -132,11 +132,11 @@ void main() {
         final navigator = AppNavigator(initialDestination: AppDestination.nowPlaying);
 
         // Empty album does not navigate
-        MetadataNavHelper.openAlbum(navigator: navigator, albumTitle: '   ');
+        await MetadataNavHelper.openAlbum(navigator: navigator, albumTitle: '   ');
         expect(navigator.current, equals(AppDestination.nowPlaying));
 
         // Normal album navigates to album detail
-        MetadataNavHelper.openAlbum(
+        await MetadataNavHelper.openAlbum(
           navigator: navigator,
           albumTitle: 'Discovery',
         );
@@ -147,7 +147,7 @@ void main() {
         navigator.openFullScreen();
         expect(navigator.current, equals(AppDestination.fullScreen));
 
-        MetadataNavHelper.openAlbum(
+        await MetadataNavHelper.openAlbum(
           navigator: navigator,
           albumTitle: 'Random Access Memories',
           leaveFullScreenFirst: true,

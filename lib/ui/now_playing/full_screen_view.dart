@@ -183,9 +183,12 @@ class FullScreenViewState extends State<FullScreenView>
     }
   }
 
+  int _paletteRequestToken = 0;
+
   Future<void> _updatePalette(String? coverKey) async {
+    final token = ++_paletteRequestToken;
     final palette = await paletteForCover(coverKey);
-    if (!mounted) return;
+    if (!mounted || token != _paletteRequestToken) return;
     setState(() {
       _palette = palette;
     });
@@ -493,6 +496,8 @@ class FullScreenViewState extends State<FullScreenView>
                                 title: title,
                                 artist: artist,
                                 rawArtist: rawArtist,
+                                albumArtist: current?.extras?['albumArtist'],
+                                year: int.tryParse(current?.extras?['year'] ?? ''),
                                 album: album,
                                 reduceMotion:
                                     widget.settingsStore.settings.reduceMotion,

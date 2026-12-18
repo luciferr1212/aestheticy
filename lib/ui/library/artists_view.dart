@@ -149,12 +149,15 @@ class _ArtistsViewState extends State<ArtistsView> {
     }
   }
 
+  int _loadArtistsRequestToken = 0;
+
   Future<void> _loadArtists() async {
+    final token = ++_loadArtistsRequestToken;
     final artists = await widget.repository.listArtists(limit: 5000);
     final aliases = await widget.repository.listAliases();
     final mergedKeys = aliases.map((a) => a.canonicalKey).toSet();
 
-    if (mounted) {
+    if (mounted && token == _loadArtistsRequestToken) {
       final changed = !listEquals(_artists, artists) ||
           !setEquals(_mergedCanonicalKeys, mergedKeys) ||
           _isLoading;

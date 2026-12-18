@@ -29,13 +29,37 @@ Duration resolveSeekBarPosition({
   return streamPosition ?? controller?.currentPosition ?? Duration.zero;
 }
 
+/// Default end-of-track guard for drag/scrub/keyboard seeks when duration > 1s.
+const Duration kSeekEndGuard = Duration(milliseconds: 500);
+
+/// Minimum track duration required before [kSeekEndGuard] is applied.
+const Duration kSeekEndGuardMinDuration = Duration(seconds: 1);
+
 /// Clamps [target] to [Duration.zero] .. [totalDuration] (when positive).
-Duration clampSeekTarget(Duration target, Duration totalDuration) {
+///
+/// When [endGuard] is provided and [totalDuration] exceeds
+/// [kSeekEndGuardMinDuration], clamps the upper bound to
+/// `totalDuration - endGuard` so scrubbing/holding near the end never flips
+/// through tracks repeatedly.
+Duration clampSeekTarget(
+  Duration target,
+  Duration totalDuration, {
+  Duration? endGuard,
+}) {
   if (target < Duration.zero) {
     return Duration.zero;
   }
-  if (totalDuration > Duration.zero && target > totalDuration) {
-    return totalDuration;
+  if (totalDuration > Duration.zero) {
+    var maxTarget = totalDuration;
+    if (endGuard != null &&
+        endGuard > Duration.zero &&
+        totalDuration > kSeekEndGuardMinDuration) {
+      final guarded = totalDuration - endGuard;
+      maxTarget = guarded > Duration.zero ? guarded : Duration.zero;
+    }
+    if (target > maxTarget) {
+      return maxTarget;
+    }
   }
   return target;
 }
@@ -68,8 +92,9 @@ Future<void> dispatchSeekBarSeek({
   required PlaybackController? controller,
   required Duration target,
   required Duration totalDuration,
+  Duration? endGuard,
 }) {
-  final clamped = clampSeekTarget(target, totalDuration);
+  final clamped = clampSeekTarget(target, totalDuration, endGuard: endGuard);
   if (controller != null) {
     return controller.seek(clamped);
   }

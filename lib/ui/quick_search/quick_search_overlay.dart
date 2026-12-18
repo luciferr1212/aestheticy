@@ -176,6 +176,7 @@ class _QuickSearchOverlayState extends State<QuickSearchOverlay> {
     final trimmed = text.trim();
 
     if (trimmed.isEmpty) {
+      _activeQueryToken++;
       setState(() {
         _query = '';
         _artists = [];

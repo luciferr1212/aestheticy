@@ -105,13 +105,13 @@ class SqliteCollectionsStore {
     final u = _userSchema();
     final favKeyExpr = _pathKeyExpr(u, 'favorites', 'f');
     final rows = _db.select('''
-      SELECT t.* FROM main.tracks t
-      INNER JOIN (
+      SELECT t.* FROM (
         SELECT $favKeyExpr AS resolved_key,
                MAX(f.added_at_ms) AS added_at_ms
         FROM $u.favorites f
         GROUP BY resolved_key
-      ) f ON f.resolved_key = normalize_file_path(t.path)
+      ) f
+      INNER JOIN main.tracks t ON t.path_key = f.resolved_key
       ORDER BY f.added_at_ms DESC;
     ''');
     return rows.map(SqliteRowMappers.mapTrack).toList();
@@ -319,14 +319,14 @@ class SqliteCollectionsStore {
              COALESCE(SUM(t.duration_ms), 0) AS total_duration_ms,
              (
                SELECT t2.cover_key FROM $u.playlist_items pi2
-               INNER JOIN main.tracks t2 ON $pi2KeyExpr = normalize_file_path(t2.path)
+               INNER JOIN main.tracks t2 ON t2.path_key = $pi2KeyExpr
                WHERE pi2.playlist_id = p.id AND t2.cover_key IS NOT NULL AND t2.cover_key != ''
                ORDER BY pi2.position ASC
                LIMIT 1
              ) AS cover_key
       FROM $u.playlists p
       LEFT JOIN $u.playlist_items pi ON p.id = pi.playlist_id
-      LEFT JOIN main.tracks t ON $piKeyExpr = normalize_file_path(t.path)
+      LEFT JOIN main.tracks t ON t.path_key = $piKeyExpr
       GROUP BY p.id
       ORDER BY sort_key(p.name, ?, ?) ASC;
     ''';
@@ -364,7 +364,7 @@ class SqliteCollectionsStore {
              t.album, t.track_no, t.disc_no, t.year, t.duration_ms, t.mtime_ms, t.size_bytes,
              t.cover_key, t.genre, t.raw_title, t.raw_artist, t.raw_album, t.added_at
       FROM $u.playlist_items pi
-      LEFT JOIN main.tracks t ON $piKeyExpr = normalize_file_path(t.path)
+      LEFT JOIN main.tracks t ON t.path_key = $piKeyExpr
       WHERE pi.playlist_id = ?
       ORDER BY pi.position ASC;
     ''';

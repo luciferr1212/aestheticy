@@ -15,14 +15,24 @@ import 'package:aestheticy/library/library_repository.dart';
 import 'package:aestheticy/library/library_scanner.dart';
 import 'package:aestheticy/library/models.dart';
 
+enum _ScanOpKind { other, rescanAll, rescanFolder }
+
 class _QueuedScanOp {
   final bool isScan;
   final int generation;
+  final _ScanOpKind kind;
+  final int? folderId;
+  bool forceReindex;
+  final Future<void> future;
   final Future<void> Function() run;
 
-  const _QueuedScanOp({
+  _QueuedScanOp({
     required this.isScan,
     required this.generation,
+    required this.kind,
+    this.folderId,
+    this.forceReindex = false,
+    required this.future,
     required this.run,
   });
 }
@@ -194,17 +204,22 @@ class ScanService extends ChangeNotifier {
   ///
   /// When [forceReindex] is `true`, unchanged files also re-read metadata tags
   /// cleanly without deleting tracks.
+  ///
+  /// Repeated requests coalesce with an already queued (not yet started)
+  /// equivalent `rescanAll` operation so at most one follow-up scan is queued
+  /// behind a running scan.
   Future<void> rescanAll({bool forceReindex = false}) {
-    return _enqueue<void>(
-      isScan: true,
-      action: (generation) async {
+    return _enqueueRescan(
+      kind: _ScanOpKind.rescanAll,
+      forceReindex: forceReindex,
+      action: (generation, effectiveForceReindex) async {
         if (_disposed || _isCancelledFor(generation)) return;
         _beginScanSessionIfNeeded();
         final folders = await repository.listFolders();
         if (_disposed || _isCancelledFor(generation)) return;
         await _scanFolders(
           folders,
-          forceReindex: forceReindex,
+          forceReindex: effectiveForceReindex,
           generation: generation,
         );
       },
@@ -212,10 +227,16 @@ class ScanService extends ChangeNotifier {
   }
 
   /// Rescans a single registered library folder identified by [folderId].
+  ///
+  /// Repeated requests for the same [folderId] coalesce with an already queued
+  /// (not yet started) equivalent operation so at most one follow-up scan is
+  /// queued behind a running scan.
   Future<void> rescanFolder(int folderId, {bool forceReindex = false}) {
-    return _enqueue<void>(
-      isScan: true,
-      action: (generation) async {
+    return _enqueueRescan(
+      kind: _ScanOpKind.rescanFolder,
+      folderId: folderId,
+      forceReindex: forceReindex,
+      action: (generation, effectiveForceReindex) async {
         if (_disposed || _isCancelledFor(generation)) return;
         final folders = await repository.listFolders();
         final target = folders.where((f) => f.id == folderId).firstOrNull;
@@ -224,7 +245,7 @@ class ScanService extends ChangeNotifier {
         _beginScanSessionIfNeeded();
         await _scanFolders(
           [target],
-          forceReindex: forceReindex,
+          forceReindex: effectiveForceReindex,
           generation: generation,
         );
       },
@@ -319,6 +340,81 @@ class ScanService extends ChangeNotifier {
     }
   }
 
+  Future<void> _enqueueRescan({
+    required _ScanOpKind kind,
+    int? folderId,
+    required bool forceReindex,
+    required Future<void> Function(int generation, bool forceReindex) action,
+  }) {
+    if (!_isRunningOp) {
+      _isCancelled = false;
+    }
+    final generation = _cancelGeneration;
+
+    // Coalesce with an already-queued (not yet started) rescan of the same
+    // kind and folderId in the current generation.
+    for (final existing in _opQueue) {
+      if (existing.generation != generation ||
+          existing.kind != kind ||
+          existing.folderId != folderId) {
+        continue;
+      }
+      // Same-or-weaker forceReindex coalesces directly; a queued plain rescan
+      // that has not started yet is upgraded in-place to forceReindex=true so
+      // both callers share the single follow-up scan without merging into any
+      // already-running plain scan.
+      if (forceReindex && !existing.forceReindex) {
+        existing.forceReindex = true;
+      }
+      return existing.future;
+    }
+
+    final completer = Completer<void>();
+    late final _QueuedScanOp op;
+    op = _QueuedScanOp(
+      isScan: true,
+      generation: generation,
+      kind: kind,
+      folderId: folderId,
+      forceReindex: forceReindex,
+      future: completer.future,
+      run: () async {
+        try {
+          await action(generation, op.forceReindex);
+          await _drainPendingRemovals();
+          if (_isScanning && !_hasPendingScanOps()) {
+            _finishScanSession();
+          }
+          if (!completer.isCompleted) {
+            completer.complete();
+          }
+        } catch (error, stackTrace) {
+          AppLogger.instance.debug(
+            'ScanService',
+            'Queued scan operation failed and forwarded error to caller',
+            error,
+            stackTrace,
+          );
+          await _drainPendingRemovals();
+          if (_isScanning && !_hasPendingScanOps()) {
+            _finishScanSession();
+          }
+          if (!completer.isCompleted) {
+            completer.completeError(error, stackTrace);
+          }
+        }
+      },
+    );
+
+    _opQueue.add(op);
+
+    if (!_isRunningOp) {
+      unawaited(_pumpQueue());
+    }
+
+    return completer.future;
+  }
+
   Future<T> _enqueue<T>({
     required bool isScan,
     required Future<T> Function(int generation) action,
@@ -333,6 +429,8 @@ class ScanService extends ChangeNotifier {
       _QueuedScanOp(
         isScan: isScan,
         generation: generation,
+        kind: _ScanOpKind.other,
+        future: completer.future,
         run: () async {
           try {
             final result = await action(generation);
@@ -374,7 +472,9 @@ class ScanService extends ChangeNotifier {
     _isRunningOp = true;
     try {
       while (_opQueue.isNotEmpty || _pendingRemovals.isNotEmpty) {
-        await _drainPendingRemovals();
+        if (_pendingRemovals.isNotEmpty) {
+          await _drainPendingRemovals();
+        }
         if (_opQueue.isEmpty) break;
 
         final next = _opQueue.removeFirst();

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../audio/audio_engine.dart';
 import '../../audio/playback_controller.dart';
 import '../glass/glass_button.dart';
+import '../now_playing/seek_bar_helper.dart';
 import '../settings/app_shortcuts.dart';
 import '../settings/settings_store.dart';
 import 'volume_hud.dart';
@@ -232,13 +233,11 @@ class GlobalPlaybackKeysHandler {
   void _performSeek(Duration delta) {
     final currentPos = controller.currentPosition;
     final totalDuration = controller.currentDuration;
-
-    var target = currentPos + delta;
-    if (target < Duration.zero) {
-      target = Duration.zero;
-    } else if (totalDuration > Duration.zero && target > totalDuration) {
-      target = totalDuration;
-    }
+    final target = clampSeekTarget(
+      currentPos + delta,
+      totalDuration,
+      endGuard: delta > Duration.zero ? kSeekEndGuard : null,
+    );
     controller.seek(target);
   }
 

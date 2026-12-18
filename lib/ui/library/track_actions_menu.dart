@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../audio/playback_controller.dart';
+import '../../core/result.dart';
 import '../../diagnostics/app_logger.dart';
 import '../../features/collections/user_collections.dart';
 import '../../library/models.dart';
 import '../../library/track_audio_source_mapper.dart';
 import '../../library/user_data_access_mode.dart';
+import '../common/error_presenter.dart';
 import '../l10n/app_strings.dart';
 import '../l10n/number_format.dart';
 import '../theme/app_colors.dart';
@@ -18,118 +22,26 @@ Future<PlaylistSummary?> showCreatePlaylistDialog(
   BuildContext context, {
   required UserCollections collections,
   String? initialTrackPath,
-}) async {
-  final controller = TextEditingController();
-  String? errorMessage;
-
-  final created = await showDialog<PlaylistSummary>(
+}) {
+  return showDialog<PlaylistSummary>(
     context: context,
-    builder: (dialogCtx) {
-      return StatefulBuilder(
-        builder: (innerCtx, setState) {
-          void validateAndSubmit() async {
-            final trimmed = controller.text.trim();
-            if (trimmed.isEmpty) {
-              setState(() => errorMessage = innerCtx.t('playlist.nameEmpty'));
-              return;
-            }
-            if (trimmed.length > 60) {
-              setState(() => errorMessage = innerCtx.t('playlist.nameTooLong'));
-              return;
-            }
-            final duplicate = collections.playlists.any(
-              (p) => p.name.trim().toLowerCase() == trimmed.toLowerCase(),
-            );
-            if (duplicate) {
-              setState(
-                  () => errorMessage = innerCtx.t('playlist.nameDuplicate'));
-              return;
-            }
-
-            try {
-              final pl = await collections.createPlaylist(trimmed);
-              if (initialTrackPath != null) {
-                await collections.addToPlaylist(pl.id, [initialTrackPath]);
-              }
-              if (innerCtx.mounted) {
-                Navigator.of(innerCtx).pop(pl);
-              }
-            } on UserDataReadOnlyException catch (e, st) {
-              AppLogger.instance.warn(
-                'TrackActions',
-                'Create playlist blocked in safe read-only mode',
-                e,
-                st,
-              );
-              if (innerCtx.mounted) {
-                setState(() => errorMessage = innerCtx.t(e.messageKey));
-              }
-            } catch (e, st) {
-              AppLogger.instance.warn(
-                'TrackActions',
-                'Create playlist failed',
-                e,
-                st,
-              );
-              setState(() => errorMessage = e.toString());
-            }
-          }
-
-          return AlertDialog(
-            backgroundColor: const Color(0xFF1E1E22),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppSpacing.r16),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            title: Text(
-              innerCtx.t('playlist.createTitle'),
-              style: AppTypography.title.copyWith(color: AppColors.text),
-            ),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    key: const Key('create_playlist_text_field'),
-                    controller: controller,
-                    autofocus: true,
-                    style: AppTypography.body.copyWith(color: AppColors.text),
-                    decoration: InputDecoration(
-                      hintText: innerCtx.t('playlist.nameHint'),
-                      errorText: errorMessage,
-                      isDense: true,
-                    ),
-                    onChanged: (_) {
-                      if (errorMessage != null) {
-                        setState(() => errorMessage = null);
-                      }
-                    },
-                    onSubmitted: (_) => validateAndSubmit(),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                key: const Key('create_playlist_cancel_button'),
-                onPressed: () => Navigator.of(innerCtx).pop(null),
-                child: Text(innerCtx.t('common.cancel')),
-              ),
-              ElevatedButton(
-                key: const Key('create_playlist_submit_button'),
-                onPressed: validateAndSubmit,
-                child: Text(innerCtx.t('common.create')),
-              ),
-            ],
-          );
-        },
-      );
-    },
+    builder: (_) => _PlaylistNameDialog<PlaylistSummary>(
+      titleKey: 'playlist.createTitle',
+      submitLabelKey: 'common.create',
+      textFieldKey: const Key('create_playlist_text_field'),
+      cancelButtonKey: const Key('create_playlist_cancel_button'),
+      submitButtonKey: const Key('create_playlist_submit_button'),
+      initialName: '',
+      collections: collections,
+      onSubmit: (trimmed) async {
+        final pl = await collections.createPlaylist(trimmed);
+        if (initialTrackPath != null) {
+          await collections.addToPlaylist(pl.id, [initialTrackPath]);
+        }
+        return pl;
+      },
+    ),
   );
-
-  return created;
 }
 
 /// Shows the dialog to rename an existing playlist.
@@ -138,116 +50,186 @@ Future<bool> showRenamePlaylistDialog(
   required UserCollections collections,
   required PlaylistSummary playlist,
 }) async {
-  final controller = TextEditingController(text: playlist.name);
-  String? errorMessage;
-
   final result = await showDialog<bool>(
     context: context,
-    builder: (dialogCtx) {
-      return StatefulBuilder(
-        builder: (innerCtx, setState) {
-          void validateAndSubmit() async {
-            final trimmed = controller.text.trim();
-            if (trimmed.isEmpty) {
-              setState(() => errorMessage = innerCtx.t('playlist.nameEmpty'));
-              return;
-            }
-            if (trimmed.length > 60) {
-              setState(() => errorMessage = innerCtx.t('playlist.nameTooLong'));
-              return;
-            }
-            final duplicate = collections.playlists.any(
-              (p) =>
-                  p.id != playlist.id &&
-                  p.name.trim().toLowerCase() == trimmed.toLowerCase(),
-            );
-            if (duplicate) {
-              setState(
-                  () => errorMessage = innerCtx.t('playlist.nameDuplicate'));
-              return;
-            }
-
-            try {
-              await collections.renamePlaylist(playlist.id, trimmed);
-              if (innerCtx.mounted) {
-                Navigator.of(innerCtx).pop(true);
-              }
-            } on UserDataReadOnlyException catch (e, st) {
-              AppLogger.instance.warn(
-                'TrackActions',
-                'Create playlist blocked in safe read-only mode',
-                e,
-                st,
-              );
-              if (innerCtx.mounted) {
-                setState(() => errorMessage = innerCtx.t(e.messageKey));
-              }
-            } catch (e, st) {
-              AppLogger.instance.warn(
-                'TrackActions',
-                'Create playlist failed',
-                e,
-                st,
-              );
-              setState(() => errorMessage = e.toString());
-            }
-          }
-
-          return AlertDialog(
-            backgroundColor: const Color(0xFF1E1E22),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppSpacing.r16),
-              side: const BorderSide(color: AppColors.border),
-            ),
-            title: Text(
-              innerCtx.t('playlist.renameTitle'),
-              style: AppTypography.title.copyWith(color: AppColors.text),
-            ),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    key: const Key('rename_playlist_text_field'),
-                    controller: controller,
-                    autofocus: true,
-                    style: AppTypography.body.copyWith(color: AppColors.text),
-                    decoration: InputDecoration(
-                      hintText: innerCtx.t('playlist.nameHint'),
-                      errorText: errorMessage,
-                      isDense: true,
-                    ),
-                    onChanged: (_) {
-                      if (errorMessage != null) {
-                        setState(() => errorMessage = null);
-                      }
-                    },
-                    onSubmitted: (_) => validateAndSubmit(),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                key: const Key('rename_playlist_cancel_button'),
-                onPressed: () => Navigator.of(innerCtx).pop(false),
-                child: Text(innerCtx.t('common.cancel')),
-              ),
-              ElevatedButton(
-                key: const Key('rename_playlist_submit_button'),
-                onPressed: validateAndSubmit,
-                child: Text(innerCtx.t('playlist.rename')),
-              ),
-            ],
-          );
-        },
-      );
-    },
+    builder: (_) => _PlaylistNameDialog<bool>(
+      titleKey: 'playlist.renameTitle',
+      submitLabelKey: 'playlist.rename',
+      textFieldKey: const Key('rename_playlist_text_field'),
+      cancelButtonKey: const Key('rename_playlist_cancel_button'),
+      submitButtonKey: const Key('rename_playlist_submit_button'),
+      initialName: playlist.name,
+      excludePlaylistId: playlist.id,
+      collections: collections,
+      onSubmit: (trimmed) async {
+        await collections.renamePlaylist(playlist.id, trimmed);
+        return true;
+      },
+    ),
   );
-
   return result ?? false;
+}
+
+class _PlaylistNameDialog<T> extends StatefulWidget {
+  final String titleKey;
+  final String submitLabelKey;
+  final Key textFieldKey;
+  final Key cancelButtonKey;
+  final Key submitButtonKey;
+  final String initialName;
+  final int? excludePlaylistId;
+  final UserCollections collections;
+  final Future<T> Function(String trimmedName) onSubmit;
+
+  const _PlaylistNameDialog({
+    required this.titleKey,
+    required this.submitLabelKey,
+    required this.textFieldKey,
+    required this.cancelButtonKey,
+    required this.submitButtonKey,
+    required this.initialName,
+    this.excludePlaylistId,
+    required this.collections,
+    required this.onSubmit,
+  });
+
+  @override
+  State<_PlaylistNameDialog<T>> createState() => _PlaylistNameDialogState<T>();
+}
+
+class _PlaylistNameDialogState<T> extends State<_PlaylistNameDialog<T>> {
+  late final TextEditingController _controller;
+  String? _errorMessage;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _validateAndSubmit() async {
+    if (_isSaving) return;
+    final trimmed = _controller.text.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _errorMessage = context.t('playlist.nameEmpty'));
+      return;
+    }
+    if (trimmed.length > 60) {
+      setState(() => _errorMessage = context.t('playlist.nameTooLong'));
+      return;
+    }
+    final duplicate = widget.collections.playlists.any(
+      (p) =>
+          p.id != widget.excludePlaylistId &&
+          p.name.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      setState(() => _errorMessage = context.t('playlist.nameDuplicate'));
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+    try {
+      final result = await widget.onSubmit(trimmed);
+      if (mounted) {
+        Navigator.of(context).pop(result);
+      }
+    } on UserDataReadOnlyException catch (e, st) {
+      AppLogger.instance.warn(
+        'TrackActions',
+        'Playlist dialog action blocked in safe read-only mode',
+        e,
+        st,
+      );
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _errorMessage = context.t(e.messageKey);
+        });
+      }
+    } catch (e, st) {
+      AppLogger.instance.warn(
+        'TrackActions',
+        'Playlist dialog action failed',
+        e,
+        st,
+      );
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _errorMessage = context.t('error.userDataActionFailed');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.r16),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      title: Text(
+        context.t(widget.titleKey),
+        style: AppTypography.title.copyWith(color: AppColors.text),
+      ),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: widget.textFieldKey,
+              controller: _controller,
+              autofocus: true,
+              enabled: !_isSaving,
+              style: AppTypography.body.copyWith(color: AppColors.text),
+              decoration: InputDecoration(
+                hintText: context.t('playlist.nameHint'),
+                errorText: _errorMessage,
+                isDense: true,
+              ),
+              onChanged: (_) {
+                if (_errorMessage != null) {
+                  setState(() => _errorMessage = null);
+                }
+              },
+              onSubmitted: (_) {
+                if (!_isSaving) {
+                  unawaited(_validateAndSubmit());
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: widget.cancelButtonKey,
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(null),
+          child: Text(context.t('common.cancel')),
+        ),
+        ElevatedButton(
+          key: widget.submitButtonKey,
+          onPressed: _isSaving ? null : () => unawaited(_validateAndSubmit()),
+          child: Text(context.t(widget.submitLabelKey)),
+        ),
+      ],
+    );
+  }
 }
 
 /// Shows confirmation dialog to delete a playlist.
@@ -314,6 +296,43 @@ Future<bool> showDeletePlaylistDialog(
   );
 
   return confirmed ?? false;
+}
+
+Future<void> _runCollectionAction(
+  BuildContext context,
+  UserCollections collections,
+  Future<void> Function() action,
+  String label,
+) async {
+  try {
+    await action();
+  } on UserDataReadOnlyException catch (e, st) {
+    AppLogger.instance.warn(
+      'TrackActions',
+      '$label blocked in safe read-only mode',
+      e,
+      st,
+    );
+    if (context.mounted && collections.onReadOnlyBlocked == null) {
+      ErrorPresenter.show(
+        context,
+        DatabaseFailure(
+          code: 'userdata_read_only',
+          messageKey: e.messageKey,
+          cause: e,
+          stackTrace: st,
+        ),
+      );
+    }
+  } catch (e, st) {
+    AppLogger.instance.warn('TrackActions', '$label failed', e, st);
+    if (context.mounted && collections.onError == null) {
+      ErrorPresenter.show(
+        context,
+        AppError.fromException(e, st, 'error.userDataActionFailed'),
+      );
+    }
+  }
 }
 
 /// Shared track actions menu items builder and widget wrappers.
@@ -405,7 +424,14 @@ abstract final class TrackActionsMenu {
                 leadingIcon:
                     const Icon(Icons.queue_music, size: 16, color: AppColors.textSecondary),
                 onPressed: () {
-                  collections.addToPlaylist(pl.id, [track.path]);
+                  unawaited(
+                    _runCollectionAction(
+                      context,
+                      collections,
+                      () => collections.addToPlaylist(pl.id, [track.path]),
+                      'addToPlaylist',
+                    ),
+                  );
                 },
                 child: Text(pl.name),
               ),
@@ -438,7 +464,14 @@ abstract final class TrackActionsMenu {
             color: isFav ? AppColors.accent : null,
           ),
           onPressed: () {
-            collections.toggleFavorite(track.path, track: track);
+            unawaited(
+              _runCollectionAction(
+                context,
+                collections,
+                () => collections.toggleFavorite(track.path, track: track),
+                'toggleFavorite',
+              ),
+            );
           },
           child: Text(
             isFav
@@ -466,7 +499,14 @@ abstract final class TrackActionsMenu {
                   color: currentRating >= s ? AppColors.accent : null,
                 ),
                 onPressed: () {
-                  collections.setRating(track.path, s);
+                  unawaited(
+                    _runCollectionAction(
+                      context,
+                      collections,
+                      () => collections.setRating(track.path, s),
+                      'setRating',
+                    ),
+                  );
                 },
                 child: Text(
                   context.t('rating.stars',
@@ -478,7 +518,14 @@ abstract final class TrackActionsMenu {
                 key: const Key('track_rate_clear'),
                 leadingIcon: const Icon(Icons.close, size: 16),
                 onPressed: () {
-                  collections.setRating(track.path, 0);
+                  unawaited(
+                    _runCollectionAction(
+                      context,
+                      collections,
+                      () => collections.setRating(track.path, 0),
+                      'clearRating',
+                    ),
+                  );
                 },
                 child: Text(context.t('rating.clear')),
               ),

@@ -29,6 +29,7 @@ import 'package:aestheticy/platform/window_service.dart';
 import 'package:aestheticy/ui/artist_names/artist_name_store.dart';
 import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
 import 'package:aestheticy/ui/audio_panels/eq_store.dart';
+import 'package:aestheticy/ui/common/persistence_error_presenter.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/l10n/locale_controller.dart';
 import 'package:aestheticy/ui/settings/audio_settings_applier.dart';
@@ -73,6 +74,7 @@ class AppServices {
   final FileDropService? fileDropService;
   final PowerStatusService? powerStatusService;
   final BatteryEffectsController? batteryEffectsController;
+  final PersistenceErrorPresenter? persistenceErrorPresenter;
   final List<String> initialOpenFilePaths;
   final bool startMinimized;
 
@@ -114,6 +116,7 @@ class AppServices {
     this.fileDropService,
     this.powerStatusService,
     this.batteryEffectsController,
+    this.persistenceErrorPresenter,
     this.initialOpenFilePaths = const [],
     this.startMinimized = false,
   });

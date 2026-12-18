@@ -137,6 +137,7 @@ class NavEntry {
   bool matches({
     required AppDestination destination,
     String? albumId,
+    String? albumIdentityKey,
     String? artistId,
     int? playlistId,
     String? smartPlaylistId,
@@ -145,7 +146,10 @@ class NavEntry {
     int? wrappedMonth,
   }) {
     if (this.destination != destination) return false;
-    if (destination == AppDestination.albumDetail && this.albumId != albumId) return false;
+    if (destination == AppDestination.albumDetail) {
+      if (this.albumId != albumId) return false;
+      if (album?.identityKey != albumIdentityKey) return false;
+    }
     if (destination == AppDestination.artistDetail && this.artistId != artistId) return false;
     if (destination == AppDestination.playlistDetail && this.playlistId != playlistId) return false;
     if (destination == AppDestination.smartPlaylistDetail &&
@@ -247,6 +251,7 @@ class AppNavigator extends ChangeNotifier {
     if (currentEntry.matches(
       destination: entry.destination,
       albumId: entry.albumId,
+      albumIdentityKey: entry.album?.identityKey,
       artistId: entry.artistId,
       playlistId: entry.playlistId,
       smartPlaylistId: entry.smartPlaylistId,
@@ -263,6 +268,7 @@ class AppNavigator extends ChangeNotifier {
       if (prev.matches(
         destination: entry.destination,
         albumId: entry.albumId,
+        albumIdentityKey: entry.album?.identityKey,
         artistId: entry.artistId,
         playlistId: entry.playlistId,
         smartPlaylistId: entry.smartPlaylistId,

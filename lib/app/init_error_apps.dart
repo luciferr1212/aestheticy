@@ -6,6 +6,21 @@ import 'package:flutter/services.dart';
 
 import 'package:aestheticy/ui/l10n/app_strings.dart';
 
+String? _resolveInitErrorLanguage(String? explicitLanguageCode) {
+  final raw = (explicitLanguageCode ??
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode)
+      .toLowerCase();
+  if (raw == 'en' || raw == 'ar') return raw;
+  return null;
+}
+
+String _localizedInitText(String key, String? lang) {
+  if (lang != null) {
+    return AppStrings.t(key, language: lang);
+  }
+  return '${AppStrings.t(key, language: 'en')}\n${AppStrings.t(key, language: 'ar')}';
+}
+
 /// Fallback screen shown when the audio engine fails to initialize.
 class AudioInitErrorApp extends StatelessWidget {
   /// The error description.
@@ -14,95 +29,111 @@ class AudioInitErrorApp extends StatelessWidget {
   /// The stack trace, if available.
   final String stackTrace;
 
+  /// Optional explicit language code (`'en'` or `'ar'`). When omitted, falls
+  /// back to the platform locale, or bilingual EN/AR if unavailable.
+  final String? languageCode;
+
   /// Creates an [AudioInitErrorApp].
   const AudioInitErrorApp({
     super.key,
     required this.error,
     this.stackTrace = '',
+    this.languageCode,
   });
 
   @override
   Widget build(BuildContext context) {
     final fullError = stackTrace.isNotEmpty ? '$error\n\n$stackTrace' : error;
+    final lang = _resolveInitErrorLanguage(languageCode);
+    final isRtl = lang == 'ar';
+    final title = _localizedInitText('startup.audioTitle', lang);
+    final body = _localizedInitText('startup.audioBody', lang);
+    final copyLabel = _localizedInitText('startup.copyErrorLog', lang);
+    final copiedMsg = _localizedInitText('startup.errorCopied', lang);
 
     return MaterialApp(
-      title: 'Aestheticy — Audio Error',
+      title: 'Aestheticy — $title',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF121212),
         useMaterial3: true,
       ),
-      home: Scaffold(
-        appBar: AppBar(
-          title: const Text('Aestheticy / by mido'),
-          backgroundColor: const Color(0xFF1E1E1E),
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.error_outline, color: Colors.redAccent, size: 36),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Audio Engine Initialization Failed',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+      home: Directionality(
+        textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Aestheticy / by mido'),
+            backgroundColor: const Color(0xFF1E1E1E),
+          ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.error_outline, color: Colors.redAccent, size: 36),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      body,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      height: 200,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.black45,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: SingleChildScrollView(
+                          child: SelectableText(
+                            fullError,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: Colors.amberAccent,
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'The audio engine (libmpv) could not be loaded or initialized on this device. '
-                    'Please copy the error log below and report it:',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    height: 200,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.black45,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white12),
                     ),
-                    child: SingleChildScrollView(
-                      child: SelectableText(
-                        fullError,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                          color: Colors.amberAccent,
-                        ),
+                    const SizedBox(height: 16),
+                    Builder(
+                      builder: (ctx) => ElevatedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: fullError));
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text(copiedMsg)),
+                          );
+                        },
+                        icon: const Icon(Icons.copy, size: 18),
+                        label: Text(copyLabel),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Builder(
-                    builder: (ctx) => ElevatedButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: fullError));
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(content: Text('Error copied to clipboard!')),
-                        );
-                      },
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('Copy Error Log'),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -120,95 +151,111 @@ class LibraryInitErrorApp extends StatelessWidget {
   /// The stack trace, if available.
   final String stackTrace;
 
+  /// Optional explicit language code (`'en'` or `'ar'`). When omitted, falls
+  /// back to the platform locale, or bilingual EN/AR if unavailable.
+  final String? languageCode;
+
   /// Creates a [LibraryInitErrorApp].
   const LibraryInitErrorApp({
     super.key,
     required this.error,
     this.stackTrace = '',
+    this.languageCode,
   });
 
   @override
   Widget build(BuildContext context) {
     final fullError = stackTrace.isNotEmpty ? '$error\n\n$stackTrace' : error;
+    final lang = _resolveInitErrorLanguage(languageCode);
+    final isRtl = lang == 'ar';
+    final title = _localizedInitText('startup.libraryTitle', lang);
+    final body = _localizedInitText('startup.libraryBody', lang);
+    final copyLabel = _localizedInitText('startup.copyErrorLog', lang);
+    final copiedMsg = _localizedInitText('startup.errorCopied', lang);
 
     return MaterialApp(
-      title: 'Aestheticy — Database Error',
+      title: 'Aestheticy — $title',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF121212),
         useMaterial3: true,
       ),
-      home: Scaffold(
-        appBar: AppBar(
-          title: const Text('Aestheticy / by mido'),
-          backgroundColor: const Color(0xFF1E1E1E),
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.folder_off, color: Colors.redAccent, size: 36),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Library database failed to open',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+      home: Directionality(
+        textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Aestheticy / by mido'),
+            backgroundColor: const Color(0xFF1E1E1E),
+          ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.folder_off, color: Colors.redAccent, size: 36),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      body,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      height: 200,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.black45,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: SingleChildScrollView(
+                          child: SelectableText(
+                            fullError,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: Colors.amberAccent,
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'The local library database could not be opened or migrated on this device. '
-                    'Please copy the error log below and report it:',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    height: 200,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.black45,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white12),
                     ),
-                    child: SingleChildScrollView(
-                      child: SelectableText(
-                        fullError,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                          color: Colors.amberAccent,
-                        ),
+                    const SizedBox(height: 16),
+                    Builder(
+                      builder: (ctx) => ElevatedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: fullError));
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text(copiedMsg)),
+                          );
+                        },
+                        icon: const Icon(Icons.copy, size: 18),
+                        label: Text(copyLabel),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Builder(
-                    builder: (ctx) => ElevatedButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: fullError));
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(content: Text('Error copied to clipboard!')),
-                        );
-                      },
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('Copy Error Log'),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

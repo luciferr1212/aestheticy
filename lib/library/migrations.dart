@@ -5,11 +5,12 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/library/artist_splitter.dart';
+import 'package:aestheticy/library/file_path_utils.dart';
 import 'package:aestheticy/library/sort_key.dart';
 import 'package:aestheticy/library/text_normalizer.dart';
 
 /// Target schema version for `library.db`.
-const int kLibrarySchemaVersion = 6;
+const int kLibrarySchemaVersion = 7;
 
 /// Runs database migrations for `library.db` (`main`) up to
 /// [kLibrarySchemaVersion].
@@ -51,6 +52,9 @@ class SchemaMigrator {
     }
     if (currentVersion < 6) {
       _migrateToV6(db);
+    }
+    if (currentVersion < 7) {
+      _migrateToV7(db);
     }
   }
 
@@ -253,6 +257,86 @@ class SchemaMigrator {
       AppLogger.instance.error('SchemaMigrator', 'Migration to v6 failed', e, st);
       db.execute('ROLLBACK;');
       rethrow;
+    }
+  }
+
+  static void _migrateToV7(Database db) {
+    db.execute('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      final existingCols = db
+          .select('PRAGMA main.table_info(tracks);')
+          .map((r) => r['name'] as String)
+          .toSet();
+      if (!existingCols.contains('path_key')) {
+        db.execute('ALTER TABLE main.tracks ADD COLUMN path_key TEXT;');
+      }
+      db.execute(
+        'CREATE INDEX IF NOT EXISTS main.idx_tracks_path_key ON tracks(path_key);',
+      );
+      db.execute('COMMIT;');
+    } catch (e, st) {
+      AppLogger.instance.error('SchemaMigrator', 'Migration to v7 schema failed', e, st);
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
+
+    _backfillV7TrackPathKeysInBatches(db);
+
+    db.execute('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      db.execute('PRAGMA main.user_version = 7;');
+      db.execute('COMMIT;');
+    } catch (e, st) {
+      AppLogger.instance.error('SchemaMigrator', 'Migration to v7 version bump failed', e, st);
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
+  }
+
+  static void _backfillV7TrackPathKeysInBatches(
+    Database db, {
+    int batchSize = 2000,
+  }) {
+    var lastId = 0;
+    while (true) {
+      final rows = db.select(
+        '''
+        SELECT id, path
+        FROM main.tracks
+        WHERE id > ? AND (path_key IS NULL OR path_key = '')
+        ORDER BY id ASC
+        LIMIT ?;
+        ''',
+        [lastId, batchSize],
+      );
+      if (rows.isEmpty) break;
+
+      db.execute('BEGIN IMMEDIATE TRANSACTION;');
+      try {
+        final stmt = db.prepare(
+          'UPDATE main.tracks SET path_key = ? WHERE id = ?;',
+        );
+        try {
+          for (final row in rows) {
+            final id = row['id'] as int;
+            lastId = id;
+            final path = row['path'] as String;
+            stmt.execute([FilePathUtils.canonicalKey(path), id]);
+          }
+        } finally {
+          stmt.close();
+        }
+        db.execute('COMMIT;');
+      } catch (e, st) {
+        AppLogger.instance.error(
+          'SchemaMigrator',
+          'v7 track path_key backfill batch failed',
+          e,
+          st,
+        );
+        db.execute('ROLLBACK;');
+        rethrow;
+      }
     }
   }
 

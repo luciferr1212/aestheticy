@@ -396,7 +396,7 @@ class SqliteHistoryAnalytics {
           MAX(ltp.last_played_ms) AS last_played_ms,
           MIN(COALESCE(NULLIF(TRIM(t.album), ''), 'Unknown Album')) AS sort_album_name
         FROM latest_track_play ltp
-        INNER JOIN main.tracks t ON normalize_file_path(t.path) = ltp.resolved_path_key
+        INNER JOIN main.tracks t ON t.path_key = ltp.resolved_path_key
         GROUP BY album_key
         ORDER BY last_played_ms DESC, sort_key(sort_album_name, ?, ?) ASC
         LIMIT ?
@@ -455,11 +455,11 @@ class SqliteHistoryAnalytics {
         GROUP BY resolved_fav_key
       )
       SELECT t.*
-      FROM main.tracks t
-      INNER JOIN dedup_favorites f
-        ON f.resolved_fav_key = normalize_file_path(t.path)
+      FROM dedup_favorites f
+      INNER JOIN main.tracks t
+        ON t.path_key = f.resolved_fav_key
       LEFT JOIN latest_track_play ltp
-        ON ltp.resolved_path_key = normalize_file_path(t.path)
+        ON ltp.resolved_path_key = t.path_key
       WHERE ltp.last_played_ms IS NULL OR ltp.last_played_ms < ?
       ORDER BY
         CASE WHEN ltp.last_played_ms IS NULL THEN 0 ELSE 1 END ASC,
@@ -513,9 +513,9 @@ class SqliteHistoryAnalytics {
           GROUP BY resolved_path_key
         )
         SELECT t.*, ydp.last_played_ms AS event_last_played_ms
-        FROM main.tracks t
-        INNER JOIN year_day_plays ydp
-          ON normalize_file_path(t.path) = ydp.resolved_path_key;
+        FROM year_day_plays ydp
+        INNER JOIN main.tracks t
+          ON t.path_key = ydp.resolved_path_key;
         ''',
         [
           dayStart.toUtc().millisecondsSinceEpoch,
@@ -582,9 +582,9 @@ class SqliteHistoryAnalytics {
         GROUP BY resolved_path_key
       )
       SELECT t.*
-      FROM main.tracks t
-      INNER JOIN month_plays mp
-        ON normalize_file_path(t.path) = mp.resolved_path_key
+      FROM month_plays mp
+      INNER JOIN main.tracks t
+        ON t.path_key = mp.resolved_path_key
       ORDER BY
         mp.play_count DESC,
         mp.total_listened_ms DESC,

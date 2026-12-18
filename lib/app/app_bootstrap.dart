@@ -41,6 +41,7 @@ import 'package:aestheticy/platform/window_service.dart';
 import 'package:aestheticy/ui/artist_names/artist_name_store.dart';
 import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
 import 'package:aestheticy/ui/audio_panels/eq_store.dart';
+import 'package:aestheticy/ui/common/persistence_error_presenter.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/l10n/locale_controller.dart';
 import 'package:aestheticy/ui/settings/audio_settings_applier.dart';
@@ -201,8 +202,9 @@ class AppBootstrap {
     });
 
     onStep?.call('settings.init');
-    final settingsStore =
-        factories.createSettingsStore?.call() ?? SettingsStore();
+    final persistenceErrorPresenter = PersistenceErrorPresenter();
+    final settingsStore = factories.createSettingsStore?.call() ??
+        SettingsStore(onError: persistenceErrorPresenter.report);
     await settingsStore.init();
     final glassController = GlassController();
     settingsStore.bindGlassController(glassController);
@@ -228,18 +230,20 @@ class AppBootstrap {
     }
 
     onStep?.call('eq.init');
-    final eqStore = factories.createEqStore?.call() ?? EqStore();
+    final eqStore = factories.createEqStore?.call() ??
+        EqStore(onError: persistenceErrorPresenter.report);
     await eqStore.init();
     final eqController = EqController(engine: engine, store: eqStore);
     await eqController.applyAll();
 
     onStep?.call('artistNames.init');
-    final artistNameStore =
-        factories.createArtistNameStore?.call() ?? ArtistNameStore();
+    final artistNameStore = factories.createArtistNameStore?.call() ??
+        ArtistNameStore(onError: persistenceErrorPresenter.report);
     await artistNameStore.init();
 
     onStep?.call('session.init');
-    final sessionStore = factories.createSessionStore?.call() ?? SessionStore();
+    final sessionStore = factories.createSessionStore?.call() ??
+        SessionStore(onError: persistenceErrorPresenter.report);
     await sessionStore.init();
 
     if (settingsStore.settings.resumeSession) {
@@ -276,7 +280,10 @@ class AppBootstrap {
     );
 
     onStep?.call('collections.init');
-    userCollections = UserCollections(repository: repository);
+    userCollections = UserCollections(
+      repository: repository,
+      onError: persistenceErrorPresenter.report,
+    );
     await userCollections.init();
     collectionsInitialized = true;
 
@@ -433,6 +440,7 @@ class AppBootstrap {
         fileDropService: fileDropService,
         powerStatusService: powerStatusService,
         batteryEffectsController: batteryEffectsController,
+        persistenceErrorPresenter: persistenceErrorPresenter,
         initialOpenFilePaths: launchArgs.filePaths,
         startMinimized: effectiveStartMinimized,
       ),

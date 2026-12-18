@@ -124,13 +124,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('track_0'), findsOneWidget);
 
-      // Current track has playing indicator
+      // Current track has playing equalizer indicator (FIX-6 S2)
       expect(find.byKey(const Key('queue_playing_indicator')), findsOneWidget);
-      final playIconFinder = find.descendant(
+      final eqFinder = find.descendant(
         of: find.byKey(const Key('queue_playing_indicator')),
-        matching: find.byIcon(Icons.play_arrow),
+        matching: find.byKey(const Key('queue_playing_equalizer')),
       );
-      expect(playIconFinder, findsOneWidget);
+      expect(eqFinder, findsOneWidget);
 
       // Verify dimming on history track (track_0)
       final opacities = tester.widgetList<Opacity>(find.byType(Opacity)).toList();
@@ -491,36 +491,42 @@ void main() {
       // 1. Bottom bar queue button opens the docked Queue side panel; Expand opens QueueView
       expect(navigator.current, AppDestination.home);
       await tester.tap(find.byKey(const Key('player_queue_button')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(navigator.current, AppDestination.home);
       expect(find.byKey(const ValueKey('side_panel_queue_content')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('side_panel_expand_button')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(navigator.current, AppDestination.queue);
       expect(find.byType(QueueView), findsOneWidget);
       expect(find.byKey(const Key('side_panel_surface')), findsNothing);
 
       // Esc returns to home and panel remains closed
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(navigator.current, AppDestination.home);
       expect(find.byKey(const Key('side_panel_surface')), findsNothing);
 
       // 2. Open Now Playing, then click "Open queue"
       navigator.openNowPlaying();
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(navigator.current, AppDestination.nowPlaying);
 
       final openQueueBtn = find.byKey(const Key('now_playing_open_queue_button'));
       expect(openQueueBtn, findsOneWidget);
       await tester.tap(openQueueBtn);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(navigator.current, AppDestination.queue);
 
       // Esc returns to Now Playing
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(navigator.current, AppDestination.nowPlaying);
     },
     timeout: const Timeout(Duration(seconds: 30)),

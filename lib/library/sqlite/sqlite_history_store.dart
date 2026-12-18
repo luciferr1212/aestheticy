@@ -252,15 +252,22 @@ class SqliteHistoryStore {
 
   Future<List<Track>> recentlyPlayedTracks({int limit = 200}) async {
     final u = _userSchema();
+    final playCols = _db
+        .select('PRAGMA $u.table_info(play_events);')
+        .map((r) => r['name'] as String)
+        .toSet();
+    final uriKeyExpr = playCols.contains('uri_key')
+        ? "COALESCE(NULLIF(uri_key, ''), normalize_file_path(uri))"
+        : 'normalize_file_path(uri)';
     final sql = '''
-      SELECT t.* FROM main.tracks t
-      INNER JOIN (
-        SELECT normalize_file_path(uri) AS clean_uri,
+      SELECT t.* FROM (
+        SELECT $uriKeyExpr AS clean_uri,
                MAX(started_at_ms) AS last_played
         FROM $u.play_events
         WHERE counted = 1
         GROUP BY clean_uri
-      ) p ON normalize_file_path(t.path) = p.clean_uri
+      ) p
+      INNER JOIN main.tracks t ON t.path_key = p.clean_uri
       ORDER BY p.last_played DESC
       LIMIT ?;
     ''';

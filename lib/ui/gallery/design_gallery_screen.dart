@@ -121,7 +121,7 @@ class _DesignGalleryScreenState extends State<DesignGalleryScreen>
     );
     Clipboard.setData(ClipboardData(text: report));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Performance report copied to clipboard!')),
+      SnackBar(content: Text(context.t('gallery.reportCopied'))),
     );
   }
 
@@ -144,11 +144,11 @@ class _DesignGalleryScreenState extends State<DesignGalleryScreen>
           backgroundColor: AppColors.base,
           appBar: AppBar(
             backgroundColor: AppColors.surface,
-            title: const Text('Design Gallery — Aestheticy / by mido'),
+            title: Text(context.t('gallery.title')),
             actions: [
               IconButton(
                 icon: const Icon(Icons.close),
-                tooltip: 'Close (Esc)',
+                tooltip: context.t('gallery.closeTooltip'),
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ],
@@ -634,9 +634,15 @@ class _DesignGalleryScreenState extends State<DesignGalleryScreen>
             runSpacing: AppSpacing.s8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('Mode: $_buildMode', style: AppTypography.bodyStrong),
               Text(
-                'Tier: ${currentQuality.name.toUpperCase()}',
+                context.t('gallery.modeLabel', args: {'mode': _buildMode}),
+                style: AppTypography.bodyStrong,
+              ),
+              Text(
+                context.t(
+                  'gallery.tierLabel',
+                  args: {'tier': currentQuality.name.toUpperCase()},
+                ),
                 style: AppTypography.bodyStrong,
               ),
               Text(
@@ -650,7 +656,7 @@ class _DesignGalleryScreenState extends State<DesignGalleryScreen>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Animate test: ', style: AppTypography.caption),
+                  Text(context.t('gallery.animateTest'), style: AppTypography.caption),
                   Switch(
                     value: _animateTest,
                     onChanged: widget.glassController.reduceMotion
@@ -663,12 +669,12 @@ class _DesignGalleryScreenState extends State<DesignGalleryScreen>
                 ],
               ),
               GlassPillButton(
-                label: 'Reset',
+                label: context.t('gallery.reset'),
                 size: GlassButtonSize.small,
                 onPressed: () => setState(() => _timingsWindow.clear()),
               ),
               GlassPillButton(
-                label: 'Copy results',
+                label: context.t('gallery.copyResults'),
                 size: GlassButtonSize.small,
                 leadingIcon: Icons.copy,
                 onPressed: () => _copyResults(metrics),
@@ -681,23 +687,23 @@ class _DesignGalleryScreenState extends State<DesignGalleryScreen>
             runSpacing: AppSpacing.s12,
             children: [
               _buildMetricItem(
-                label: 'Avg Build',
+                label: context.t('gallery.avgBuild'),
                 value: '${metrics.avgBuildMs.toStringAsFixed(2)} ms',
               ),
               _buildMetricItem(
-                label: 'P95 Build',
+                label: context.t('gallery.p95Build'),
                 value: '${metrics.p95BuildMs.toStringAsFixed(2)} ms',
               ),
               _buildMetricItem(
-                label: 'Avg Raster',
+                label: context.t('gallery.avgRaster'),
                 value: '${metrics.avgRasterMs.toStringAsFixed(2)} ms',
               ),
               _buildMetricItem(
-                label: 'P95 Raster',
+                label: context.t('gallery.p95Raster'),
                 value: '${metrics.p95RasterMs.toStringAsFixed(2)} ms',
               ),
               _buildMetricItem(
-                label: 'Slow Frames (>16.7ms)',
+                label: context.t('gallery.slowFrames'),
                 value: '${metrics.slowFramePercent.toStringAsFixed(1)}%',
                 isWarning: metrics.slowFramePercent > 5.0,
               ),

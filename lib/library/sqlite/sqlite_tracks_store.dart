@@ -157,12 +157,13 @@ class SqliteTracksStore {
 
       final stmt = _db.prepare('''
         INSERT INTO main.tracks (
-          path, folder_id, title, artist, album_artist, album,
+          path, path_key, folder_id, title, artist, album_artist, album,
           track_no, disc_no, year, duration_ms, mtime_ms, size_bytes,
           cover_key, genre, raw_title, raw_artist, raw_album, added_at, search_text,
           title_sort_key, artist_sort_key, album_sort_key
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(path) DO UPDATE SET
+          path_key = excluded.path_key,
           folder_id = excluded.folder_id,
           title = excluded.title,
           artist = excluded.artist,
@@ -186,6 +187,7 @@ class SqliteTracksStore {
       ''');
 
       for (final track in validTracks) {
+        final pathKey = FilePathUtils.canonicalKey(track.path);
         final searchText = TextNormalizer.normalizeForSearch(
           '${track.title ?? ''} ${track.artist ?? ''} ${track.album ?? ''} ${track.albumArtist ?? ''}',
         );
@@ -211,6 +213,7 @@ class SqliteTracksStore {
 
         stmt.execute([
           track.path,
+          pathKey,
           track.folderId,
           track.title,
           track.artist,
@@ -409,7 +412,7 @@ class SqliteTracksStore {
     final key = FilePathUtils.canonicalKey(path);
     if (key.isEmpty) return null;
     final canonical = _db.select(
-      'SELECT * FROM main.tracks WHERE normalize_file_path(path) = ? LIMIT 1;',
+      'SELECT * FROM main.tracks WHERE path_key = ? LIMIT 1;',
       [key],
     );
     if (canonical.isEmpty) return null;

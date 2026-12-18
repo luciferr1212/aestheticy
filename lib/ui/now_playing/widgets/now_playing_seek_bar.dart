@@ -27,15 +27,35 @@ class NowPlayingSeekBar extends StatefulWidget {
 
 class _NowPlayingSeekBarState extends State<NowPlayingSeekBar> {
   StreamSubscription<Duration>? _seekSub;
+  StreamSubscription<AudioSource?>? _currentSub;
+  double? _dragMs;
+  int? _dragEntryId;
+  bool _dragAbandoned = false;
 
-  @override
-  void initState() {
-    super.initState();
+  void _subscribeStreams() {
     _seekSub = widget.controller?.seekStream.listen((_) {
       if (mounted && widget.controller?.currentState == PlaybackState.idle) {
         setState(() {});
       }
     });
+    _currentSub = widget.controller?.currentStream.listen((_) {
+      final currentId = widget.controller?.queue.currentEntry?.id;
+      if (_dragMs != null && _dragEntryId != null && currentId != _dragEntryId) {
+        if (mounted) {
+          setState(() {
+            _dragMs = null;
+            _dragEntryId = null;
+            _dragAbandoned = true;
+          });
+        }
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribeStreams();
   }
 
   @override
@@ -43,17 +63,18 @@ class _NowPlayingSeekBarState extends State<NowPlayingSeekBar> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       _seekSub?.cancel();
-      _seekSub = widget.controller?.seekStream.listen((_) {
-        if (mounted && widget.controller?.currentState == PlaybackState.idle) {
-          setState(() {});
-        }
-      });
+      _currentSub?.cancel();
+      _dragMs = null;
+      _dragEntryId = null;
+      _dragAbandoned = false;
+      _subscribeStreams();
     }
   }
 
   @override
   void dispose() {
     _seekSub?.cancel();
+    _currentSub?.cancel();
     super.dispose();
   }
 
@@ -82,7 +103,10 @@ class _NowPlayingSeekBarState extends State<NowPlayingSeekBar> {
               streamPosition: posSnapshot.data,
             );
             final maxMs = totalDuration.inMilliseconds.toDouble();
-            final currentMs = position.inMilliseconds
+            final effectivePos = _dragMs != null
+                ? Duration(milliseconds: _dragMs!.round())
+                : position;
+            final currentMs = effectivePos.inMilliseconds
                 .toDouble()
                 .clamp(0.0, maxMs > 0 ? maxMs : 1.0);
 
@@ -95,7 +119,7 @@ class _NowPlayingSeekBarState extends State<NowPlayingSeekBar> {
                     SizedBox(
                       width: 36,
                       child: Text(
-                        context.formatDurationLocalized(position),
+                        context.formatDurationLocalized(effectivePos),
                         textAlign: TextAlign.end,
                         style: AppTypography.caption.copyWith(
                           color: AppColors.textMuted,
@@ -127,13 +151,50 @@ class _NowPlayingSeekBarState extends State<NowPlayingSeekBar> {
                         child: Slider(
                           value: maxMs > 0 ? currentMs : 0.0,
                           max: maxMs > 0 ? maxMs : 1.0,
+                          onChangeStart: (val) {
+                            setState(() {
+                              _dragAbandoned = false;
+                              _dragEntryId = controller?.queue.currentEntry?.id;
+                              _dragMs = val;
+                            });
+                          },
                           onChanged: (val) {
-                            final target = Duration(milliseconds: val.toInt());
+                            if (_dragAbandoned) return;
+                            final currentId = controller?.queue.currentEntry?.id;
+                            if (_dragEntryId != null &&
+                                currentId != _dragEntryId) {
+                              setState(() {
+                                _dragMs = null;
+                                _dragEntryId = null;
+                                _dragAbandoned = true;
+                              });
+                              return;
+                            }
+                            setState(() {
+                              _dragEntryId ??= currentId;
+                              _dragMs = val;
+                            });
+                          },
+                          onChangeEnd: (val) {
+                            final abandoned = _dragAbandoned;
+                            final startedEntryId = _dragEntryId;
+                            setState(() {
+                              _dragMs = null;
+                              _dragEntryId = null;
+                              _dragAbandoned = false;
+                            });
+                            final currentId = controller?.queue.currentEntry?.id;
+                            if (abandoned ||
+                                (startedEntryId != null &&
+                                    currentId != startedEntryId)) {
+                              return;
+                            }
                             dispatchSeekBarSeek(
                               engine: engine,
                               controller: controller,
-                              target: target,
+                              target: Duration(milliseconds: val.round()),
                               totalDuration: totalDuration,
+                              endGuard: kSeekEndGuard,
                             );
                             if (controller?.currentState == PlaybackState.idle) {
                               setState(() {});

@@ -509,7 +509,7 @@ class SqliteSmartPlaylistsStore {
           SELECT $ratPathExpr AS path_key, MAX(r.stars) AS stars
           FROM $u.ratings r
           GROUP BY 1
-        ) rat ON rat.path_key = normalize_file_path(t.path)
+        ) rat ON rat.path_key = t.path_key
       ''');
     }
     if (hasFavorites && referencedFields.contains(SmartField.isFavorite)) {
@@ -517,7 +517,7 @@ class SqliteSmartPlaylistsStore {
         LEFT JOIN (
           SELECT DISTINCT $favPathExpr AS path_key
           FROM $u.favorites f
-        ) fav ON fav.path_key = normalize_file_path(t.path)
+        ) fav ON fav.path_key = t.path_key
       ''');
     }
     if (hasPlayEvents &&
@@ -536,7 +536,7 @@ class SqliteSmartPlaylistsStore {
           FROM $u.play_events p
           $peJoin
           GROUP BY 1
-        ) pe ON pe.path_key = normalize_file_path(t.path)
+        ) pe ON pe.path_key = t.path_key
       ''');
     }
 
@@ -564,7 +564,7 @@ class SqliteSmartPlaylistsStore {
     if (!rules.includeMissingFiles && hasTrackIdentity) {
       whereParts.add(
         'NOT EXISTS (SELECT 1 FROM $u.track_identity ti '
-        'WHERE $tiPathExpr = normalize_file_path(t.path) '
+        'WHERE $tiPathExpr = t.path_key '
         'AND ti.missing_since_ms IS NOT NULL)',
       );
     }
@@ -764,7 +764,7 @@ class SqliteSmartPlaylistsStore {
             : 'normalize_file_path(pi.path)';
         params.add(pid);
         final existsSql = 'EXISTS (SELECT 1 FROM $u.playlist_items pi '
-            'WHERE pi.playlist_id = ? AND $piKeyExpr = normalize_file_path(t.path))';
+            'WHERE pi.playlist_id = ? AND $piKeyExpr = t.path_key)';
         return rule.op == SmartOp.neq ? 'NOT $existsSql' : existsSql;
     }
   }

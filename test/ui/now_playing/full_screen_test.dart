@@ -713,19 +713,19 @@ void main() {
         await dragGesture.moveTo(Offset(barRect.width * 0.55, barRect.center.dy));
         await tester.pump(const Duration(milliseconds: 30));
 
-        // Rapid drag moves within 120ms are throttled to at most one seek call.
-        expect(engine.seekHistory.length, lessThanOrEqualTo(1));
+        // While dragging: local tooltip updates, ZERO engine seeks until release (FIX-6 S1).
+        expect(engine.seekHistory, isEmpty);
 
-        // After 120ms throttle window expires, pending target flushes.
         await tester.pump(const Duration(milliseconds: 125));
-        expect(engine.seekHistory.length, equals(2));
+        expect(engine.seekHistory, isEmpty);
 
-        // Move to 75% and release -> final seek committed and tooltip dismissed.
+        // Move to 75% and release -> single final seek committed and tooltip dismissed.
         await dragGesture.moveTo(Offset(barRect.width * 0.75, barRect.center.dy));
         await dragGesture.up();
         await tester.pump(const Duration(milliseconds: 20));
 
         expect(find.byKey(const Key('fullscreen_seek_tooltip')), findsNothing);
+        expect(engine.seekHistory.length, equals(1));
         expect(
           engine.lastSeekTarget!.inMilliseconds,
           closeTo(135000, 2000),

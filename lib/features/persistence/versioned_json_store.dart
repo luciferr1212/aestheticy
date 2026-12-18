@@ -21,6 +21,10 @@ class VersionedJsonLoadResult {
   /// Whether the on-disk file was corrupt and quarantined.
   final bool wasQuarantined;
 
+  /// Whether loading fell back to in-memory defaults after transient IO errors
+  /// without modifying or quarantining the on-disk file.
+  final bool wasTransientIoError;
+
   /// Original schema version found on disk (`0` when unversioned).
   final int loadedSchemaVersion;
 
@@ -29,6 +33,7 @@ class VersionedJsonLoadResult {
     this.data,
     this.unknownFields = const {},
     this.wasQuarantined = false,
+    this.wasTransientIoError = false,
     this.loadedSchemaVersion = 0,
   });
 }
@@ -39,6 +44,12 @@ class VersionedJsonStoreHelper {
   /// Maximum rolling backup files retained per store.
   static const int defaultMaxBackups = 3;
 
+  /// Default maximum retry count on transient [FileSystemException] reads.
+  static const int defaultMaxIoRetries = 3;
+
+  /// Default base delay between transient IO read retries.
+  static const Duration defaultIoRetryBaseDelay = Duration(milliseconds: 50);
+
   final String storeName;
   final String fileName;
   final int currentSchemaVersion;
@@ -48,6 +59,10 @@ class VersionedJsonStoreHelper {
   final DateTime Function() clock;
   final int maxBackups;
   final AppLogger? logger;
+  final Future<String> Function(File file) _readFileString;
+  final Future<void> Function(Duration delay) _retryDelay;
+  final int maxIoRetries;
+  final Duration ioRetryBaseDelay;
 
   late final String _stem = p.basenameWithoutExtension(fileName);
   late final RegExp _backupFilePattern = RegExp(
@@ -66,9 +81,15 @@ class VersionedJsonStoreHelper {
     DateTime Function()? clock,
     this.maxBackups = defaultMaxBackups,
     this.logger,
+    Future<String> Function(File file)? readFileString,
+    Future<void> Function(Duration delay)? retryDelay,
+    this.maxIoRetries = defaultMaxIoRetries,
+    this.ioRetryBaseDelay = defaultIoRetryBaseDelay,
   })  : assert(knownKeys != null || isKnownKey != null),
         isKnownKey = isKnownKey ?? ((key) => knownKeys!.contains(key)),
-        clock = clock ?? DateTime.now;
+        clock = clock ?? DateTime.now,
+        _readFileString = readFileString ?? ((file) => file.readAsString()),
+        _retryDelay = retryDelay ?? Future<void>.delayed;
 
   /// Formats [dt] as `yyyyMMdd-HHmmss` for quarantine and backup filenames.
   static String formatTimestamp(DateTime dt) {
@@ -81,14 +102,48 @@ class VersionedJsonStoreHelper {
   ///
   /// Corrupt JSON or unrecognized root types are quarantined to
   /// `<fileName>.bad-<timestamp>` and reported as `wasQuarantined: true`.
+  /// Transient [FileSystemException] read errors are retried up to
+  /// [maxIoRetries] times and then fall back to in-memory defaults without
+  /// modifying or quarantining the file on disk.
   Future<VersionedJsonLoadResult> load(Directory directory) async {
     final file = File(p.join(directory.path, fileName));
-    if (!file.existsSync()) {
-      return const VersionedJsonLoadResult();
+    try {
+      if (!file.existsSync()) {
+        return const VersionedJsonLoadResult();
+      }
+    } on FileSystemException catch (e, st) {
+      (logger ?? AppLogger.instance).warn(
+        storeName,
+        'Transient IO error checking $fileName; using in-memory defaults',
+        e,
+        st,
+      );
+      return const VersionedJsonLoadResult(wasTransientIoError: true);
+    }
+
+    late final String content;
+    var attempt = 0;
+    while (true) {
+      try {
+        content = await _readFileString(file);
+        break;
+      } on FileSystemException catch (e, st) {
+        if (attempt < maxIoRetries) {
+          attempt++;
+          await _retryDelay(ioRetryBaseDelay * attempt);
+          continue;
+        }
+        (logger ?? AppLogger.instance).warn(
+          storeName,
+          'Transient IO error reading $fileName after ${attempt + 1} attempts; falling back to in-memory defaults without modifying disk file',
+          e,
+          st,
+        );
+        return const VersionedJsonLoadResult(wasTransientIoError: true);
+      }
     }
 
     try {
-      final content = await file.readAsString();
       final decoded = jsonDecode(content);
       Map<String, Object?> map;
       if (decoded is Map<String, Object?>) {

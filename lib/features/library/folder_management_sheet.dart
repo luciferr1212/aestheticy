@@ -11,6 +11,9 @@ import 'package:aestheticy/library/models.dart';
 import 'package:aestheticy/library/scan_service.dart';
 import 'package:aestheticy/ui/common/error_presenter.dart';
 import 'package:aestheticy/ui/l10n/app_strings.dart';
+import 'package:aestheticy/ui/theme/app_colors.dart';
+import 'package:aestheticy/ui/theme/app_spacing.dart';
+import 'package:aestheticy/ui/theme/app_typography.dart';
 
 /// Modal view displaying library folders, rescan controls, and scanning progress.
 class FolderManagementSheet extends StatefulWidget {
@@ -127,8 +130,66 @@ class _FolderManagementSheetState extends State<FolderManagementSheet> {
 
   Future<void> _removeFolder(LibraryFolder folder) async {
     if (folder.id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('remove_folder_confirm_dialog'),
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.r16),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        title: Text(
+          dialogContext.t('folders.removeConfirmTitle'),
+          style: AppTypography.title.copyWith(color: AppColors.text),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  folder.path,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              dialogContext.t('folders.removeConfirmBody'),
+              style: AppTypography.body.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const Key('remove_folder_cancel_button'),
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.t('common.cancel')),
+          ),
+          ElevatedButton(
+            key: const Key('remove_folder_confirm_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.t('folders.removeConfirmAction')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     await widget.scanService.removeFolder(folder.id!);
-    await _loadFolders();
+    if (mounted) {
+      await _loadFolders();
+    }
   }
 
   String _formatDateTime(BuildContext context, DateTime? dt) {
@@ -290,11 +351,18 @@ class _FolderManagementSheetState extends State<FolderManagementSheet> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.folder, color: Color(0xFFC3B1E1)),
-                      title: Text(
-                        folder.path,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      title: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            folder.path,
+                            key: Key('folder_path_text_${folder.id ?? index}'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                        ),
                       ),
                       subtitle: Text(
                         context.t(

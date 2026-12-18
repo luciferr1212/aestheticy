@@ -104,7 +104,10 @@ class _SettingsLibraryHealthControlsState
     unawaited(_loadReport());
   }
 
+  int _reportRequestToken = 0;
+
   Future<void> _loadReport() async {
+    final token = ++_reportRequestToken;
     try {
       final availability = widget.availabilityService ?? _observedAvailability;
       final report = await buildLibraryHealthReport(
@@ -112,7 +115,7 @@ class _SettingsLibraryHealthControlsState
         availabilityService: availability,
         fileExists: widget.fileExistsOverride,
       );
-      if (!mounted) return;
+      if (!mounted || token != _reportRequestToken) return;
       setState(() {
         _report = report;
         _isLoading = false;
@@ -452,12 +455,17 @@ class _FolderHealthRow extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  folder.path,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: TextDirection.ltr,
-                  style: AppTypography.body.copyWith(color: AppColors.text),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      folder.path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.body.copyWith(color: AppColors.text),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

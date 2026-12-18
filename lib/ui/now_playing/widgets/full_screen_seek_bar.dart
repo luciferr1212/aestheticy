@@ -60,21 +60,20 @@ class FullScreenSeekBar extends StatefulWidget {
 }
 
 class _FullScreenSeekBarState extends State<FullScreenSeekBar> {
-  static const Duration _kDragSeekThrottle = Duration(milliseconds: 120);
   static const Duration _kSemanticsSeekStep = Duration(seconds: 5);
 
   bool _isHovered = false;
   bool _isDragging = false;
+  bool _dragAbandoned = false;
   double? _dragFraction;
-  Timer? _seekThrottleTimer;
-  Duration? _pendingSeekTarget;
-  Duration _activeTotalDuration = Duration.zero;
+  int? _dragEntryId;
   StreamSubscription<Duration>? _seekSub;
+  StreamSubscription<AudioSource?>? _currentSub;
 
   @override
   void initState() {
     super.initState();
-    _subscribeSeekStream();
+    _subscribeStreams();
   }
 
   @override
@@ -82,22 +81,47 @@ class _FullScreenSeekBarState extends State<FullScreenSeekBar> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       _seekSub?.cancel();
-      _subscribeSeekStream();
+      _currentSub?.cancel();
+      _dragEntryId = null;
+      _dragAbandoned = false;
+      _subscribeStreams();
     }
   }
 
-  void _subscribeSeekStream() {
+  void _subscribeStreams() {
     _seekSub = widget.controller?.seekStream.listen((_) {
       if (mounted && widget.controller?.currentState == PlaybackState.idle) {
         setState(() {});
       }
     });
+    _currentSub = widget.controller?.currentStream.listen((_) {
+      final currentId = widget.controller?.queue.currentEntry?.id;
+      if (_isDragging && _dragEntryId != null && currentId != _dragEntryId) {
+        _abandonDrag();
+      }
+    });
+  }
+
+  void _abandonDrag() {
+    if (!mounted) return;
+    final wasActive = _isHovered || _isDragging;
+    setState(() {
+      _isDragging = false;
+      _dragFraction = null;
+      _dragEntryId = null;
+      _dragAbandoned = true;
+    });
+    widget.onDragStateChanged?.call(null);
+    final isActive = _isHovered || _isDragging;
+    if (wasActive != isActive) {
+      widget.onInteractionChanged?.call(isActive);
+    }
   }
 
   @override
   void dispose() {
-    _seekThrottleTimer?.cancel();
     _seekSub?.cancel();
+    _currentSub?.cancel();
     super.dispose();
   }
 
@@ -111,41 +135,21 @@ class _FullScreenSeekBarState extends State<FullScreenSeekBar> {
     }
   }
 
-  void _dispatchSeekImmediate(Duration target, Duration total) {
+  void _dispatchSeekImmediate(
+    Duration target,
+    Duration total, {
+    Duration? endGuard,
+  }) {
     if (total <= Duration.zero) return;
     dispatchSeekBarSeek(
       engine: widget.engine,
       controller: widget.controller,
       target: target,
       totalDuration: total,
+      endGuard: endGuard,
     );
     if (widget.controller?.currentState == PlaybackState.idle && mounted) {
       setState(() {});
-    }
-  }
-
-  void _scheduleThrottledSeek(Duration target, Duration total) {
-    _activeTotalDuration = total;
-    if (total <= Duration.zero) return;
-    if (_seekThrottleTimer == null) {
-      _dispatchSeekImmediate(target, total);
-      _seekThrottleTimer = Timer(_kDragSeekThrottle, _onThrottleElapsed);
-    } else {
-      _pendingSeekTarget = target;
-    }
-  }
-
-  void _onThrottleElapsed() {
-    _seekThrottleTimer = null;
-    if (!_isDragging) {
-      _pendingSeekTarget = null;
-      return;
-    }
-    final pending = _pendingSeekTarget;
-    _pendingSeekTarget = null;
-    if (pending != null && _activeTotalDuration > Duration.zero) {
-      _dispatchSeekImmediate(pending, _activeTotalDuration);
-      _seekThrottleTimer = Timer(_kDragSeekThrottle, _onThrottleElapsed);
     }
   }
 
@@ -187,6 +191,8 @@ class _FullScreenSeekBarState extends State<FullScreenSeekBar> {
 
     setState(() {
       _isDragging = true;
+      _dragAbandoned = false;
+      _dragEntryId = widget.controller?.queue.currentEntry?.id;
       _dragFraction = total > Duration.zero ? frac : null;
     });
 
@@ -194,7 +200,6 @@ class _FullScreenSeekBarState extends State<FullScreenSeekBar> {
       widget.onDragStateChanged?.call(
         FullScreenSeekDragState(pointerDx: pointerDx, position: target),
       );
-      _scheduleThrottledSeek(target, total);
     }
 
     if (!wasActive) {
@@ -208,6 +213,13 @@ class _FullScreenSeekBarState extends State<FullScreenSeekBar> {
     bool isRtl,
     Duration total,
   ) {
+    if (_dragAbandoned) return;
+    final currentId = widget.controller?.queue.currentEntry?.id;
+    if (_dragEntryId != null && currentId != _dragEntryId) {
+      _abandonDrag();
+      return;
+    }
+
     final frac = seekBarFractionForDx(
       dx: details.localPosition.dx,
       width: width,
@@ -226,34 +238,39 @@ class _FullScreenSeekBarState extends State<FullScreenSeekBar> {
       widget.onDragStateChanged?.call(
         FullScreenSeekDragState(pointerDx: pointerDx, position: target),
       );
-      _scheduleThrottledSeek(target, total);
     }
   }
 
   void _finishDrag(Duration total, {required bool commitSeek}) {
-    _seekThrottleTimer?.cancel();
-    _seekThrottleTimer = null;
-    final pending = _pendingSeekTarget;
-    _pendingSeekTarget = null;
+    final abandoned = _dragAbandoned;
+    final startedEntryId = _dragEntryId;
     final frac = _dragFraction;
-    if (commitSeek && total > Duration.zero) {
-      final target = pending ??
-          (frac != null
-              ? seekBarDurationForFraction(fraction: frac, totalDuration: total)
-              : null);
-      if (target != null) {
-        _dispatchSeekImmediate(target, total);
-      }
-    }
+    final currentId = widget.controller?.queue.currentEntry?.id;
+    final entryChanged = startedEntryId != null && currentId != startedEntryId;
+
     final wasActive = _isHovered || _isDragging;
     setState(() {
       _isDragging = false;
       _dragFraction = null;
+      _dragEntryId = null;
+      _dragAbandoned = false;
     });
     widget.onDragStateChanged?.call(null);
     final isActive = _isHovered || _isDragging;
     if (wasActive != isActive) {
       widget.onInteractionChanged?.call(isActive);
+    }
+
+    if (commitSeek &&
+        !abandoned &&
+        !entryChanged &&
+        frac != null &&
+        total > Duration.zero) {
+      final target = seekBarDurationForFraction(
+        fraction: frac,
+        totalDuration: total,
+      );
+      _dispatchSeekImmediate(target, total, endGuard: kSeekEndGuard);
     }
   }
 
