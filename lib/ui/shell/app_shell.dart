@@ -16,6 +16,7 @@ import '../../features/library/folder_management_sheet.dart';
 import '../../features/lyrics/lyrics_controller.dart';
 import '../../features/lyrics/lyrics_repository.dart';
 import '../../features/session/session_store.dart';
+import '../../features/update/update_service.dart';
 import '../../library/library_repository.dart';
 import '../../library/folder_availability_service.dart';
 import '../../library/models.dart';
@@ -36,6 +37,7 @@ import '../settings/audio_settings_applier.dart';
 import '../settings/settings_store.dart';
 import '../settings/shortcuts_cheat_sheet_dialog.dart';
 import '../settings/widgets/output_device_picker_dialog.dart';
+import '../update/update_scope.dart';
 import 'ambient_background.dart';
 import 'app_navigator.dart';
 import 'bottom_now_playing_bar.dart';
@@ -45,6 +47,7 @@ import 'scanning_panel.dart';
 import 'side_panel.dart';
 import 'side_panel_controller.dart';
 import 'sidebar.dart';
+import 'update_available_banner.dart';
 import 'volume_hud.dart';
 import 'widgets/app_shell_destination_view.dart';
 import 'widgets/view_state_restorer.dart';
@@ -136,6 +139,9 @@ class AppShell extends StatefulWidget {
   /// Optional folder availability service passed through to Settings health.
   final FolderAvailabilityService? folderAvailabilityService;
 
+  /// Optional in-app update service for notice banner and Settings -> Updates.
+  final UpdateService? updateService;
+
   /// Creates an [AppShell].
   const AppShell({
     super.key,
@@ -167,6 +173,7 @@ class AppShell extends StatefulWidget {
     this.statsClock,
     this.onOpenFolder,
     this.folderAvailabilityService,
+    this.updateService,
   });
 
   @override
@@ -594,6 +601,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
     final reduceMotion = widget.settingsStore.settings.reduceMotion;
     final currentDestination = widget.navigator.current;
+    final effectiveUpdateService =
+        widget.updateService ?? UpdateScope.maybeOf(context);
 
     final Widget rootScaffold;
 
@@ -701,6 +710,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                                 widget.onOpenBackupsFolder,
                                           ),
 
+                                        // Non-intrusive auto-check update banner
+                                        if (effectiveUpdateService != null &&
+                                            currentDestination !=
+                                                AppDestination.settings)
+                                          UpdateAvailableBanner(
+                                            updateService:
+                                                effectiveUpdateService,
+                                            onViewUpdates: () =>
+                                                widget.navigator.navigateTo(
+                                              AppDestination.settings,
+                                            ),
+                                          ),
+
                                         // Top scanning panel
                                         ScanningPanel(
                                           scanService: widget.scanService,
@@ -777,6 +799,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                                     widget.scanService,
                                                 availabilityService: widget
                                                     .folderAvailabilityService,
+                                                updateService:
+                                                    effectiveUpdateService,
                                                 onAddFolder: _onAddFolder,
                                                 onOpenFolders: _openFolders,
                                               ),

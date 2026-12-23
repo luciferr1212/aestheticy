@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart' hide ShortcutRegistry;
 import 'package:flutter/services.dart' show KeyDownEvent;
 
+import 'package:aestheticy/app/app_scopes.dart';
 import 'package:aestheticy/app/app_services.dart';
 import 'package:aestheticy/app/open_files_coalescer.dart';
 import 'package:aestheticy/app/window_lifecycle.dart';
@@ -27,6 +28,7 @@ import 'package:aestheticy/features/lyrics/lyrics_offset_store.dart';
 import 'package:aestheticy/features/lyrics/lyrics_repository.dart';
 import 'package:aestheticy/features/session/session_saver.dart';
 import 'package:aestheticy/features/session/session_store.dart';
+import 'package:aestheticy/features/update/update_service.dart';
 import 'package:aestheticy/library/folder_availability_service.dart';
 import 'package:aestheticy/library/folder_watcher_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
@@ -45,10 +47,8 @@ import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
 import 'package:aestheticy/platform/tray_service.dart';
 import 'package:aestheticy/platform/window_service.dart';
-import 'package:aestheticy/ui/artist_names/artist_name_scope.dart';
 import 'package:aestheticy/ui/artist_names/artist_name_store.dart';
 import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
-import 'package:aestheticy/ui/audio_panels/eq_scope.dart';
 import 'package:aestheticy/ui/audio_panels/eq_store.dart';
 import 'package:aestheticy/ui/common/error_presenter.dart';
 import 'package:aestheticy/ui/common/persistence_error_presenter.dart';
@@ -57,14 +57,12 @@ import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/intro/intro_overlay.dart';
 import 'package:aestheticy/ui/l10n/app_strings.dart';
 import 'package:aestheticy/ui/l10n/locale_controller.dart';
-import 'package:aestheticy/ui/library/folder_availability_scope.dart';
 import 'package:aestheticy/ui/library/library_data_cache.dart';
 import 'package:aestheticy/ui/mini_player/mini_player_controller.dart';
 import 'package:aestheticy/ui/mini_player/mini_player_view.dart';
 import 'package:aestheticy/ui/quick_search/quick_search_overlay.dart';
 import 'package:aestheticy/ui/settings/app_shortcuts.dart';
 import 'package:aestheticy/ui/settings/audio_settings_applier.dart';
-import 'package:aestheticy/ui/settings/settings_scope.dart';
 import 'package:aestheticy/ui/settings/settings_store.dart';
 import 'package:aestheticy/ui/shell/app_navigator.dart';
 import 'package:aestheticy/ui/shell/app_shell.dart';
@@ -113,6 +111,7 @@ class AestheticyApp extends StatefulWidget {
   final PowerStatusService? powerStatusService;
   final BatteryEffectsController? batteryEffectsController;
   final PersistenceErrorPresenter? persistenceErrorPresenter;
+  final UpdateService? updateService;
   final List<String> initialOpenFilePaths;
   final bool startMinimized;
 
@@ -161,6 +160,7 @@ class AestheticyApp extends StatefulWidget {
     this.powerStatusService,
     this.batteryEffectsController,
     this.persistenceErrorPresenter,
+    this.updateService,
     this.initialOpenFilePaths = const [],
     this.startMinimized = false,
     this.introEnabled,
@@ -210,6 +210,7 @@ class AestheticyApp extends StatefulWidget {
       powerStatusService: services.powerStatusService,
       batteryEffectsController: services.batteryEffectsController,
       persistenceErrorPresenter: services.persistenceErrorPresenter,
+      updateService: services.updateService,
       initialOpenFilePaths: services.initialOpenFilePaths,
       startMinimized: services.startMinimized,
       introEnabled: introEnabled,
@@ -271,7 +272,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
   bool _isDraggingFiles = false;
   bool _disposed = false;
   bool _startupReportHandled = false;
-  final _ModalRouteObserver _modalRouteObserver = _ModalRouteObserver();
+  final AppModalRouteObserver _modalRouteObserver = AppModalRouteObserver();
   bool _showIntro = false;
   late final VolumeHudController _volumeHudController;
   late final PersistenceErrorPresenter _errorPresenter;
@@ -489,6 +490,9 @@ class _AestheticyAppState extends State<AestheticyApp> {
       unawaited(_syncInitialAvailabilityAndWatchers());
       if (widget.initialOpenFilePaths.isNotEmpty) {
         _openFilesCoalescer.addInitialPaths(widget.initialOpenFilePaths);
+      }
+      if (widget.updateService != null) {
+        unawaited(widget.updateService!.maybeAutoCheck());
       }
       final backupService = widget.userDataBackupService;
       if (backupService == null) return;
@@ -885,29 +889,16 @@ class _AestheticyAppState extends State<AestheticyApp> {
                   ),
                   child: Directionality(
                     textDirection: _localeController.textDirection,
-                    child: SettingsScope(
-                      store: _settingsStore,
-                      child: VolumeHudScope(
-                        controller: _volumeHudController,
-                        child: ArtistNameScope(
-                          store: _artistNameStore,
-                          child: EqScope(
-                            controller: _eqController,
-                            child: UserCollectionsScope(
-                              collections: _userCollections,
-                              child: FolderAvailabilityScope(
-                                service: _folderAvailabilityService,
-                                child: VolumeHudOverlay(
-                                  controller: _volumeHudController,
-                                  engine: effectiveEngine,
-                                  settingsStore: _settingsStore,
-                                  child: child!,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    child: AppScopes(
+                      settingsStore: _settingsStore,
+                      volumeHudController: _volumeHudController,
+                      artistNameStore: _artistNameStore,
+                      eqController: _eqController,
+                      userCollections: _userCollections,
+                      folderAvailabilityService: _folderAvailabilityService,
+                      updateService: widget.updateService,
+                      engine: effectiveEngine,
+                      child: child!,
                     ),
                   ),
                 ),
@@ -953,6 +944,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
                               onOpenFolder: widget.onOpenFolder,
                               folderAvailabilityService:
                                   _folderAvailabilityService,
+                              updateService: widget.updateService,
                             ),
                             DropOverlay(
                               isDragging: _isDraggingFiles,
@@ -978,22 +970,5 @@ class _AestheticyAppState extends State<AestheticyApp> {
         );
       },
     );
-  }
-}
-
-class _ModalRouteObserver extends NavigatorObserver {
-  int _popupDepth = 0;
-  bool get hasPopupRoute => _popupDepth > 0;
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is PopupRoute) _popupDepth++;
-  }
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is PopupRoute && _popupDepth > 0) _popupDepth--;
-  }
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is PopupRoute && _popupDepth > 0) _popupDepth--;
   }
 }

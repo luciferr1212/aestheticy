@@ -30,6 +30,7 @@ VersionInfoVersion={#AppNumericVersion}
 DefaultDirName={localappdata}\Programs\Aestheticy
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+UsePreviousTasks=yes
 PrivilegesRequired=lowest
 #if VER >= 0x06030000
 ArchitecturesAllowed=x64compatible
@@ -87,3 +88,10 @@ Root: HKCU; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedType
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent; Check: ShouldRelaunch
+
+[Code]
+function ShouldRelaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

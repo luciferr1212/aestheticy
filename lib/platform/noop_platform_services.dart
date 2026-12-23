@@ -9,6 +9,7 @@ import 'power_status_service.dart';
 import 'sleep_inhibitor.dart';
 import 'startup_service.dart';
 import 'tray_service.dart';
+import 'url_opener.dart';
 import 'window_service.dart';
 
 /// Production no-op [MediaSessionService] used on non-Windows platforms.
@@ -220,4 +221,12 @@ class NoopPowerStatusService implements PowerStatusService {
   @override
   Future<PowerSourceStatus> getPowerStatus() async =>
       PowerSourceStatus.pluggedIn;
+}
+
+/// Production no-op [UrlOpener] used on non-Windows platforms.
+class NoopUrlOpener implements UrlOpener {
+  const NoopUrlOpener();
+
+  @override
+  Future<bool> openUrl(Uri uri) async => false;
 }

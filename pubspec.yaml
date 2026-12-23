@@ -27,6 +27,10 @@ dependencies:
   window_manager: 0.4.3
   desktop_drop: 0.8.0
   win32: 6.4.0
+  # Pure Dart Ed25519 signature verification & key tooling for signed updates
+  cryptography: 2.9.0
+  # Reads embedded Windows executable version metadata (pubspec version + build)
+  package_info_plus: 10.2.2
 
 dev_dependencies:
   flutter_test:

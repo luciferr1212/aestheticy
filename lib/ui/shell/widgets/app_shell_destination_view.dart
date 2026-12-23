@@ -7,6 +7,7 @@ import '../../../features/collections/user_collections.dart';
 import '../../../features/integration/startup_settings_controller.dart';
 import '../../../features/integration/tray_window_controller.dart';
 import '../../../features/session/session_store.dart';
+import '../../../features/update/update_service.dart';
 import '../../../features/wrapped/recap.dart';
 import '../../../library/album_identity.dart';
 import '../../../library/folder_availability_service.dart';
@@ -102,6 +103,9 @@ class AppShellDestinationView extends StatelessWidget {
   /// Optional folder availability service for Settings library health status.
   final FolderAvailabilityService? availabilityService;
 
+  /// Optional in-app update service for Settings -> Updates.
+  final UpdateService? updateService;
+
   /// Callback to add a music folder from the welcome state.
   final VoidCallback onAddFolder;
 
@@ -134,6 +138,7 @@ class AppShellDestinationView extends StatelessWidget {
     this.onOpenFolder,
     this.scanService,
     this.availabilityService,
+    this.updateService,
   });
 
   @override
@@ -263,6 +268,7 @@ class AppShellDestinationView extends StatelessWidget {
           startupController: startupController,
           scanService: scanService,
           availabilityService: availabilityService,
+          updateService: updateService,
         );
       case AppDestination.audioPanels:
         return AudioPanelsView(

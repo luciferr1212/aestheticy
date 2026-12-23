@@ -7,6 +7,7 @@ import '../../audio/audio_engine.dart';
 import '../../diagnostics/app_logger.dart';
 import '../../features/integration/startup_settings_controller.dart';
 import '../../features/integration/tray_window_controller.dart';
+import '../../features/update/update_service.dart';
 import '../../library/folder_availability_service.dart';
 import '../../library/library_repository.dart';
 import '../../library/scan_service.dart';
@@ -26,6 +27,7 @@ import 'widgets/settings_general_sections.dart';
 import 'widgets/settings_playback_sections.dart';
 import 'widgets/settings_shortcuts_section.dart';
 import 'widgets/settings_system_sections.dart';
+import 'widgets/settings_updates_section.dart';
 
 /// Full Settings screen organizing application preferences into 8 structured sections.
 class SettingsView extends StatefulWidget {
@@ -71,6 +73,9 @@ class SettingsView extends StatefulWidget {
   /// Optional folder availability service for health status display.
   final FolderAvailabilityService? availabilityService;
 
+  /// Optional in-app update service.
+  final UpdateService? updateService;
+
   /// Creates a [SettingsView].
   const SettingsView({
     super.key,
@@ -88,6 +93,7 @@ class SettingsView extends StatefulWidget {
     this.startupController,
     this.scanService,
     this.availabilityService,
+    this.updateService,
   });
 
   @override
@@ -364,7 +370,15 @@ class _SettingsViewState extends State<SettingsView> {
                             ),
                             const SizedBox(height: 20),
 
-                            // 10. Diagnostics
+                            // 10. Updates
+                            SettingsUpdatesSection(
+                              settingsStore: widget.settingsStore,
+                              settings: settings,
+                              updateService: widget.updateService,
+                            ),
+                            const SizedBox(height: 20),
+
+                            // 11. Diagnostics
                             SettingsDiagnosticsSection(
                               engine: widget.engine,
                               settings: settings,

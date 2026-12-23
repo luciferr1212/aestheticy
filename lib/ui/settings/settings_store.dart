@@ -16,7 +16,7 @@ import 'shortcut_registry.dart';
 
 /// Single source of truth managing UI settings persistence and in-memory state.
 class SettingsStore extends ChangeNotifier {
-  static const int currentSchemaVersion = 7;
+  static const int currentSchemaVersion = 8;
   static final Set<String> _knownKeys = {
     ...const AppSettings().toJson().keys,
     'featureFlags',
@@ -75,6 +75,13 @@ class SettingsStore extends ChangeNotifier {
       6: (data) {
         final migrated = Map<String, Object?>.from(data);
         migrated.putIfAbsent('shortcutOverrides', () => <String, Object?>{});
+        return migrated;
+      },
+      7: (data) {
+        final migrated = Map<String, Object?>.from(data);
+        migrated.putIfAbsent('updateAutoCheckEnabled', () => true);
+        migrated.putIfAbsent('updateLastCheckMs', () => 0);
+        migrated.putIfAbsent('updateSkippedVersion', () => '');
         return migrated;
       },
     },

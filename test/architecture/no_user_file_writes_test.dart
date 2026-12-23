@@ -43,6 +43,16 @@ const Map<String, String> kWriteApiAllowlist = {
       'Writes instance.lock and instance.json inside app-support only for single-instance coordination.',
   'lib/platform/windows/windows_startup_service.dart':
       'Runs reg.exe on HKCU Run key only when toggling Start with Windows outside debug mode.',
+  'lib/features/update/update_transport.dart':
+      'Streams verified update installer to <dest>.part and renames inside app-support/updates only.',
+  'lib/features/update/update_service.dart':
+      'Cleans leftover files and removes failed installers strictly inside app-support/updates.',
+  'lib/features/update/update_signing_cli.dart':
+      'CLI release signing helper writes <manifest>.sig next to the release manifest only.',
+  'lib/platform/windows/windows_update_install_launcher.dart':
+      'Launches SHA-256-verified Windows installer detached after clean shutdown.',
+  'lib/platform/windows/windows_url_opener.dart':
+      'Opens allowlisted HTTPS release URLs in the system browser via rundll32.',
 };
 
 final List<_WriteApiPattern> _writeApiPatterns = [

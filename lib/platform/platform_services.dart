@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../features/update/update_install_launcher.dart';
 import 'file_association_service.dart';
 import 'file_drop_service.dart';
 import 'media_session_service.dart';
@@ -8,6 +9,7 @@ import 'power_status_service.dart';
 import 'sleep_inhibitor.dart';
 import 'startup_service.dart';
 import 'tray_service.dart';
+import 'url_opener.dart';
 import 'window_service.dart';
 import 'windows/folder_opener.dart';
 import 'windows/smtc_media_session.dart';
@@ -17,6 +19,8 @@ import 'windows/windows_file_association_service.dart';
 import 'windows/windows_file_drop_service.dart';
 import 'windows/windows_startup_service.dart';
 import 'windows/windows_tray_service.dart';
+import 'windows/windows_update_install_launcher.dart';
+import 'windows/windows_url_opener.dart';
 import 'windows/windows_window_service.dart';
 
 /// Platform-specific service bundle selected by host OS (`Platform.isWindows`),
@@ -31,6 +35,8 @@ class PlatformServices {
   final FileDropService fileDrop;
   final PowerStatusService powerStatus;
   final Future<void> Function(String path) openFolder;
+  final UrlOpener urlOpener;
+  final UpdateInstallLauncher updateInstallLauncher;
 
   const PlatformServices({
     required this.mediaSession,
@@ -42,6 +48,8 @@ class PlatformServices {
     required this.fileDrop,
     required this.powerStatus,
     required this.openFolder,
+    this.urlOpener = const NoopUrlOpener(),
+    this.updateInstallLauncher = const NoopUpdateInstallLauncher(),
   });
 
   /// Creates the platform service implementations for the current OS, or
@@ -59,6 +67,8 @@ class PlatformServices {
         fileDrop: WindowsFileDropService(),
         powerStatus: Win32PowerStatusService(),
         openFolder: openFolderInExplorer,
+        urlOpener: const WindowsUrlOpener(),
+        updateInstallLauncher: const WindowsUpdateInstallLauncher(),
       );
     }
     return PlatformServices(
@@ -71,6 +81,8 @@ class PlatformServices {
       fileDrop: NoopFileDropService(),
       powerStatus: NoopPowerStatusService(),
       openFolder: (_) async {},
+      urlOpener: const NoopUrlOpener(),
+      updateInstallLauncher: const NoopUpdateInstallLauncher(),
     );
   }
 

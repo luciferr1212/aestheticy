@@ -63,6 +63,9 @@ Map<String, Object?> _appSettingsToJson(AppSettings settings) {
     'ignoreLeadingArticles': settings.ignoreLeadingArticles,
     'sortScriptOrder': settings.sortScriptOrder,
     'shortcutOverrides': settings.shortcutOverrides,
+    'updateAutoCheckEnabled': settings.updateAutoCheckEnabled,
+    'updateLastCheckMs': settings.updateLastCheckMs,
+    'updateSkippedVersion': settings.updateSkippedVersion,
     if (settings.featureFlags.isNotEmpty) 'featureFlags': settings.featureFlags,
   };
 }
@@ -407,6 +410,20 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
     shortcutOverrides = const {};
   }
 
+  final rawUpdateAutoCheck = json['updateAutoCheckEnabled'];
+  final updateAutoCheckEnabled =
+      rawUpdateAutoCheck is bool ? rawUpdateAutoCheck : true;
+
+  final rawUpdateLastCheckMs = json['updateLastCheckMs'];
+  final updateLastCheckMs = (rawUpdateLastCheckMs is int &&
+          rawUpdateLastCheckMs >= 0)
+      ? rawUpdateLastCheckMs
+      : 0;
+
+  final rawUpdateSkipped = json['updateSkippedVersion'];
+  final updateSkippedVersion =
+      rawUpdateSkipped is String ? rawUpdateSkipped : '';
+
   return AppSettings(
     language: language,
     userName: userName,
@@ -469,5 +486,8 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
     sortScriptOrder: sortScriptOrder,
     featureFlags: parsedFlags.isEmpty ? const {} : Map.unmodifiable(parsedFlags),
     shortcutOverrides: shortcutOverrides,
+    updateAutoCheckEnabled: updateAutoCheckEnabled,
+    updateLastCheckMs: updateLastCheckMs,
+    updateSkippedVersion: updateSkippedVersion,
   );
 }
