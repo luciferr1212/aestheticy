@@ -20,6 +20,10 @@ import 'package:aestheticy/features/integration/tray_window_controller.dart';
 import 'package:aestheticy/features/session/session_restorer.dart';
 import 'package:aestheticy/features/session/session_saver.dart';
 import 'package:aestheticy/features/session/session_store.dart';
+import 'package:aestheticy/features/update/app_version.dart';
+import 'package:aestheticy/features/update/update_install_launcher.dart';
+import 'package:aestheticy/features/update/update_service.dart';
+import 'package:aestheticy/features/update/update_transport.dart';
 import 'package:aestheticy/library/cover_cache.dart';
 import 'package:aestheticy/library/folder_availability_service.dart';
 import 'package:aestheticy/library/folder_watcher_service.dart';
@@ -37,6 +41,7 @@ import 'package:aestheticy/platform/single_instance_service.dart';
 import 'package:aestheticy/platform/sleep_inhibitor.dart';
 import 'package:aestheticy/platform/startup_service.dart';
 import 'package:aestheticy/platform/tray_service.dart';
+import 'package:aestheticy/platform/url_opener.dart';
 import 'package:aestheticy/platform/window_service.dart';
 import 'package:aestheticy/ui/artist_names/artist_name_store.dart';
 import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
@@ -90,6 +95,10 @@ class AppBootstrapFactories {
   final FileDropService Function()? createFileDropService;
   final PowerStatusService Function()? createPowerStatusService;
   final Future<void> Function(String path)? openFolder;
+  final AppVersionProvider Function()? createAppVersionProvider;
+  final UpdateTransport Function()? createUpdateTransport;
+  final UpdateInstallLauncher Function()? createUpdateInstallLauncher;
+  final UrlOpener Function()? createUrlOpener;
 
   const AppBootstrapFactories({
     this.createEngine,
@@ -107,6 +116,10 @@ class AppBootstrapFactories {
     this.createFileDropService,
     this.createPowerStatusService,
     this.openFolder,
+    this.createAppVersionProvider,
+    this.createUpdateTransport,
+    this.createUpdateInstallLauncher,
+    this.createUrlOpener,
   });
 }
 
@@ -391,6 +404,25 @@ class AppBootstrap {
         ? repository.backupsDirectory
         : null;
     final folderOpener = factories.openFolder ?? platform.openFolder;
+    final appVersionProvider = factories.createAppVersionProvider?.call() ??
+        PackageInfoAppVersionProvider();
+    final updateTransport = factories.createUpdateTransport?.call() ??
+        HttpUpdateTransport(
+          userAgentProvider: () =>
+              'Aestheticy/${appVersionProvider.cachedVersion.semanticVersion}',
+        );
+    final updateInstallLauncher =
+        factories.createUpdateInstallLauncher?.call() ??
+            platform.updateInstallLauncher;
+    final urlOpener = factories.createUrlOpener?.call() ?? platform.urlOpener;
+    final updateService = UpdateService(
+      settingsStore: settingsStore,
+      versionProvider: appVersionProvider,
+      transport: updateTransport,
+      shutdownCoordinator: shutdownCoordinator,
+      installLauncher: updateInstallLauncher,
+      urlOpener: urlOpener,
+    );
 
     return AppBootstrapSuccess(
       AppServices(
@@ -441,6 +473,7 @@ class AppBootstrap {
         powerStatusService: powerStatusService,
         batteryEffectsController: batteryEffectsController,
         persistenceErrorPresenter: persistenceErrorPresenter,
+        updateService: updateService,
         initialOpenFilePaths: launchArgs.filePaths,
         startMinimized: effectiveStartMinimized,
       ),

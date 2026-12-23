@@ -10,6 +10,7 @@ import '../../../core/result.dart';
 import '../../../diagnostics/app_logger.dart';
 import '../../../diagnostics/diagnostic_report.dart';
 import '../../../features/integration/tray_window_controller.dart';
+import '../../../features/update/app_version_value.dart';
 import '../../../library/folder_availability_service.dart';
 import '../../../library/library_repository.dart';
 import '../../../library/migrations.dart';
@@ -26,6 +27,7 @@ import '../../shell/app_navigator.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../../update/update_scope.dart';
 import '../app_settings.dart';
 import '../settings_store.dart';
 import 'settings_components.dart';
@@ -559,6 +561,7 @@ class SettingsDiagnosticsSection extends StatelessWidget {
               try {
                 final messenger = ScaffoldMessenger.of(context);
                 final copiedText = context.t('settings.diagnosticsCopied');
+                final updateService = UpdateScope.maybeOf(context);
                 final effectiveQuality =
                     GlassScope.maybeQualityOf(context) ?? settings.glassQuality;
                 final eqEnabled =
@@ -570,8 +573,12 @@ class SettingsDiagnosticsSection extends StatelessWidget {
                   (d) => d.id == settings.outputDeviceId,
                   orElse: () => AudioDevice.auto,
                 );
+                final appVersionText = updateService != null
+                    ? (await updateService.ensureVersionLoaded()).fullVersion
+                    : kAppVersionFallback;
                 final report = buildDiagnosticReport(
                   appName: 'Aestheticy',
+                  appVersion: appVersionText,
                   osVersion: Platform.operatingSystemVersion,
                   dartVersion: Platform.version,
                   engineName: engine.runtimeType.toString(),

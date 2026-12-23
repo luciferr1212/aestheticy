@@ -1017,6 +1017,46 @@ abstract final class AppStrings {
     'drop.addFolderMessage': 'Add {name} to your library?',
     'drop.addAction': 'Add',
     'drop.nothingUsable': 'No supported audio files or folders found',
+    'settings.sectionUpdates': 'Updates',
+    'updates.currentVersion': 'Current version',
+    'updates.autoCheck': 'Check for updates automatically',
+    'updates.autoCheckSubtitle':
+        'Checks silently at most once a day; never downloads or installs automatically',
+    'updates.checkNow': 'Check now',
+    'updates.statusNotConfigured': 'Not configured yet',
+    'updates.statusIdle': 'Ready to check',
+    'updates.statusChecking': 'Checking…',
+    'updates.statusUpToDate': 'Up to date',
+    'updates.statusAvailable': 'Available {version}',
+    'updates.statusDownloading': 'Downloading {version}…',
+    'updates.statusReadyToInstall': 'Ready to install {version}',
+    'updates.statusInstalling': 'Installing {version}…',
+    'updates.downloadAction': 'Download',
+    'updates.installAndRestartAction': 'Install and restart',
+    'updates.skipVersionAction': 'Skip this version',
+    'updates.openDownloadPageAction': 'Open download page',
+    'updates.releaseNotesTitle': 'Release notes',
+    'updates.downloadProgress': '{percent}%',
+    'updates.installConfirmTitle': 'Install update and restart?',
+    'updates.installConfirmBody':
+        'Playback will stop and Aestheticy will restart',
+    'updates.privacyNote':
+        'Checking contacts GitHub only; no personal data is sent.',
+    'updates.bannerAvailable': 'Aestheticy {version} is available',
+    'updates.bannerViewAction': 'View',
+    'updates.errorNetwork':
+        'Could not check for updates. Check your connection and try again.',
+    'updates.errorVerification':
+        'Update signature verification failed. The update was blocked for your safety.',
+    'updates.errorDownload': 'Could not download the update. Please try again.',
+    'updates.errorHashMismatch':
+        'The downloaded installer did not match the verified checksum and was removed.',
+    'updates.errorPortable':
+        'In-app install is unavailable for portable builds. Open the download page instead.',
+    'updates.errorInstallLaunch':
+        'Could not start the installer after shutdown. Please restart Aestheticy manually.',
+    'updates.errorOpenPage':
+        'Could not open the download page in your browser.',
   };
 
   /// Modern Standard Arabic (العربية الفصحى) dictionary.
@@ -2007,6 +2047,45 @@ abstract final class AppStrings {
     'drop.addFolderMessage': 'هل تريد إضافة {name} إلى مكتبتك؟',
     'drop.addAction': 'إضافة',
     'drop.nothingUsable': 'لم يتم العثور على ملفات صوتية أو مجلدات مدعومة',
+    'settings.sectionUpdates': 'التحديثات',
+    'updates.currentVersion': 'الإصدار الحالي',
+    'updates.autoCheck': 'التحقق من التحديثات تلقائياً',
+    'updates.autoCheckSubtitle':
+        'يتحقق بهدوء مرة واحدة يومياً على الأكثر؛ ولا يقوم بالتنزيل أو التثبيت تلقائياً أبداً',
+    'updates.checkNow': 'التحقق الآن',
+    'updates.statusNotConfigured': 'غير مُعدّ بعد',
+    'updates.statusIdle': 'جاهز للتحقق',
+    'updates.statusChecking': 'جارٍ التحقق…',
+    'updates.statusUpToDate': 'مُحدّث لآخر إصدار',
+    'updates.statusAvailable': 'متوفر {version}',
+    'updates.statusDownloading': 'جارٍ تنزيل {version}…',
+    'updates.statusReadyToInstall': 'جاهز لتثبيت {version}',
+    'updates.statusInstalling': 'جارٍ تثبيت {version}…',
+    'updates.downloadAction': 'تنزيل',
+    'updates.installAndRestartAction': 'تثبيت وإعادة التشغيل',
+    'updates.skipVersionAction': 'تخطي هذا الإصدار',
+    'updates.openDownloadPageAction': 'فتح صفحة التنزيل',
+    'updates.releaseNotesTitle': 'ملاحظات الإصدار',
+    'updates.downloadProgress': '{percent}%',
+    'updates.installConfirmTitle': 'تثبيت التحديث وإعادة التشغيل؟',
+    'updates.installConfirmBody':
+        'سيتوقف التشغيل وسيُعاد تشغيل Aestheticy',
+    'updates.privacyNote':
+        'التحقق يتصل بـ GitHub فقط؛ لا يتم إرسال أي بيانات شخصية.',
+    'updates.bannerAvailable': 'الإصدار {version} من Aestheticy متوفر',
+    'updates.bannerViewAction': 'عرض',
+    'updates.errorNetwork':
+        'تعذّر التحقق من التحديثات. تأكد من اتصالك بالإنترنت وحاول مجدداً.',
+    'updates.errorVerification':
+        'فشل التحقق من توقيع التحديث. تم إيقاف التحديث لحمايتك.',
+    'updates.errorDownload': 'تعذّر تنزيل التحديث. يرجى المحاولة مرة أخرى.',
+    'updates.errorHashMismatch':
+        'لم يتطابق ملف المثبّت المُنزّل مع البصمة المُتحقّق منها وتمت إزالته.',
+    'updates.errorPortable':
+        'التثبيت داخل التطبيق غير متاح للنسخة المحمولة. افتح صفحة التنزيل بدلاً من ذلك.',
+    'updates.errorInstallLaunch':
+        'تعذّر تشغيل المثبّت بعد إيقاف التطبيق. يرجى إعادة تشغيل Aestheticy يدوياً.',
+    'updates.errorOpenPage': 'تعذّر فتح صفحة التنزيل في المتصفح.',
   };
 
   /// Resolves [key] for [language].

@@ -13,6 +13,7 @@ import 'package:aestheticy/features/integration/startup_settings_controller.dart
 import 'package:aestheticy/features/integration/tray_window_controller.dart';
 import 'package:aestheticy/features/session/session_saver.dart';
 import 'package:aestheticy/features/session/session_store.dart';
+import 'package:aestheticy/features/update/update_service.dart';
 import 'package:aestheticy/library/folder_availability_service.dart';
 import 'package:aestheticy/library/folder_watcher_service.dart';
 import 'package:aestheticy/library/library_repository.dart';
@@ -75,6 +76,7 @@ class AppServices {
   final PowerStatusService? powerStatusService;
   final BatteryEffectsController? batteryEffectsController;
   final PersistenceErrorPresenter? persistenceErrorPresenter;
+  final UpdateService? updateService;
   final List<String> initialOpenFilePaths;
   final bool startMinimized;
 
@@ -117,6 +119,7 @@ class AppServices {
     this.powerStatusService,
     this.batteryEffectsController,
     this.persistenceErrorPresenter,
+    this.updateService,
     this.initialOpenFilePaths = const [],
     this.startMinimized = false,
   });

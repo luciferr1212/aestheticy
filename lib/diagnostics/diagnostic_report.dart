@@ -1,11 +1,12 @@
 import 'package:aestheticy/audio/audio_models.dart';
 import 'package:aestheticy/diagnostics/app_logger.dart';
+import 'package:aestheticy/features/update/app_version_value.dart';
 import 'package:aestheticy/ui/glass/glass_quality.dart';
 
 /// Pure function building a privacy-scrubbed diagnostic text report.
 String buildDiagnosticReport({
   String appName = 'Aestheticy',
-  String appVersion = '1.0.0',
+  String appVersion = kAppVersionFallback,
   required String osVersion,
   required String dartVersion,
   required String engineName,

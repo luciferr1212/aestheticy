@@ -15,6 +15,7 @@ jobs:
     runs-on: windows-latest
     env:
       HAS_SIGNING: ${{ secrets.WINDOWS_SIGN_PFX != '' && secrets.WINDOWS_SIGN_PASSWORD != '' }}
+      HAS_RELEASES_PUBLISH: ${{ secrets.RELEASES_REPO_TOKEN != '' && secrets.UPDATE_SIGNING_KEY != '' }}
 
     steps:
       # 1. Check out the repository code.
@@ -271,17 +272,198 @@ jobs:
           }
           Get-Content (Join-Path $assetsDir "SHA256SUMS.txt")
 
-      # 14. Upload installer, portable zip, and checksums as workflow artifacts.
+      # 14. Generate signed-update manifest (latest.json) as UTF-8 without BOM and LF line endings.
+      - name: Generate update manifest (latest.json)
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_VERSION
+          $owner = $env:REPO_OWNER
+          $repo = 'aestheticy-releases'
+          $tag = "v$version"
+          $assetsDir = "build/release-assets"
+
+          if (-not $owner -or $owner -notmatch '^[A-Za-z0-9._-]+$') {
+            throw "Invalid repository owner '$owner' for update manifest URLs."
+          }
+
+          $pubspecLine = Get-Content pubspec.yaml | Where-Object { $_ -match '^\s*version:\s*' } | Select-Object -First 1
+          if (-not $pubspecLine) {
+            throw "Could not find a version field in pubspec.yaml."
+          }
+          $pubspecRaw = ($pubspecLine -replace '^\s*version:\s*', '').Trim().Trim('"', "'")
+          $manifestVersion = ($pubspecRaw -split '\+')[0]
+          $buildNum = 0
+          if ($pubspecRaw -match '\+(\d+)\s*$') {
+            $buildNum = [int]$Matches[1]
+          }
+
+          $setupFileName = "Aestheticy-Setup-$version.exe"
+          $setupPath = Join-Path $assetsDir $setupFileName
+          if (-not (Test-Path $setupPath)) {
+            throw "Installer not found at $setupPath"
+          }
+
+          $sumsPath = Join-Path $assetsDir "SHA256SUMS.txt"
+          if (-not (Test-Path $sumsPath)) {
+            throw "SHA256SUMS.txt not found at $sumsPath"
+          }
+          $escapedSetup = [Regex]::Escape($setupFileName)
+          $checksumLine = Get-Content -Path $sumsPath | Where-Object {
+            $_ -match "^([0-9a-fA-F]{64})\s+$escapedSetup$"
+          } | Select-Object -First 1
+          if (-not $checksumLine) {
+            throw "Could not find SHA-256 entry for '$setupFileName' in SHA256SUMS.txt."
+          }
+          $sha256 = ($checksumLine -split '\s+')[0].ToLowerInvariant()
+          if ($sha256 -notmatch '^[0-9a-f]{64}$') {
+            throw "Extracted SHA-256 '$sha256' is not 64 lowercase hexadecimal characters."
+          }
+
+          $size = [int64](Get-Item -Path $setupPath).Length
+          if ($size -lt 1 -or $size -gt 314572800) {
+            throw "Installer size $size bytes is outside allowed range 1..314572800."
+          }
+
+          $notesPath = "docs/release-notes/v$version.md"
+          if (Test-Path $notesPath) {
+            $resolvedNotes = (Resolve-Path $notesPath).Path
+            $notes = [System.IO.File]::ReadAllText($resolvedNotes, [System.Text.Encoding]::UTF8)
+            $notes = $notes -replace "`r`n", "`n" -replace "`r", "`n"
+          } else {
+            $notes = "Aestheticy $version"
+          }
+          if ($notes.Length -gt 4000) {
+            $cap = 4000
+            if ([char]::IsHighSurrogate($notes[$cap - 1])) {
+              $cap = 3999
+            }
+            $notes = $notes.Substring(0, $cap)
+          }
+
+          $releasedAt = [DateTime]::UtcNow.ToString(
+            'yyyy-MM-ddTHH:mm:ssZ',
+            [System.Globalization.CultureInfo]::InvariantCulture
+          )
+
+          $manifest = [ordered]@{
+            schema     = 1
+            version    = $manifestVersion
+            build      = $buildNum
+            releasedAt = $releasedAt
+            notes      = $notes
+            pageUrl    = "https://github.com/$owner/$repo/releases/tag/$tag"
+            installer  = [ordered]@{
+              url    = "https://github.com/$owner/$repo/releases/download/$tag/$setupFileName"
+              sha256 = $sha256
+              size   = $size
+            }
+          }
+
+          $json = ($manifest | ConvertTo-Json -Depth 4) -replace "`r`n", "`n" -replace "`r", "`n"
+          $json = "$json`n"
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          $manifestPath = Join-Path $assetsDir "latest.json"
+          [System.IO.File]::WriteAllText($manifestPath, $json, $utf8NoBom)
+
+          $manifestLen = (Get-Item -Path $manifestPath).Length
+          if ($manifestLen -lt 1 -or $manifestLen -gt 65536) {
+            throw "Generated latest.json size $manifestLen bytes exceeds 64 KiB limit."
+          }
+          Write-Host "Generated $manifestPath ($manifestLen bytes, UTF-8 without BOM, LF)"
+
+      # 15. Sign latest.json with Ed25519 private seed from UPDATE_SIGNING_KEY secret.
+      - name: Sign update manifest (latest.json.sig)
+        if: env.HAS_RELEASES_PUBLISH == 'true'
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dart run tool/sign_update_manifest.dart build/release-assets/latest.json
+          if ($LASTEXITCODE -ne 0) {
+            throw "tool/sign_update_manifest.dart failed with exit code $LASTEXITCODE."
+          }
+          if (-not (Test-Path "build/release-assets/latest.json.sig")) {
+            throw "Expected signature file was not created at build/release-assets/latest.json.sig."
+          }
+
+      # 16. Verify latest.json.sig using the public key committed in the repository.
+      - name: Verify update manifest signature
+        if: env.HAS_RELEASES_PUBLISH == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dart run tool/verify_update_manifest.dart build/release-assets/latest.json build/release-assets/latest.json.sig
+          if ($LASTEXITCODE -ne 0) {
+            throw "Signature verification failed with exit code $LASTEXITCODE. Ensure UPDATE_SIGNING_KEY matches kUpdatePublicKeyBase64 in lib/features/update/update_public_key.dart."
+          }
+
+      # 17. Fail if committed update config or public key still uses placeholders or wrong owner.
+      - name: Validate update config and embedded public key
+        if: env.HAS_RELEASES_PUBLISH == 'true'
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedOwner = $env:REPO_OWNER
+
+          $configPath = "lib/features/update/update_config.dart"
+          $configRaw = Get-Content -Path $configPath -Raw
+          $ownerMatch = [Regex]::Match($configRaw, "const\s+String\s+kUpdateReleasesOwner\s*=\s*['""]([^'""]*)['""]\s*;")
+          if (-not $ownerMatch.Success) {
+            throw "Could not find kUpdateReleasesOwner constant in $configPath."
+          }
+          $configuredOwner = $ownerMatch.Groups[1].Value.Trim()
+          if (-not $configuredOwner -or $configuredOwner -eq 'REPLACE_ME') {
+            throw "$configPath still contains placeholder kUpdateReleasesOwner ('$configuredOwner'). Set it to '$expectedOwner' before publishing updates."
+          }
+          if (-not [String]::Equals($configuredOwner, $expectedOwner, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "kUpdateReleasesOwner ('$configuredOwner') in $configPath does not match github.repository_owner ('$expectedOwner')."
+          }
+
+          $pubKeyPath = "lib/features/update/update_public_key.dart"
+          $pubKeyRaw = Get-Content -Path $pubKeyPath -Raw
+          $pubKeyCodeOnly = (Get-Content -Path $pubKeyPath | Where-Object { $_ -notmatch '^\s*//' }) -join "`n"
+          if ($pubKeyCodeOnly.Contains('REPLACE_ME')) {
+            throw "$pubKeyPath still contains 'REPLACE_ME' in code. Commit the Ed25519 public key before publishing updates."
+          }
+          $pubKeyMatch = [Regex]::Match($pubKeyRaw, "const\s+String\s+kUpdatePublicKeyBase64\s*=\s*['""]([^'""]*)['""]\s*;")
+          if (-not $pubKeyMatch.Success) {
+            throw "Could not find kUpdatePublicKeyBase64 constant in $pubKeyPath."
+          }
+          $configuredPubKey = $pubKeyMatch.Groups[1].Value.Trim()
+          if (-not $configuredPubKey -or $configuredPubKey -eq 'REPLACE_ME') {
+            throw "$pubKeyPath has an empty or placeholder kUpdatePublicKeyBase64. Commit the Ed25519 public key before publishing updates."
+          }
+
+          Write-Host "Update config validated (owner matches '$expectedOwner', embedded public key configured)."
+
+      # 18. Emit notice when signing/publishing secrets are not configured.
+      - name: Notice when update signing/publishing is skipped
+        if: env.HAS_RELEASES_PUBLISH != 'true'
+        shell: pwsh
+        run: |
+          Write-Host "::notice::Update signing and public releases publishing skipped (RELEASES_REPO_TOKEN and/or UPDATE_SIGNING_KEY secret is not configured). Unsigned latest.json was still generated; the normal build succeeded."
+
+      # 19. Upload installer, portable zip, checksums, manifest, and signature (when produced) as workflow artifacts.
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: aestheticy-windows-release-${{ steps.version.outputs.version }}
+          if-no-files-found: warn
           path: |
             build/release-assets/Aestheticy-Setup-${{ steps.version.outputs.version }}.exe
             build/release-assets/Aestheticy-${{ steps.version.outputs.version }}-portable.zip
             build/release-assets/SHA256SUMS.txt
+            build/release-assets/latest.json
+            build/release-assets/latest.json.sig
 
-      # 15. Create a DRAFT GitHub Release on version tags (v*).
+      # 20. Create a DRAFT GitHub Release in the private repo on version tags (v*) as backup.
       - name: Create draft GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -299,3 +481,132 @@ jobs:
             --draft `
             --title "Aestheticy $tag" `
             --generate-notes
+
+      # 21. Create a DRAFT release in the PUBLIC binaries-only releases repo (tag pushes only).
+      - name: Create draft release in public releases repo
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && env.HAS_RELEASES_PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_VERSION
+          $owner = $env:REPO_OWNER
+          $tag = $env:GITHUB_REF_NAME
+          $publicRepo = "$owner/aestheticy-releases"
+
+          $notesFile = "docs/release-notes/v$version.md"
+          if (-not (Test-Path $notesFile)) {
+            $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+            $fallbackNotes = Join-Path $tempRoot "aestheticy-release-notes-$version.md"
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($fallbackNotes, "Aestheticy $version`n", $utf8NoBom)
+            $notesFile = $fallbackNotes
+          }
+
+          $ghArgs = @(
+            'release', 'create', $tag,
+            '--repo', $publicRepo,
+            '--draft',
+            '--title', "Aestheticy $tag",
+            '--notes-file', $notesFile
+          )
+          if ($version.Contains('-')) {
+            $ghArgs += '--prerelease'
+          }
+          $ghArgs += @(
+            "build/release-assets/Aestheticy-Setup-$version.exe",
+            "build/release-assets/Aestheticy-$version-portable.zip",
+            "build/release-assets/SHA256SUMS.txt",
+            "build/release-assets/latest.json",
+            "build/release-assets/latest.json.sig"
+          )
+
+          & gh @ghArgs
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh release create failed for $publicRepo ($tag) with exit code $LASTEXITCODE."
+          }
+
+      # 22. Write workflow summary with produced/skipped items and exact manual next step.
+      - name: Write release summary
+        if: always() && steps.version.outputs.version != ''
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          IS_TAG_PUSH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          JOB_STATUS: ${{ job.status }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_VERSION
+          $owner = $env:REPO_OWNER
+          $tag = "v$version"
+          $publicRepo = "$owner/aestheticy-releases"
+          $isPrerelease = $version.Contains('-')
+          $isTagPush = $env:IS_TAG_PUSH -eq 'true'
+          $hasPublish = $env:HAS_RELEASES_PUBLISH -eq 'true'
+          $hasSigning = $env:HAS_SIGNING -eq 'true'
+
+          function Format-AssetRow([string]$path, [string]$label) {
+            if (Test-Path $path) {
+              $bytes = (Get-Item $path).Length
+              return "| $label | Produced ($bytes bytes) |"
+            }
+            return "| $label | Not produced |"
+          }
+
+          $lines = @(
+            "## Release Windows Summary ($tag)",
+            "",
+            "- **Job status:** ``$($env:JOB_STATUS)``",
+            "- **Version:** ``$version``",
+            "- **Pre-release:** ``$isPrerelease``",
+            "- **Trigger:** ``$(if ($isTagPush) { 'tag push (publish eligible)' } else { 'dry run (no publishing)' })``",
+            "- **Windows code signing (``HAS_SIGNING``):** ``$hasSigning``",
+            "- **Update signing & public publish (``HAS_RELEASES_PUBLISH``):** ``$hasPublish``",
+            "",
+            "| Asset | Status |",
+            "| --- | --- |",
+            (Format-AssetRow "build/release-assets/Aestheticy-Setup-$version.exe" "Aestheticy-Setup-$version.exe"),
+            (Format-AssetRow "build/release-assets/Aestheticy-$version-portable.zip" "Aestheticy-$version-portable.zip"),
+            (Format-AssetRow "build/release-assets/SHA256SUMS.txt" "SHA256SUMS.txt"),
+            (Format-AssetRow "build/release-assets/latest.json" "latest.json"),
+            (Format-AssetRow "build/release-assets/latest.json.sig" "latest.json.sig"),
+            ""
+          )
+
+          if ($env:JOB_STATUS -ne 'success') {
+            $lines += "### Next step"
+            $lines += "Fix the failing step above before cutting or publishing ``$tag``."
+          } elseif ($isTagPush -and $hasPublish) {
+            $lines += "### Status"
+            $lines += "- Private backup draft release: created for ``$tag``."
+            $lines += "- Public draft release: created in ``$publicRepo``$(if ($isPrerelease) { ' (marked as prerelease so `releases/latest` ignores it)' } else { '' })."
+            $lines += ""
+            $lines += "### Manual next step"
+            $lines += "1. Open ``https://github.com/$publicRepo/releases`` and inspect the draft release for ``$tag``."
+            $lines += "2. Download and test the installer and portable zip on a clean Windows user account and check ``SHA256SUMS.txt``."
+            $lines += "3. Click **Publish release** in ``$publicRepo`` only after testing passes (nothing is published automatically)."
+            if (-not $isPrerelease) {
+              $lines += "4. From an older installed version of Aestheticy, click **Settings -> Updates -> Check now** and verify ``$version`` appears."
+            }
+          } elseif ($isTagPush -and -not $hasPublish) {
+            $lines += "### Status"
+            $lines += "- Private backup draft release: created for ``$tag``."
+            $lines += "- Public update signing/publishing: **skipped** (missing ``RELEASES_REPO_TOKEN`` and/or ``UPDATE_SIGNING_KEY``)."
+            $lines += ""
+            $lines += "### Manual next step"
+            $lines += "Complete the one-time setup in ``docs/RELEASING.md`` (create ``$publicRepo``, add ``RELEASES_REPO_TOKEN`` and ``UPDATE_SIGNING_KEY`` secrets, commit ``kUpdateReleasesOwner`` and ``kUpdatePublicKeyBase64``), then re-run on the next release tag."
+          } else {
+            $lines += "### Status"
+            $lines += "- Dry run completed (no draft release created in either repository)."
+            $lines += ""
+            $lines += "### Manual next step"
+            $lines += "Download the ``aestheticy-windows-release-$version`` workflow artifact to inspect the packaged files. When ready to cut a release, push tag ``$tag``."
+          }
+
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          $summaryText = ($lines -join "`n") + "`n"
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, $summaryText, $utf8NoBom)

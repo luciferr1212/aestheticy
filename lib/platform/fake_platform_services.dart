@@ -8,6 +8,7 @@ import 'power_status_service.dart';
 import 'sleep_inhibitor.dart';
 import 'startup_service.dart';
 import 'tray_service.dart';
+import 'url_opener.dart';
 import 'window_service.dart';
 
 /// Test fake recording all interactions with [MediaSessionService].
@@ -465,5 +466,19 @@ class FakePowerStatusService implements PowerStatusService {
       throw throwError!;
     }
     return status;
+  }
+}
+
+/// Test fake recording opened HTTPS URLs.
+class FakeUrlOpener implements UrlOpener {
+  final List<Uri> openedUris = [];
+  bool shouldSucceed;
+
+  FakeUrlOpener({this.shouldSucceed = true});
+
+  @override
+  Future<bool> openUrl(Uri uri) async {
+    openedUris.add(uri);
+    return shouldSucceed;
   }
 }

@@ -195,6 +195,15 @@ class AppSettings {
   /// Empty string (`''`) indicates an explicitly cleared (unbound) action.
   final Map<String, String> shortcutOverrides;
 
+  /// Whether Aestheticy checks GitHub Releases automatically at most once every 24h.
+  final bool updateAutoCheckEnabled;
+
+  /// Epoch milliseconds (UTC) of the last completed update manifest check.
+  final int updateLastCheckMs;
+
+  /// Full version string skipped by the user (suppressed from auto-check notices).
+  final String updateSkippedVersion;
+
   /// Resolves the active [SortScriptOrder] from [sortScriptOrder] and [language].
   SortScriptOrder get effectiveSortScriptOrder => SortScriptOrder.resolve(
         settingValue: sortScriptOrder,
@@ -281,7 +290,11 @@ class AppSettings {
     String sortScriptOrder = 'followLanguage',
     this.featureFlags = const {},
     this.shortcutOverrides = const {},
-  }) : replayGainPreampDb = replayGainPreampDb < -15.0
+    this.updateAutoCheckEnabled = true,
+    int updateLastCheckMs = 0,
+    this.updateSkippedVersion = '',
+  }) : updateLastCheckMs = updateLastCheckMs < 0 ? 0 : updateLastCheckMs,
+        replayGainPreampDb = replayGainPreampDb < -15.0
             ? -15.0
             : (replayGainPreampDb > 15.0 ? 15.0 : replayGainPreampDb),
         volume = volume < 0.0 ? 0.0 : (volume > 1.0 ? 1.0 : volume),
@@ -394,6 +407,9 @@ class AppSettings {
     String? sortScriptOrder,
     Map<String, bool>? featureFlags,
     Map<String, String>? shortcutOverrides,
+    bool? updateAutoCheckEnabled,
+    int? updateLastCheckMs,
+    String? updateSkippedVersion,
   }) {
     String resolvedSmoothness = this.transitionSmoothness;
     if (transitionSmoothness != null) {
@@ -491,6 +507,10 @@ class AppSettings {
               : 'followLanguage'),
       featureFlags: featureFlags ?? this.featureFlags,
       shortcutOverrides: shortcutOverrides ?? this.shortcutOverrides,
+      updateAutoCheckEnabled:
+          updateAutoCheckEnabled ?? this.updateAutoCheckEnabled,
+      updateLastCheckMs: updateLastCheckMs ?? this.updateLastCheckMs,
+      updateSkippedVersion: updateSkippedVersion ?? this.updateSkippedVersion,
     );
   }
 
@@ -567,7 +587,10 @@ class AppSettings {
           ignoreLeadingArticles == other.ignoreLeadingArticles &&
           sortScriptOrder == other.sortScriptOrder &&
           mapEquals(featureFlags, other.featureFlags) &&
-          mapEquals(shortcutOverrides, other.shortcutOverrides);
+          mapEquals(shortcutOverrides, other.shortcutOverrides) &&
+          updateAutoCheckEnabled == other.updateAutoCheckEnabled &&
+          updateLastCheckMs == other.updateLastCheckMs &&
+          updateSkippedVersion == other.updateSkippedVersion;
 
   @override
   int get hashCode => Object.hashAll([
@@ -636,5 +659,8 @@ class AppSettings {
         Object.hashAllUnordered(
           shortcutOverrides.entries.map((e) => Object.hash(e.key, e.value)),
         ),
+        updateAutoCheckEnabled,
+        updateLastCheckMs,
+        updateSkippedVersion,
       ]);
 }

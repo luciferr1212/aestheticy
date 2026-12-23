@@ -531,5 +531,58 @@ void main() {
 
       store.dispose();
     });
+
+    test('v7 to v8 migration adds update settings defaults and preserves unknown keys', () async {
+      final file = File(p.join(tempDir.path, 'ui_settings.json'));
+      await file.writeAsString(jsonEncode({
+        'schemaVersion': 7,
+        'language': 'ar',
+        'shortcutOverrides': {'playback.togglePause': 'KeyP'},
+        'futureUnknownKey': 'keep_me_v8',
+      }));
+
+      final store = SettingsStore(directory: tempDir);
+      await store.init();
+
+      expect(store.settings.language, equals('ar'));
+      expect(store.settings.updateAutoCheckEnabled, isTrue);
+      expect(store.settings.updateLastCheckMs, equals(0));
+      expect(store.settings.updateSkippedVersion, isEmpty);
+
+      store.update((s) => s.copyWith(
+            updateAutoCheckEnabled: false,
+            updateLastCheckMs: 1797768000000,
+            updateSkippedVersion: '0.9.1+2',
+          ));
+      await store.flush();
+
+      final saved = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+      expect(saved['schemaVersion'], equals(SettingsStore.currentSchemaVersion));
+      expect(saved['updateAutoCheckEnabled'], isFalse);
+      expect(saved['updateLastCheckMs'], equals(1797768000000));
+      expect(saved['updateSkippedVersion'], equals('0.9.1+2'));
+      expect(saved['futureUnknownKey'], equals('keep_me_v8'));
+
+      final reloaded = SettingsStore(directory: tempDir);
+      await reloaded.init();
+      expect(reloaded.settings.updateAutoCheckEnabled, isFalse);
+      expect(reloaded.settings.updateLastCheckMs, equals(1797768000000));
+      expect(reloaded.settings.updateSkippedVersion, equals('0.9.1+2'));
+
+      reloaded.dispose();
+      store.dispose();
+    });
+
+    test('invalid update settings values fall back to safe defaults', () {
+      final parsed = AppSettings.fromJson({
+        'updateAutoCheckEnabled': 'yes',
+        'updateLastCheckMs': -500,
+        'updateSkippedVersion': 123,
+      });
+
+      expect(parsed.updateAutoCheckEnabled, isTrue);
+      expect(parsed.updateLastCheckMs, equals(0));
+      expect(parsed.updateSkippedVersion, isEmpty);
+    });
   });
 }

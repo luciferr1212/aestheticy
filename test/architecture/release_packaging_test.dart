@@ -24,10 +24,31 @@ void main() {
       );
       expect(activeContent, contains('PrivilegesRequired=lowest'));
       expect(activeContent, contains('DisableProgramGroupPage=yes'));
+      expect(activeContent, contains('UsePreviousTasks=yes'));
       expect(activeContent, contains('CloseApplications=yes'));
+      expect(activeContent, contains('RestartApplications=no'));
       expect(
         activeContent,
         contains(r'DefaultDirName={localappdata}\Programs\Aestheticy'),
+      );
+
+      // Silent update relaunch must preserve interactive postinstall entry and
+      // relaunch only when both silent AND /RELAUNCH=1 is passed.
+      expect(
+        activeContent,
+        contains('Flags: nowait postinstall skipifsilent'),
+      );
+      expect(
+        activeContent,
+        contains(
+          'Flags: nowait runasoriginaluser skipifnotsilent; Check: ShouldRelaunch',
+        ),
+      );
+      expect(activeContent, contains('[Code]'));
+      expect(activeContent, contains('function ShouldRelaunch(): Boolean;'));
+      expect(
+        activeContent,
+        contains("Result := ExpandConstant('{param:RELAUNCH|0}') = '1';"),
       );
 
       // Must never contain delete sections or code directives targeting app-data/user folders.
@@ -195,12 +216,87 @@ void main() {
       expect(releaseContent, contains("flutter-version: '3.47.9'"));
       expect(releaseContent, contains('HAS_SIGNING:'));
       expect(releaseContent, contains("if: env.HAS_SIGNING == 'true'"));
+      expect(releaseContent, contains('HAS_RELEASES_PUBLISH:'));
+      expect(
+        releaseContent,
+        contains(
+          r"secrets.RELEASES_REPO_TOKEN != '' && secrets.UPDATE_SIGNING_KEY != ''",
+        ),
+      );
+      expect(
+        releaseContent,
+        contains("if: env.HAS_RELEASES_PUBLISH == 'true'"),
+      );
+      expect(
+        releaseContent,
+        contains("if: env.HAS_RELEASES_PUBLISH != 'true'"),
+      );
+      expect(
+        releaseContent,
+        contains('github.repository_owner'),
+      );
+      expect(releaseContent, contains('aestheticy-releases'));
+      expect(releaseContent, contains('build/release-assets/latest.json'));
+      expect(releaseContent, contains('build/release-assets/latest.json.sig'));
+      expect(
+        releaseContent,
+        contains('dart run tool/sign_update_manifest.dart build/release-assets/latest.json'),
+      );
+      expect(
+        releaseContent,
+        contains('dart run tool/verify_update_manifest.dart build/release-assets/latest.json build/release-assets/latest.json.sig'),
+      );
+      expect(releaseContent, contains('kUpdateReleasesOwner'));
+      expect(releaseContent, contains('kUpdatePublicKeyBase64'));
+      expect(releaseContent, contains('::notice::'));
+      expect(
+        releaseContent,
+        contains(
+          "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && env.HAS_RELEASES_PUBLISH == 'true'",
+        ),
+      );
+      expect(releaseContent, contains("'--repo', \$publicRepo"));
+      expect(releaseContent, contains("'--prerelease'"));
+      expect(releaseContent, contains('GITHUB_STEP_SUMMARY'));
       expect(releaseContent, contains('gh release create'));
       expect(releaseContent, contains('--draft'));
       expect(releaseContent, contains('vcruntime140.dll'));
       expect(releaseContent, contains('vcruntime140_1.dll'));
       expect(releaseContent, contains('msvcp140.dll'));
       expect(releaseContent, contains('SHA256SUMS.txt'));
+
+      // Ensure signing and verification run BEFORE upload & publish, and
+      // manifest generation runs after SHA256SUMS.txt.
+      final sumsIdx = releaseContent.indexOf('- name: Write SHA256SUMS.txt');
+      final manifestIdx =
+          releaseContent.indexOf('- name: Generate update manifest (latest.json)');
+      final signIdx =
+          releaseContent.indexOf('- name: Sign update manifest (latest.json.sig)');
+      final verifyIdx =
+          releaseContent.indexOf('- name: Verify update manifest signature');
+      final validateIdx = releaseContent
+          .indexOf('- name: Validate update config and embedded public key');
+      final uploadIdx =
+          releaseContent.indexOf('- name: Upload release artifacts');
+      final publicPublishIdx = releaseContent
+          .indexOf('- name: Create draft release in public releases repo');
+      expect(sumsIdx, greaterThan(-1));
+      expect(manifestIdx, greaterThan(sumsIdx));
+      expect(signIdx, greaterThan(manifestIdx));
+      expect(verifyIdx, greaterThan(signIdx));
+      expect(validateIdx, greaterThan(verifyIdx));
+      expect(uploadIdx, greaterThan(validateIdx));
+      expect(publicPublishIdx, greaterThan(uploadIdx));
+
+      // Secrets must be supplied only via env vars, never on CLI arguments.
+      expect(
+        RegExp(r'sign_update_manifest\.dart[^\n]*secrets\.').hasMatch(releaseContent),
+        isFalse,
+      );
+      expect(
+        RegExp(r'gh\s+release\s+create[^\n]*secrets\.').hasMatch(releaseContent),
+        isFalse,
+      );
     },
   );
 }
