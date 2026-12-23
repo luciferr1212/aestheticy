@@ -42,13 +42,20 @@ Map<String, Object?> _validManifestMap({
 
 void main() {
   group('UpdateConfig defaults and URL derivation', () {
-    test('production defaults are unconfigured placeholders', () {
-      expect(kUpdateReleasesOwner, equals('REPLACE_ME'));
-      expect(kUpdatePublicKeyBase64, equals('REPLACE_ME'));
-      expect(kUpdateReleasesRepo, equals('aestheticy-releases'));
-      expect(kUpdateConfigured, isFalse);
-      expect(UpdateConfig.production.isConfigured, isFalse);
-    });
+    test('production defaults are configured', () {
+   expect(kUpdateReleasesOwner, equals('luciferr1212'));
+   expect(kUpdatePublicKeyBase64.trim(), isNotEmpty);
+   expect(kUpdatePublicKeyBase64, isNot(equals('REPLACE_ME')));
+   expect(kUpdateReleasesRepo, equals('aestheticy-releases'));
+   expect(kUpdateConfigured, isTrue);
+   expect(UpdateConfig.production.isConfigured, isTrue);
+
+   const unconfigured = UpdateConfig(
+     owner: 'REPLACE_ME',
+     publicKeyBase64: 'REPLACE_ME',
+   );
+   expect(unconfigured.isConfigured, isFalse);
+ });
 
     test('configured owner and key derive fixed GitHub release URLs', () {
       const cfg = UpdateConfig(

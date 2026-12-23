@@ -216,7 +216,12 @@ void main() {
     }
 
     testWidgets('renders NotConfigured state with privacy line and disabled Check now', (tester) async {
-      final service = buildService(config: UpdateConfig.production);
+      final service = buildService(
+     config: const UpdateConfig(
+       owner: 'REPLACE_ME',
+       publicKeyBase64: 'REPLACE_ME',
+     ),
+   );
       addTearDown(service.dispose);
 
       await tester.pumpWidget(wrapSection(service));

@@ -212,7 +212,10 @@ void main() {
     test('NotConfigured stays disabled and performs zero transport calls', () async {
       final transport = _FakeTransport();
       final service = createService(
-        config: UpdateConfig.production,
+        config: const UpdateConfig(
+       owner: 'REPLACE_ME',
+       publicKeyBase64: 'REPLACE_ME',
+     ),
         transport: transport,
       );
       addTearDown(service.dispose);
