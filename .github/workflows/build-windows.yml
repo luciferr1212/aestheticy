@@ -3,7 +3,7 @@ name: Build Windows
 # Triggers: push to main, pull requests, or manual run.
 on:
   push:
-    branches: [main]
+    branches: [main, ui-v2]
   pull_request:
     branches: [main]
   workflow_dispatch:
