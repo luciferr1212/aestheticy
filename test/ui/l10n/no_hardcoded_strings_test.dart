@@ -19,6 +19,7 @@ void main() {
       Directory('lib/ui/lyrics'),
       Directory('lib/ui/queue'),
       Directory('lib/ui/mini_player'),
+      Directory('lib/ui_v2'),
       Directory('lib/features/library'),
     ];
 

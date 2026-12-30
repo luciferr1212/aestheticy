@@ -115,9 +115,9 @@ class _RecentlyPlayedViewState extends State<RecentlyPlayedView> {
     }
   }
 
-  Future<void> _playTracks({int startIndex = 0}) async {
-    if (_tracks.isEmpty) return;
-    final sources = _tracks.map((t) => t.toAudioSource()).toList();
+  Future<void> _playTracks(List<Track> tracks, {int startIndex = 0}) async {
+    if (tracks.isEmpty) return;
+    final sources = tracks.map((t) => t.toAudioSource()).toList();
     final safeIndex = (startIndex >= 0 && startIndex < sources.length)
         ? startIndex
         : 0;
@@ -202,7 +202,9 @@ class _RecentlyPlayedViewState extends State<RecentlyPlayedView> {
                 leadingIcon: Icons.play_arrow,
                 variant: GlassButtonVariant.primary,
                 size: GlassButtonSize.medium,
-                onPressed: sortedTracks.isEmpty ? null : () => _playTracks(),
+                onPressed: sortedTracks.isEmpty
+                    ? null
+                    : () => _playTracks(sortedTracks),
               ),
             ],
           ),
@@ -246,7 +248,7 @@ class _RecentlyPlayedViewState extends State<RecentlyPlayedView> {
                             userCollections: widget.collections,
                             listViewKey: const Key('recent_tracks_list'),
                             onPlay: (index, row) {
-                              _playTracks(startIndex: index);
+                              _playTracks(sortedTracks, startIndex: index);
                             },
                             emptyPlaceholder: Center(
                               child: Column(

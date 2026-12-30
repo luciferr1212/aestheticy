@@ -4,7 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Added
+- **P0a (`ui_v2` preparation — additive only, zero visual/behaviour change):**
+  - Extended `ui_layer_boundaries_test.dart`, `no_direct_queue_mutation_in_ui_test.dart`, `no_hardcoded_strings_test.dart`, and `rtl_guard_test.dart` to also scan `lib/ui_v2/` when it exists (preserving all current assertions and allowlists), and added `lib/ui_v2/README.md`.
+  - Added UI-agnostic `AppNotifier` / `AppNotice` (`lib/features/common/app_notifier.dart`), `SnackBarAppNotifier` and `AppNotifierScope` (`lib/ui/common/snackbar_app_notifier.dart`) mounted in `AppScopes`/`AestheticyApp`, routed `ErrorPresenter.show`, `PersistenceErrorPresenter.report`, `M3u` (`lib/features/collections/m3u.dart`), and `WrappedPosterRenderer.exportRecapPng` (`lib/ui/wrapped/wrapped_poster_renderer.dart`) through `AppNotifier`, and added `test/ui/common/app_notifier_test.dart`.
+  - Added `ShortcutSensitiveControl` marker mixin (`lib/ui/common/shortcut_sensitive_control.dart`), mixed into `GlassIconButton` and `GlassPillButton`, replaced concrete Glass button type checks in `GlobalPlaybackKeysHandler`, and added `test/ui/shell/shortcut_sensitive_control_test.dart`.
+  - Created `docs/UI_V2_TEST_PARITY.md` tracking all 81 widget test files from `docs/UI_V2_AUDIT.md` section S6.1 (all `TODO`) with the rule that an old test may be removed only when its row has a replacement test and status `DONE`.
+  - Added ADR `docs/adr/ui_v2_parallel_build.md`.
+
 ### Fixed
+- **P0a (`RecentlyPlayedView` playback order):** Fixed `RecentlyPlayedView._playTracks` to play `sortedTracks` instead of the unsorted `_tracks` list, with a deterministic regression test in `test/ui/library/recently_played_view_test.dart`.
 - **FIX-6 (Seek-Bar Cascade, Queue Play-State Indicator & AUDIT-C UI Safety/UX Fixes):**
   - **Seek-bar cascade prevention (`S1`):** Updated `BottomBarSeekBarLeaf`, `NowPlayingSeekBar` (shared by `MiniPlayerView`), `FullScreenSeekBar`, `seek_bar_helper.dart` (`kSeekEndGuard = 500ms`), and `GlobalPlaybackKeysHandler` so dragging only moves local visual state, abandons on mid-drag track changes, and commits one end-guarded seek on release.
   - **Queue play-state indicator (`S2`):** Replaced the inverted play/pause glyph in `QueuePlayingIndicator` (`lib/ui/queue/widgets/queue_row.dart`) with a symmetric 16 px 3-bar equalizer while playing (animated only under `GlassQuality.full` without `reduceMotion`/battery reduction and while visible) and a static pause icon while paused, with EN/AR semantics (`player.statusPlaying`/`player.statusPaused`).

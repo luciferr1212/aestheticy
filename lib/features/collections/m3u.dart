@@ -14,8 +14,10 @@ import '../../library/models.dart';
 import '../../library/text/cp1256_table.dart';
 import '../../library/user_data_access_mode.dart';
 import '../../ui/common/error_presenter.dart';
+import '../../ui/common/snackbar_app_notifier.dart';
 import '../../ui/l10n/app_strings.dart';
 import '../../ui/l10n/number_format.dart';
+import '../common/app_notifier.dart';
 import 'user_collections.dart';
 
 /// Function signature for picking a save file path and writing bytes.
@@ -563,6 +565,7 @@ abstract final class M3u {
     M3uDirectoryPicker? pickDirectory,
     Future<bool> Function(BuildContext context, String fileName)?
         confirmOverwrite,
+    AppNotifier? notifier,
   }) async {
     final result = await exportPlaylistResult(
       context,
@@ -571,6 +574,7 @@ abstract final class M3u {
       saveFilePicker: saveFilePicker,
       pickDirectory: pickDirectory,
       confirmOverwrite: confirmOverwrite,
+      notifier: notifier,
     );
     return result.valueOrNull ?? false;
   }
@@ -585,6 +589,7 @@ abstract final class M3u {
     M3uDirectoryPicker? pickDirectory,
     Future<bool> Function(BuildContext context, String fileName)?
         confirmOverwrite,
+    AppNotifier? notifier,
   }) async {
     try {
       final dialogTitle = context.t('playlist.exportM3u');
@@ -628,9 +633,10 @@ abstract final class M3u {
                       'm3u.exportRefusedOtherFile',
                       args: {'name': validation.fileName ?? ''},
                     );
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(message),
+          _resolveNotifier(context, notifier)?.show(
+            AppNotice(
+              kind: AppNoticeKind.warning,
+              message: message,
               duration: const Duration(seconds: 4),
             ),
           );
@@ -651,9 +657,10 @@ abstract final class M3u {
       await writeM3uAtomically(targetPath, bytes);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.t('m3u.exportSuccess')),
+        _resolveNotifier(context, notifier)?.show(
+          AppNotice(
+            kind: AppNoticeKind.success,
+            message: context.t('m3u.exportSuccess'),
             duration: const Duration(seconds: 3),
           ),
         );
@@ -667,7 +674,7 @@ abstract final class M3u {
         'm3u.exportFailed',
       );
       if (context.mounted) {
-        ErrorPresenter.show(context, appError);
+        ErrorPresenter.show(context, appError, notifier: notifier);
       }
       return Err(appError);
     }
@@ -681,6 +688,7 @@ abstract final class M3u {
     required UserCollections collections,
     M3uPickFilesPicker? pickFilesPicker,
     M3uFileContentReader? fileContentReader,
+    AppNotifier? notifier,
   }) async {
     final result = await importPlaylistWithSummaryResult(
       context,
@@ -688,6 +696,7 @@ abstract final class M3u {
       collections: collections,
       pickFilesPicker: pickFilesPicker,
       fileContentReader: fileContentReader,
+      notifier: notifier,
     );
     return result.valueOrNull;
   }
@@ -700,6 +709,7 @@ abstract final class M3u {
     required UserCollections collections,
     M3uPickFilesPicker? pickFilesPicker,
     M3uFileContentReader? fileContentReader,
+    AppNotifier? notifier,
   }) async {
     if (repository.userDataAccessMode == UserDataAccessMode.safeReadOnly) {
       const appError = DatabaseFailure(
@@ -707,7 +717,7 @@ abstract final class M3u {
         messageKey: 'userdata.safeReadOnlyBlocked',
       );
       if (context.mounted) {
-        ErrorPresenter.show(context, appError);
+        ErrorPresenter.show(context, appError, notifier: notifier);
       }
       return const Err(appError);
     }
@@ -787,18 +797,17 @@ abstract final class M3u {
       final addedCount = parseResult.paths.length;
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.t(
-                'm3u.importResult',
-                args: {
-                  'added': context.formatCountLocalized(addedCount),
-                  'missing': context.formatCountLocalized(missingCount),
-                  'skipped':
-                      context.formatCountLocalized(parseResult.skippedWebLinks),
-                },
-              ),
+        _resolveNotifier(context, notifier)?.show(
+          AppNotice(
+            kind: AppNoticeKind.success,
+            message: context.t(
+              'm3u.importResult',
+              args: {
+                'added': context.formatCountLocalized(addedCount),
+                'missing': context.formatCountLocalized(missingCount),
+                'skipped':
+                    context.formatCountLocalized(parseResult.skippedWebLinks),
+              },
             ),
             duration: const Duration(seconds: 4),
           ),
@@ -823,7 +832,7 @@ abstract final class M3u {
         stackTrace: stackTrace,
       );
       if (context.mounted) {
-        ErrorPresenter.show(context, appError);
+        ErrorPresenter.show(context, appError, notifier: notifier);
       }
       return Err(appError);
     } catch (error, stackTrace) {
@@ -834,10 +843,19 @@ abstract final class M3u {
         'm3u.importFailed',
       );
       if (context.mounted) {
-        ErrorPresenter.show(context, appError);
+        ErrorPresenter.show(context, appError, notifier: notifier);
       }
       return Err(appError);
     }
+  }
+
+  static AppNotifier? _resolveNotifier(
+    BuildContext context,
+    AppNotifier? injected,
+  ) {
+    return injected ??
+        AppNotifierScope.maybeOf(context) ??
+        SnackBarAppNotifier.maybeOf(context);
   }
 
   /// Imports an M3U / M3U8 playlist file and registers it in [collections].
@@ -847,6 +865,7 @@ abstract final class M3u {
     required UserCollections collections,
     M3uPickFilesPicker? pickFilesPicker,
     M3uFileContentReader? fileContentReader,
+    AppNotifier? notifier,
   }) async {
     final summary = await importPlaylistWithSummary(
       context,
@@ -854,6 +873,7 @@ abstract final class M3u {
       collections: collections,
       pickFilesPicker: pickFilesPicker,
       fileContentReader: fileContentReader,
+      notifier: notifier,
     );
     return summary?.playlist;
   }

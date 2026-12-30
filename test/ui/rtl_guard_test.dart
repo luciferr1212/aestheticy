@@ -100,15 +100,21 @@ const List<AllowedPhysicalToken> kAllowedPhysicalTokens = [
 
 void main() {
   group('RTL Guards: Codebase Token and Icon Scanners', () {
-    test('No unmirrored directional icons in lib/ui/', () {
+    test('No unmirrored directional icons in lib/ui/ or lib/ui_v2/', () {
       final uiDir = Directory('lib/ui');
       expect(uiDir.existsSync(), isTrue, reason: 'lib/ui directory must exist');
+      final scanDirs = [uiDir, Directory('lib/ui_v2')];
 
-      final dartFiles = uiDir
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.dart'))
-          .toList();
+      final dartFiles = <File>[];
+      for (final dir in scanDirs) {
+        if (!dir.existsSync()) continue;
+        dartFiles.addAll(
+          dir
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.dart')),
+        );
+      }
 
       final directionalIconPattern = RegExp(
         r'Icons\.(arrow_back|arrow_forward|chevron_left|chevron_right|navigate_before|navigate_next|arrow_left|arrow_right)\b',
@@ -144,17 +150,22 @@ void main() {
         violations,
         isEmpty,
         reason:
-            'All directional icons in lib/ui/ must use Icons.auto_mirrored or matchTextDirection: true:\n${violations.join('\n')}',
+            'All directional icons in lib/ui/ and lib/ui_v2/ must use Icons.auto_mirrored or matchTextDirection: true:\n${violations.join('\n')}',
       );
     });
 
-    test('No accidental physical padding or alignment in lib/ui/', () {
-      final uiDir = Directory('lib/ui');
-      final dartFiles = uiDir
-          .listSync(recursive: true)
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.dart'))
-          .toList();
+    test('No accidental physical padding or alignment in lib/ui/ or lib/ui_v2/', () {
+      final scanDirs = [Directory('lib/ui'), Directory('lib/ui_v2')];
+      final dartFiles = <File>[];
+      for (final dir in scanDirs) {
+        if (!dir.existsSync()) continue;
+        dartFiles.addAll(
+          dir
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.dart')),
+        );
+      }
 
       final physicalTokenPatterns = [
         RegExp(r'EdgeInsets\.only\([^)]*\b(left|right)\s*:'),

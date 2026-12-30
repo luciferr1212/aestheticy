@@ -51,19 +51,25 @@ final List<_ForbiddenImportRule> _forbiddenImportRules = [
 ];
 
 void main() {
-  test('lib/ui must not import forbidden platform, sqlite, or native plugin packages', () {
+  test('lib/ui and lib/ui_v2 must not import forbidden platform, sqlite, or native plugin packages', () {
     final uiDir = Directory('lib/ui');
     expect(uiDir.existsSync(), isTrue);
+    final scanDirs = [uiDir, Directory('lib/ui_v2')];
 
     final violations = <String>[];
     final seenAllowed = <String>{};
 
-    final files = uiDir
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.dart'))
-        .toList()
-      ..sort((a, b) => a.path.compareTo(b.path));
+    final files = <File>[];
+    for (final dir in scanDirs) {
+      if (!dir.existsSync()) continue;
+      files.addAll(
+        dir
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.dart')),
+      );
+    }
+    files.sort((a, b) => a.path.compareTo(b.path));
 
     for (final file in files) {
       final relPath = file.path.replaceAll('\\', '/');
@@ -88,7 +94,7 @@ void main() {
     expect(
       violations,
       isEmpty,
-      reason: 'Forbidden imports found in lib/ui:\n${violations.join('\n')}',
+      reason: 'Forbidden imports found in lib/ui or lib/ui_v2:\n${violations.join('\n')}',
     );
 
     for (final entry in kUiLayerImportAllowlist.entries) {

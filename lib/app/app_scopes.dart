@@ -2,12 +2,14 @@ import 'package:flutter/widgets.dart';
 
 import 'package:aestheticy/audio/audio_engine.dart';
 import 'package:aestheticy/features/collections/user_collections.dart';
+import 'package:aestheticy/features/common/app_notifier.dart';
 import 'package:aestheticy/features/update/update_service.dart';
 import 'package:aestheticy/library/folder_availability_service.dart';
 import 'package:aestheticy/ui/artist_names/artist_name_scope.dart';
 import 'package:aestheticy/ui/artist_names/artist_name_store.dart';
 import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
 import 'package:aestheticy/ui/audio_panels/eq_scope.dart';
+import 'package:aestheticy/ui/common/snackbar_app_notifier.dart';
 import 'package:aestheticy/ui/library/folder_availability_scope.dart';
 import 'package:aestheticy/ui/settings/settings_scope.dart';
 import 'package:aestheticy/ui/settings/settings_store.dart';
@@ -24,6 +26,7 @@ class AppScopes extends StatelessWidget {
   final UserCollections userCollections;
   final FolderAvailabilityService folderAvailabilityService;
   final UpdateService? updateService;
+  final AppNotifier? appNotifier;
   final AudioEngine engine;
   final Widget child;
 
@@ -39,6 +42,7 @@ class AppScopes extends StatelessWidget {
     required this.engine,
     required this.child,
     this.updateService,
+    this.appNotifier,
   });
 
   @override
@@ -53,6 +57,13 @@ class AppScopes extends StatelessWidget {
     if (updateService != null) {
       content = UpdateScope(
         service: updateService!,
+        child: content,
+      );
+    }
+
+    if (appNotifier != null) {
+      content = AppNotifierScope(
+        notifier: appNotifier!,
         child: content,
       );
     }

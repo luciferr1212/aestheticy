@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../audio/audio_engine.dart';
 import '../../audio/playback_controller.dart';
-import '../glass/glass_button.dart';
+import '../common/shortcut_sensitive_control.dart';
 import '../now_playing/seek_bar_helper.dart';
 import '../settings/app_shortcuts.dart';
 import '../settings/settings_store.dart';
@@ -133,16 +133,23 @@ class GlobalPlaybackKeysHandler {
 
   bool _isSpaceConsumingButtonFocused(BuildContext focusContext) {
     final widget = focusContext.widget;
-    return widget is ButtonStyleButton ||
+    if (widget is ButtonStyleButton ||
         widget is IconButton ||
-        widget is GlassIconButton ||
-        widget is GlassPillButton ||
+        widget is ShortcutSensitiveControl ||
         focusContext.findAncestorWidgetOfExactType<ButtonStyleButton>() !=
             null ||
-        focusContext.findAncestorWidgetOfExactType<IconButton>() != null ||
-        focusContext.findAncestorWidgetOfExactType<GlassIconButton>() !=
-            null ||
-        focusContext.findAncestorWidgetOfExactType<GlassPillButton>() != null;
+        focusContext.findAncestorWidgetOfExactType<IconButton>() != null) {
+      return true;
+    }
+    var found = false;
+    focusContext.visitAncestorElements((element) {
+      if (element.widget is ShortcutSensitiveControl) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
   }
 
   static const Set<String> _blockedInEditableTextEvenWithModifiers = {

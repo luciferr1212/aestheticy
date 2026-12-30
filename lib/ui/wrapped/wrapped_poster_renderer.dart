@@ -10,10 +10,12 @@ import 'package:path/path.dart' as p;
 
 import '../../core/result.dart';
 import '../../diagnostics/app_logger.dart';
+import '../../features/common/app_notifier.dart';
 import '../../features/wrapped/recap.dart';
 import '../../features/wrapped/wrapped_image_exporter.dart';
 import '../../library/cover_cache.dart';
 import '../common/error_presenter.dart';
+import '../common/snackbar_app_notifier.dart';
 import '../l10n/app_strings.dart';
 import '../l10n/number_format.dart';
 import '../now_playing/cover_palette.dart';
@@ -584,6 +586,7 @@ abstract final class WrappedPosterRenderer {
     })?
     renderBytes,
     String? targetFileNameOverride,
+    AppNotifier? notifier,
   }) async {
     try {
       final dialogTitle = context.t('wrapped.shareImage');
@@ -600,9 +603,13 @@ abstract final class WrappedPosterRenderer {
 
       if (!validation.isAllowed) {
         if (context.mounted) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(
-              content: Text(context.t('wrapped.exportRefusedExtension')),
+          final resolved = notifier ??
+              AppNotifierScope.maybeOf(context) ??
+              SnackBarAppNotifier.maybeOf(context);
+          resolved?.show(
+            AppNotice(
+              kind: AppNoticeKind.warning,
+              message: context.t('wrapped.exportRefusedExtension'),
               duration: const Duration(seconds: 4),
             ),
           );
@@ -631,17 +638,19 @@ abstract final class WrappedPosterRenderer {
       await WrappedImageExporter.writePngAtomically(targetPath, pngBytes);
 
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(
-              context.t(
-                'wrapped.exportSuccess',
-                args: {'file': p.basename(targetPath)},
-              ),
+        final resolved = notifier ??
+            AppNotifierScope.maybeOf(context) ??
+            SnackBarAppNotifier.maybeOf(context);
+        resolved?.show(
+          AppNotice(
+            kind: AppNoticeKind.success,
+            message: context.t(
+              'wrapped.exportSuccess',
+              args: {'file': p.basename(targetPath)},
             ),
             duration: const Duration(seconds: 5),
             action: onOpenFolder != null
-                ? SnackBarAction(
+                ? AppNoticeAction(
                     label: context.t('wrapped.openFolder'),
                     onPressed: () => unawaited(onOpenFolder(selectedDir)),
                   )
@@ -663,7 +672,7 @@ abstract final class WrappedPosterRenderer {
         'wrapped.exportFailed',
       );
       if (context.mounted) {
-        ErrorPresenter.show(context, appError);
+        ErrorPresenter.show(context, appError, notifier: notifier);
       }
       return Err(appError);
     }

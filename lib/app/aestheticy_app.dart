@@ -14,6 +14,7 @@ import 'package:aestheticy/audio/playback_controller.dart';
 import 'package:aestheticy/audio/playback_queue.dart';
 import 'package:aestheticy/diagnostics/app_logger.dart';
 import 'package:aestheticy/features/collections/user_collections.dart';
+import 'package:aestheticy/features/common/app_notifier.dart';
 import 'package:aestheticy/features/history/play_recorder.dart';
 import 'package:aestheticy/features/integration/app_shutdown.dart';
 import 'package:aestheticy/features/integration/battery_effects_controller.dart';
@@ -52,6 +53,7 @@ import 'package:aestheticy/ui/audio_panels/eq_controller.dart';
 import 'package:aestheticy/ui/audio_panels/eq_store.dart';
 import 'package:aestheticy/ui/common/error_presenter.dart';
 import 'package:aestheticy/ui/common/persistence_error_presenter.dart';
+import 'package:aestheticy/ui/common/snackbar_app_notifier.dart';
 import 'package:aestheticy/ui/gallery/design_gallery_screen.dart';
 import 'package:aestheticy/ui/glass/glass_scope.dart';
 import 'package:aestheticy/ui/intro/intro_overlay.dart';
@@ -276,12 +278,15 @@ class _AestheticyAppState extends State<AestheticyApp> {
   bool _showIntro = false;
   late final VolumeHudController _volumeHudController;
   late final PersistenceErrorPresenter _errorPresenter;
+  late final AppNotifier _appNotifier;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
     _errorPresenter = widget.persistenceErrorPresenter ?? PersistenceErrorPresenter();
+    _appNotifier = _errorPresenter.notifier ??
+        SnackBarAppNotifier.forKey(_errorPresenter.scaffoldMessengerKey);
     _volumeHudController = VolumeHudController();
     _engine = widget.engine ?? FakeAudioEngine();
     _createdEngineLocally = widget.engine == null;
@@ -897,6 +902,7 @@ class _AestheticyAppState extends State<AestheticyApp> {
                       userCollections: _userCollections,
                       folderAvailabilityService: _folderAvailabilityService,
                       updateService: widget.updateService,
+                      appNotifier: _appNotifier,
                       engine: effectiveEngine,
                       child: child!,
                     ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/shortcut_sensitive_control.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -39,7 +40,7 @@ enum GlassButtonSize {
 }
 
 /// Circular translucent glass icon button with keyboard and gesture states.
-class GlassIconButton extends StatefulWidget {
+class GlassIconButton extends StatefulWidget with ShortcutSensitiveControl {
   /// The icon symbol to display.
   final IconData icon;
 
@@ -213,7 +214,7 @@ class _GlassIconButtonState extends State<GlassIconButton> {
 }
 
 /// Translucent glass pill button with text label and optional leading icon.
-class GlassPillButton extends StatefulWidget {
+class GlassPillButton extends StatefulWidget with ShortcutSensitiveControl {
   /// The text label displayed inside the pill.
   final String label;
 

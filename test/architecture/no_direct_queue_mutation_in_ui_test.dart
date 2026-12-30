@@ -7,17 +7,23 @@ final RegExp _directQueueMutationPattern = RegExp(
 );
 
 void main() {
-  test('widgets in lib/ui must not mutate PlaybackQueue directly', () {
+  test('widgets in lib/ui and lib/ui_v2 must not mutate PlaybackQueue directly', () {
     final uiDir = Directory('lib/ui');
     expect(uiDir.existsSync(), isTrue);
+    final scanDirs = [uiDir, Directory('lib/ui_v2')];
 
     final violations = <String>[];
-    final files = uiDir
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.dart'))
-        .toList()
-      ..sort((a, b) => a.path.compareTo(b.path));
+    final files = <File>[];
+    for (final dir in scanDirs) {
+      if (!dir.existsSync()) continue;
+      files.addAll(
+        dir
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.dart')),
+      );
+    }
+    files.sort((a, b) => a.path.compareTo(b.path));
 
     for (final file in files) {
       final relPath = file.path.replaceAll('\\', '/');
@@ -35,7 +41,7 @@ void main() {
     expect(
       violations,
       isEmpty,
-      reason: 'Direct PlaybackQueue mutations found in lib/ui:\n${violations.join('\n')}',
+      reason: 'Direct PlaybackQueue mutations found in lib/ui or lib/ui_v2:\n${violations.join('\n')}',
     );
   });
 }
