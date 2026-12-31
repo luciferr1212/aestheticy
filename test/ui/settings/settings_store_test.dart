@@ -584,5 +584,134 @@ void main() {
       expect(parsed.updateLastCheckMs, equals(0));
       expect(parsed.updateSkippedVersion, isEmpty);
     });
+
+    test('v8 to v9 migration adds themeId and homeSections defaults and preserves unknown keys and fullScreenGlassShapes', () async {
+      final file = File(p.join(tempDir.path, 'ui_settings.json'));
+      await file.writeAsString(jsonEncode({
+        'schemaVersion': 8,
+        'language': 'ar',
+        'fullScreenGlassShapes': false,
+        'updateAutoCheckEnabled': false,
+        'futureUnknownKey': 'keep_me_v9',
+      }));
+
+      final store = SettingsStore(directory: tempDir);
+      await store.init();
+
+      expect(store.settings.language, equals('ar'));
+      expect(store.settings.fullScreenGlassShapes, isFalse);
+      expect(store.settings.updateAutoCheckEnabled, isFalse);
+      expect(store.settings.themeId, equals('default'));
+      expect(
+        store.settings.homeSections,
+        equals(const {
+          'continueListening': true,
+          'jumpBackIn': true,
+          'recentlyAdded': true,
+          'rediscover': true,
+          'smartPlaylists': true,
+        }),
+      );
+
+      await store.flush();
+      final saved = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+      expect(saved['schemaVersion'], equals(9));
+      expect(saved['themeId'], equals('default'));
+      expect(saved['fullScreenGlassShapes'], isFalse);
+      expect(
+        saved['homeSections'],
+        equals({
+          'continueListening': true,
+          'jumpBackIn': true,
+          'recentlyAdded': true,
+          'rediscover': true,
+          'smartPlaylists': true,
+        }),
+      );
+      expect(saved['futureUnknownKey'], equals('keep_me_v9'));
+
+      store.dispose();
+    });
+
+    test('unknown themeId falls back to default in fromJson, constructor, and store load', () async {
+      expect(
+        AppSettings.fromJson({'themeId': 'neon_pink'}).themeId,
+        equals('default'),
+      );
+      expect(
+        AppSettings.fromJson({'themeId': 42}).themeId,
+        equals('default'),
+      );
+      expect(
+        const AppSettings(themeId: 'unknown').themeId,
+        equals('default'),
+      );
+      expect(
+        const AppSettings(themeId: 'dark').copyWith(themeId: 'bogus').themeId,
+        equals('default'),
+      );
+
+      final file = File(p.join(tempDir.path, 'ui_settings.json'));
+      await file.writeAsString(jsonEncode({
+        'schemaVersion': 9,
+        'themeId': 'totally_invalid_theme',
+        'homeSections': {
+          'continueListening': false,
+          'jumpBackIn': 'not_a_bool',
+          'unknownSection': false,
+        },
+      }));
+
+      final store = SettingsStore(directory: tempDir);
+      await store.init();
+      expect(store.settings.themeId, equals('default'));
+      expect(
+        store.settings.homeSections,
+        equals(const {
+          'continueListening': false,
+          'jumpBackIn': true,
+          'recentlyAdded': true,
+          'rediscover': true,
+          'smartPlaylists': true,
+        }),
+      );
+      store.dispose();
+    });
+
+    test('v9 themeId and homeSections round trip across all valid theme ids', () async {
+      for (final themeId in AppSettings.validThemeIds) {
+        final store1 = SettingsStore(directory: tempDir);
+        await store1.init();
+
+        final customSections = {
+          'continueListening': false,
+          'jumpBackIn': true,
+          'recentlyAdded': false,
+          'rediscover': true,
+          'smartPlaylists': false,
+        };
+        store1.update((s) => s.copyWith(
+              themeId: themeId,
+              homeSections: customSections,
+              fullScreenGlassShapes: false,
+            ));
+        await store1.flush();
+        store1.dispose();
+
+        final file = File(p.join(tempDir.path, 'ui_settings.json'));
+        final raw = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+        expect(raw['schemaVersion'], equals(9));
+        expect(raw['themeId'], equals(themeId));
+        expect(raw['homeSections'], equals(customSections));
+        expect(raw['fullScreenGlassShapes'], isFalse);
+
+        final store2 = SettingsStore(directory: tempDir);
+        await store2.init();
+        expect(store2.settings.themeId, equals(themeId));
+        expect(store2.settings.homeSections, equals(customSections));
+        expect(store2.settings.fullScreenGlassShapes, isFalse);
+        store2.dispose();
+      }
+    });
   });
 }

@@ -49,6 +49,8 @@
 - **REL2b done (Update manifest publishing & silent installer relaunch):** Extended `.github/workflows/release-windows.yml` to generate UTF-8 (no BOM, LF) `latest.json`, sign/verify via `tool/sign_update_manifest.dart` + `tool/verify_update_manifest.dart` behind job-level `HAS_RELEASES_PUBLISH`, validate `kUpdateReleasesOwner` + `kUpdatePublicKeyBase64`, upload `latest.json`/`.sig` artifacts, publish tag-only draft releases to `<OWNER>/aestheticy-releases` (`--prerelease` on `-`, private backup draft preserved, `workflow_dispatch` dry run), and write `$GITHUB_STEP_SUMMARY`; updated `installer/aestheticy.iss` with `UsePreviousTasks=yes` and `[Code]` `ShouldRelaunch` silent relaunch (`/RELAUNCH=1`); expanded `docs/RELEASING.md`, ADR `0010`, and `release_packaging_test.dart`.
 - **ui_v2 preparation: P0a done:** Extended architecture/l10n/RTL guard tests to scan `lib/ui_v2/` when present and added `lib/ui_v2/README.md`; added `AppNotifier`/`AppNotice`, `SnackBarAppNotifier`, and `AppNotifierScope` (mounted in `AppScopes`) routing `ErrorPresenter`, `PersistenceErrorPresenter`, `M3u`, and `WrappedPosterRenderer`; replaced concrete Glass button checks in `GlobalPlaybackKeysHandler` with the `ShortcutSensitiveControl` marker; fixed `RecentlyPlayedView._playTracks` to play `sortedTracks`; created `docs/UI_V2_TEST_PARITY.md` (81 rows, all `TODO`); and documented the strategy in `docs/adr/ui_v2_parallel_build.md`.
 - **P0b done (shared logic extraction, additive only):** Added `CoverPaletteController` (`lib/features/now_playing/`), `LyricsController` word progress listenable / `>1500 ms` seek-jump flag / cached word ranges, `HomeController.resumeSavedSession()` / `playTrack()` / `playTracks()`, `AudioSettingsApplier.disableAllProcessing()`, and `DiagnosticsService` (`lib/features/diagnostics/`) with unit tests; no existing views rewired and no rows changed in `docs/UI_V2_TEST_PARITY.md`.
+- **P1 done (`ui_v2` foundation — additive only, no widgets/screens wired):** Bumped `SettingsStore` schema `8 -> 9` (`themeId`, `homeSections`, preserving `fullScreenGlassShapes` in codec); added `tool/gen_tokens.dart` -> `lib/ui_v2/tokens/generated/v2_tokens.g.dart` (with in-memory parity test and WCAG >= 4.5:1 contrast test across all 5 themes and sample hues), `lib/ui_v2/tokens/oklch.dart`, `lib/ui_v2/tokens/dynamic_themes.dart`, and `lib/ui_v2/tokens/v2_motion.dart`; declared `Manrope`, `IBM Plex Sans Arabic`, and `JetBrains Mono` in `pubspec.yaml` (keeping `Roboto`) with on-disk font verification; added `lib/ui_v2/theme/` (`V2ThemeId`, `V2ThemeTokens`, `buildV2Theme`); and merged `strings_v2_en.dart` / `strings_v2_ar.dart` into `AppStrings` (`theme.*` + `settings.appearance.theme`).
+- **P2a done (core `ui_v2` components — additive only, no screens wired):** Added `V2Surface` (`lib/ui_v2/components/v2_surface.dart` — `matte`, static `CustomPainter` `well`, `glass` with `GlassScope` Full/Light/Off & `GlassBlurBudget` 6-surface cap), `V2Button` (`lib/ui_v2/components/v2_button.dart` — `primary`/`secondary`/`ghost`/`danger`, `28/32/40/48` heights, 32 px min icon target, 0.98 press scale, Tab-only 2 px focus ring, `ShortcutSensitiveControl`), RTL-aware `V2TextField`/`V2SegmentedControl`/`V2Switch`/`V2Checkbox`/`V2Slider`/`V2Dropdown` (`lib/ui_v2/components/v2_inputs.dart` + `v2_inputs_range_and_select.dart`), `V2PlaceholderPalette` (`lib/ui_v2/tokens/v2_placeholder_palette.dart`) + `V2Artwork`/`V2Artwork.round` (`lib/ui_v2/components/v2_artwork.dart` — `CoverCache`, muted hash initials tile, async decode only), and `V2Badge` (`lib/ui_v2/components/v2_badges.dart` — neutral & sand stop-after) with 29 widget/unit tests under `test/ui_v2/components/`; no rows changed in `docs/UI_V2_TEST_PARITY.md`.
 
 ## NOT DONE (In Order)
 1. Quick wins remaining (QW3b-2 complete).
@@ -100,12 +102,12 @@
 Guarded by `test/architecture/no_silent_catch_test.dart` (`kSilentCatchAllowlist = {}`). Every `catch` and `on` clause in `lib/` is classified below without fragile line numbers:
 
 ### Summary
-- **Total `catch` / `on` clauses in `lib/`:** 305 (`kSilentCatchAllowlist = {}`)
-- **Class `(a)` safe ignore (`// ignore-silent:`):** 39
+- **Total `catch` / `on` clauses in `lib/`:** 306 (`kSilentCatchAllowlist = {}`)
+- **Class `(a)` safe ignore (`// ignore-silent:`):** 40
 - **Class `(b)` log & recover / surface to user:** 209 (logged via `AppLogger`, with safe fallback recovery and/or `ErrorPresenter`/`onError` feedback where user-visible)
 - **Class `(c)` log, roll back / clean up & `rethrow` to outer boundary:** 57 (55 runtime boundaries + 2 `SimulatedCrashException` test hooks)
 
-### Class `(a)` — `// ignore-silent:` Uses (39)
+### Class `(a)` — `// ignore-silent:` Uses (40)
 | File | Count | Reason |
 | --- | --- | --- |
 | `lib/diagnostics/app_logger.dart` | 7 | `AppLogger` internal guards that cannot recurse (`init` fallback, `customSink` sink write, `flush` write, rotation length check, expired archive deletion, archive rename/rotation, optional recent log cache read) |
@@ -126,6 +128,7 @@ Guarded by `test/architecture/no_silent_catch_test.dart` (`kSilentCatchAllowlist
 | `lib/ui/now_playing/cover_palette.dart` | 1 | Reading optional cover color palette cache falls back to `CoverPalette.fallback` |
 | `lib/ui/queue/widgets/queue_row.dart` | 1 | Reading optional cover cache falls back cleanly when uninitialized |
 | `lib/ui/shell/widgets/bottom_bar_track_info.dart` | 1 | Reading optional cover cache falls back cleanly when uninitialized |
+| `lib/ui_v2/components/v2_artwork.dart` | 1 | Reading optional cover cache path falls back cleanly to placeholder tile when uninitialized |
 
 ### Class `(c)` — `rethrow` Uses (56)
 | File | Count | Operation & Outer Boundary |

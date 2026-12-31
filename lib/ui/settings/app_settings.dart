@@ -9,6 +9,33 @@ part 'app_settings_codec.dart';
 
 /// Immutable model representing persistent user preferences and UI configuration.
 class AppSettings {
+  /// Valid UI v2 theme identifiers.
+  static const List<String> validThemeIds = [
+    'default',
+    'dark',
+    'light',
+    'song',
+    'vivid',
+  ];
+
+  /// Ordered section visibility keys for the UI v2 Home screen.
+  static const List<String> homeSectionKeys = [
+    'continueListening',
+    'jumpBackIn',
+    'recentlyAdded',
+    'rediscover',
+    'smartPlaylists',
+  ];
+
+  /// Default Home section visibility map (all enabled).
+  static const Map<String, bool> defaultHomeSections = {
+    'continueListening': true,
+    'jumpBackIn': true,
+    'recentlyAdded': true,
+    'rediscover': true,
+    'smartPlaylists': true,
+  };
+
   /// Selected interface language ('en' or 'ar').
   final String language;
 
@@ -204,6 +231,12 @@ class AppSettings {
   /// Full version string skipped by the user (suppressed from auto-check notices).
   final String updateSkippedVersion;
 
+  /// Active UI v2 theme identifier ('default', 'dark', 'light', 'song', or 'vivid').
+  final String themeId;
+
+  /// Visibility flags for UI v2 Home screen sections.
+  final Map<String, bool> homeSections;
+
   /// Resolves the active [SortScriptOrder] from [sortScriptOrder] and [language].
   SortScriptOrder get effectiveSortScriptOrder => SortScriptOrder.resolve(
         settingValue: sortScriptOrder,
@@ -293,7 +326,15 @@ class AppSettings {
     this.updateAutoCheckEnabled = true,
     int updateLastCheckMs = 0,
     this.updateSkippedVersion = '',
+    String themeId = 'default',
+    this.homeSections = defaultHomeSections,
   }) : updateLastCheckMs = updateLastCheckMs < 0 ? 0 : updateLastCheckMs,
+        themeId = (themeId == 'dark' ||
+                themeId == 'light' ||
+                themeId == 'song' ||
+                themeId == 'vivid')
+            ? themeId
+            : 'default',
         replayGainPreampDb = replayGainPreampDb < -15.0
             ? -15.0
             : (replayGainPreampDb > 15.0 ? 15.0 : replayGainPreampDb),
@@ -341,6 +382,13 @@ class AppSettings {
     final d = value.toDouble();
     if (d.isNaN) return 1.0;
     return d.clamp(0.0, 1.0);
+  }
+
+  static Map<String, bool> _normalizeHomeSections(Map<String, bool> raw) {
+    final normalized = <String, bool>{
+      for (final key in homeSectionKeys) key: raw[key] ?? true,
+    };
+    return Map.unmodifiable(normalized);
   }
 
   /// Creates a copy of this settings instance with updated fields.
@@ -410,6 +458,8 @@ class AppSettings {
     bool? updateAutoCheckEnabled,
     int? updateLastCheckMs,
     String? updateSkippedVersion,
+    String? themeId,
+    Map<String, bool>? homeSections,
   }) {
     String resolvedSmoothness = this.transitionSmoothness;
     if (transitionSmoothness != null) {
@@ -511,6 +561,10 @@ class AppSettings {
           updateAutoCheckEnabled ?? this.updateAutoCheckEnabled,
       updateLastCheckMs: updateLastCheckMs ?? this.updateLastCheckMs,
       updateSkippedVersion: updateSkippedVersion ?? this.updateSkippedVersion,
+      themeId: themeId ?? this.themeId,
+      homeSections: homeSections == null
+          ? this.homeSections
+          : _normalizeHomeSections(homeSections),
     );
   }
 
@@ -590,7 +644,9 @@ class AppSettings {
           mapEquals(shortcutOverrides, other.shortcutOverrides) &&
           updateAutoCheckEnabled == other.updateAutoCheckEnabled &&
           updateLastCheckMs == other.updateLastCheckMs &&
-          updateSkippedVersion == other.updateSkippedVersion;
+          updateSkippedVersion == other.updateSkippedVersion &&
+          themeId == other.themeId &&
+          mapEquals(homeSections, other.homeSections);
 
   @override
   int get hashCode => Object.hashAll([
@@ -662,5 +718,9 @@ class AppSettings {
         updateAutoCheckEnabled,
         updateLastCheckMs,
         updateSkippedVersion,
+        themeId,
+        Object.hashAllUnordered(
+          homeSections.entries.map((e) => Object.hash(e.key, e.value)),
+        ),
       ]);
 }

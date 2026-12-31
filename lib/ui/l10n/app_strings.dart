@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import '../common/bidi_text.dart';
 import '../settings/settings_scope.dart';
+import 'strings_v2_ar.dart';
+import 'strings_v2_en.dart';
 
 export '../common/bidi_text.dart';
 
@@ -1057,6 +1059,7 @@ abstract final class AppStrings {
         'Could not start the installer after shutdown. Please restart Aestheticy manually.',
     'updates.errorOpenPage':
         'Could not open the download page in your browser.',
+    ...stringsV2En,
   };
 
   /// Modern Standard Arabic (العربية الفصحى) dictionary.
@@ -2086,6 +2089,7 @@ abstract final class AppStrings {
     'updates.errorInstallLaunch':
         'تعذّر تشغيل المثبّت بعد إيقاف التطبيق. يرجى إعادة تشغيل Aestheticy يدوياً.',
     'updates.errorOpenPage': 'تعذّر فتح صفحة التنزيل في المتصفح.',
+    ...stringsV2Ar,
   };
 
   /// Resolves [key] for [language].

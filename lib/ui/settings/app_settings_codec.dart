@@ -66,6 +66,8 @@ Map<String, Object?> _appSettingsToJson(AppSettings settings) {
     'updateAutoCheckEnabled': settings.updateAutoCheckEnabled,
     'updateLastCheckMs': settings.updateLastCheckMs,
     'updateSkippedVersion': settings.updateSkippedVersion,
+    'themeId': settings.themeId,
+    'homeSections': settings.homeSections,
     if (settings.featureFlags.isNotEmpty) 'featureFlags': settings.featureFlags,
   };
 }
@@ -424,6 +426,26 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
   final updateSkippedVersion =
       rawUpdateSkipped is String ? rawUpdateSkipped : '';
 
+  final rawThemeId = json['themeId'];
+  final themeId = (rawThemeId is String &&
+          AppSettings.validThemeIds.contains(rawThemeId))
+      ? rawThemeId
+      : 'default';
+
+  final rawHomeSections = json['homeSections'];
+  final parsedHomeSections = <String, bool>{
+    for (final key in AppSettings.homeSectionKeys) key: true,
+  };
+  if (rawHomeSections is Map) {
+    for (final key in AppSettings.homeSectionKeys) {
+      final value = rawHomeSections[key];
+      if (value is bool) {
+        parsedHomeSections[key] = value;
+      }
+    }
+  }
+  final homeSections = Map<String, bool>.unmodifiable(parsedHomeSections);
+
   return AppSettings(
     language: language,
     userName: userName,
@@ -489,5 +511,7 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
     updateAutoCheckEnabled: updateAutoCheckEnabled,
     updateLastCheckMs: updateLastCheckMs,
     updateSkippedVersion: updateSkippedVersion,
+    themeId: themeId,
+    homeSections: homeSections,
   );
 }
