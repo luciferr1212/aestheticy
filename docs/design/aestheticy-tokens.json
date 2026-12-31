@@ -1,0 +1,892 @@
+{
+  "$meta": {
+    "name": "Aestheticy design tokens",
+    "version": "0.4.0",
+    "direction": "Gallery at Dusk",
+    "note": "OKLCH is the source of truth; hex is the sRGB conversion for Flutter (Color(0xFF......)). Dark theme is primary. Alpha tokens are given as base colour + alpha.",
+    "changelog": [
+      {
+        "version": "0.4.0",
+        "date": "2026-12-30",
+        "rule": "Values read from .dc.html source (HTML/CSS/JS) only; where a board disagrees with tokens or a spec, the board wins.",
+        "changes": [
+          "systemUi.toast: right 24 + bottom 120 -> position bottom-centre, bottom 112 (decision 2026-12-30); radius 14 -> 16; width 380 unchanged; autoDismissMs.update removed. Source: PatternToast.dc.html, toast box style width:380px;border-radius:16px (position is a decision, the board draws it static)",
+          "systemUi.dialog: width 440 -> 420, radius 20 -> 22. Source: PatternConfirm.dc.html, dialog style width:420px;padding:24px;border-radius:22px",
+          "systemUi.contextMenu: minWidth 224 -> 220, radius 14 -> 12, itemHeight 32 unchanged. Source: Components.dc.html, menu style padding:6px;border-radius:12px;width:220px and row style height:32px",
+          "ambient.fullScreen.layout: text replaced to match Motion.dc.html. Source: Motion.dc.html, #ambgl left:0;top:0;width:1440px;height:900px; cover left:156px;top:230px;width:440px;height:440px; lyrics column left:784px;top:190px;width:560px;height:520px;overflow:hidden; hairline height:2px;background:rgba(255,255,255,.08)",
+          "layout.sidebarCollapsed: 72 -> 72 (confirmed), item box added. Source: SidebarCompact.dc.html, nav style width:72px;padding:16px 12px;border-radius:22px; item width:48px;height:40px;border-radius:10px; main left:120px;width:1296px",
+          "layout.dockedPanelWidth: 336 -> 360 (differs from 336). Source: RightPanel.dc.html, aside style position:absolute;right:24px;top:52px;width:360px;height:716px;border-radius:22px",
+          "Light theme: color.light is now the single definition. themes.light.neutral, accent (as color.light.accentScale) and overlay moved to color.light; themes.light is a reference. Duplicates removed (same values kept once): onAccent, shadow, glass.fill, glass.backdropBrightness.",
+          "glass.light: {fill n3 @ .66, blur 14, saturate 1.1} -> reference to color.light.glass ({fill #FCFAF6 @ .66, blur 30, saturate 1.25, backdropBrightness 1.02}). Source: HomeLight.dc.html, LibraryLight.dc.html, SettingsLight.dc.html, glass style background:rgba(252,250,246,.66);backdrop-filter:blur(30px) saturate(1.25) brightness(0.72)",
+          "OPEN, not changed: the light boards draw brightness(0.72) while color.light.glass.backdropBrightness is 1.02 (board wins; needs the owner's OK to switch)."
+        ]
+      }
+    ]
+  },
+  "generate": {
+    "note": "Which top-level keys the Dart generator consumes, and which are documentation only.",
+    "consumed": ["color", "themes", "font", "space", "layout", "radius", "elevation", "glass", "motion", "systemUi", "z"],
+    "documentationOnly": ["ambient.shader", "audioLab", "grain", "themes.tests", "themes.digits", "$meta", "generate"],
+    "notes": "ambient.shader numbers feed the GLSL file by hand (Flutter needs separate uniforms, no arrays); audioLab defaults live in code; grain notes are guidance (the grain opacity is applied in code). Keys named note, use or $ref are never emitted as values; $ref is resolved by the generator to the referenced key."
+  },
+  "color": {
+    "primitive": {
+      "neutral": {
+        "n0": {
+          "oklch": "oklch(0.155 0.008 62)",
+          "hex": "#0F0B09"
+        },
+        "n1": {
+          "oklch": "oklch(0.2 0.009 62)",
+          "hex": "#191512"
+        },
+        "n2": {
+          "oklch": "oklch(0.235 0.01 62)",
+          "hex": "#221D19"
+        },
+        "n3": {
+          "oklch": "oklch(0.27 0.011 62)",
+          "hex": "#2A2521"
+        },
+        "n4": {
+          "oklch": "oklch(0.31 0.012 62)",
+          "hex": "#352F2A"
+        },
+        "n5": {
+          "oklch": "oklch(0.37 0.012 62)",
+          "hex": "#453E39"
+        },
+        "n6": {
+          "oklch": "oklch(0.47 0.012 62)",
+          "hex": "#605954"
+        },
+        "n7": {
+          "oklch": "oklch(0.69 0.012 62)",
+          "hex": "#A19A94"
+        },
+        "n8": {
+          "oklch": "oklch(0.76 0.012 62)",
+          "hex": "#B7B0A9"
+        },
+        "n9": {
+          "oklch": "oklch(0.88 0.01 62)",
+          "hex": "#DCD6D1"
+        },
+        "n10": {
+          "oklch": "oklch(0.955 0.008 62)",
+          "hex": "#F4EFEB"
+        }
+      },
+      "accent": {
+        "sand-300": {
+          "oklch": "oklch(0.93 0.045 85)",
+          "hex": "#F6E6C7"
+        },
+        "sand-400": {
+          "oklch": "oklch(0.9 0.06 85)",
+          "hex": "#F0DCB1"
+        },
+        "sand-500": {
+          "oklch": "oklch(0.86 0.065 85)",
+          "hex": "#E5CEA1"
+        },
+        "sand-600": {
+          "oklch": "oklch(0.8 0.065 85)",
+          "hex": "#D1BB8E"
+        },
+        "sand-700": {
+          "oklch": "oklch(0.72 0.065 80)",
+          "hex": "#BAA176"
+        },
+        "ink": {
+          "oklch": "oklch(0.2 0.02 70)",
+          "hex": "#1C140C"
+        }
+      },
+      "status": {
+        "danger": {
+          "oklch": "oklch(0.7 0.13 25)",
+          "hex": "#E47C75"
+        },
+        "success": {
+          "oklch": "oklch(0.78 0.1 150)",
+          "hex": "#88CA95"
+        },
+        "warning": {
+          "oklch": "oklch(0.82 0.11 70)",
+          "hex": "#F2B772"
+        }
+      }
+    },
+    "dark": {
+      "bg": {
+        "well": "{neutral.n0}",
+        "ground": "{neutral.n1}",
+        "surface1": "{neutral.n2}",
+        "surface2": "{neutral.n3}",
+        "surface3": "{neutral.n4}"
+      },
+      "border": {
+        "subtle": {
+          "base": "#FFFFFF",
+          "alpha": 0.06
+        },
+        "default": {
+          "base": "#FFFFFF",
+          "alpha": 0.1
+        },
+        "strong": {
+          "base": "#FFFFFF",
+          "alpha": 0.18
+        },
+        "insetDark": {
+          "base": "#000000",
+          "alpha": 0.45
+        }
+      },
+      "text": {
+        "primary": "{neutral.n10}",
+        "secondary": "{neutral.n8}",
+        "tertiary": "{neutral.n7}",
+        "disabled": "{neutral.n6}",
+        "onAccent": "{accent.ink}"
+      },
+      "accent": {
+        "default": "{accent.sand-500}",
+        "hover": "{accent.sand-400}",
+        "pressed": "{accent.sand-600}",
+        "subtle": {
+          "base": "{accent.sand-500}",
+          "alpha": 0.14
+        },
+        "text": "{accent.sand-500}"
+      },
+      "state": {
+        "hover": {
+          "base": "#FFFFFF",
+          "alpha": 0.06
+        },
+        "pressed": {
+          "base": "#FFFFFF",
+          "alpha": 0.1
+        },
+        "selected": {
+          "base": "#FFFFFF",
+          "alpha": 0.09
+        },
+        "focusRing": "{accent.sand-500}",
+        "scrim": {
+          "base": "#000000",
+          "alpha": 0.55
+        }
+      }
+    },
+    "light": {
+      "ground": {
+        "oklch": "oklch(0.965 0.006 75)",
+        "hex": "#F6F3EF"
+      },
+      "surface1": {
+        "oklch": "oklch(0.985 0.005 75)",
+        "hex": "#FCFAF6"
+      },
+      "surface2": {
+        "oklch": "oklch(1 0 75)",
+        "hex": "#FFFFFF"
+      },
+      "surface3": {
+        "oklch": "oklch(0.935 0.007 75)",
+        "hex": "#ECE9E4"
+      },
+      "well": {
+        "oklch": "oklch(0.935 0.007 75)",
+        "hex": "#ECE9E4"
+      },
+      "textPrimary": {
+        "oklch": "oklch(0.22 0.01 65)",
+        "hex": "#1E1A16"
+      },
+      "textSecondary": {
+        "oklch": "oklch(0.42 0.012 65)",
+        "hex": "#524C46"
+      },
+      "textTertiary": {
+        "oklch": "oklch(0.5 0.012 65)",
+        "hex": "#68625C"
+      },
+      "accent": {
+        "oklch": "oklch(0.5 0.09 70)",
+        "hex": "#845922"
+      },
+      "onAccent": {
+        "oklch": "oklch(0.985 0.005 75)",
+        "hex": "#FCFAF6"
+      },
+      "ink": "#1E1A16",
+      "neutral": { "n0": "#ECE9E4", "n1": "#F6F3EF", "n2": "#FCFAF6", "n3": "#FFFFFF", "n4": "#E8E4DE", "n5": "#D9D4CC", "n6": "#A8A29A", "n7": "#68625C", "n8": "#524C46", "n9": "#3A352F", "n10": "#1E1A16" },
+      "accentScale": { "400": "#6F4916", "500": "#845922", "600": "#5E3C10" },
+      "overlay": { "base": "#000000", "alphaMultiplier": 0.9 },
+      "neutralNote": "neutral map: n0 well, n1 ground, n2 surface1, n3 surface2, n4 hover/secondary, n7..n10 text roles. Following Song and Vivid are not offered on a light base. color.light is the single source of the Light theme; themes.light refers to it.",
+      "border": {
+        "subtle": { "base": "#1E1A16", "alpha": 0.08 },
+        "default": { "base": "#1E1A16", "alpha": 0.12 },
+        "strong": { "base": "#1E1A16", "alpha": 0.2 },
+        "insetLight": { "base": "#FFFFFF", "alpha": 0.7 }
+      },
+      "state": {
+        "hover": { "base": "#1E1A16", "alpha": 0.05 },
+        "pressed": { "base": "#1E1A16", "alpha": 0.09 },
+        "selected": { "base": "#1E1A16", "alpha": 0.07 },
+        "accentSubtle": { "base": "#845922", "alpha": 0.12 },
+        "focusRing": "#845922",
+        "scrim": { "base": "#1E1A16", "alpha": 0.4 }
+      },
+      "shadow": {
+        "note": "same layers as dark elevation, colour #3C2814 (warm), alpha x 0.38; edge light = white inset 70% on top, ink inset 8% on bottom",
+        "color": "#3C2814",
+        "alphaMultiplier": 0.38
+      },
+      "glass": {
+        "fill": { "base": "#FCFAF6", "alpha": 0.66 },
+        "blur": 30,
+        "saturate": 1.25,
+        "backdropBrightness": 1.02,
+        "border": { "base": "#1E1A16", "alpha": 0.1 },
+        "note": "light glass is whiter and more opaque than dark glass, because paper content behind it has little contrast to show off"
+      }
+    }
+  },
+  "themes": {
+    "note": "Settings > Appearance only. Same roles in every theme; a theme is a different value set for the same tokens. Switching crossfades 300 ms. Text colours never derive from the cover. Full screen is fixed and ignores the theme.",
+    "options": ["default", "dark", "light", "song", "vivid"],
+    "default": { "base": "dark", "neutral": "color.primitive.neutral", "accent": "sand" },
+    "dark": {
+      "base": "dark",
+      "neutral": { "n0": "#0B0C0D", "n1": "#151617", "n2": "#1D1E1F", "n3": "#252627", "n4": "#303031", "n5": "#3F3F41", "n6": "#5A5A5C", "n7": "#9B9B9D", "n8": "#B0B1B3", "n9": "#D6D7D8", "n10": "#EFF0F1" },
+      "accent": "sand (unchanged)",
+      "note": "near-black neutral, hue 260 chroma .002, same lightness steps as default"
+    },
+    "light": {
+      "base": "light",
+      "$ref": "color.light"
+    },
+    "song": {
+      "base": "dark",
+      "motion": "none, a calm tint that changes softly with the song",
+      "hueSource": "dominant cover colour with chroma > 0.03 (else keep default)",
+      "surfaceChroma": { "formula": "0.012 * (0.55 + 0.45 * i/6) for n1..n6, n0 = 0.012 * 0.55", "lightness": "unchanged from default ramp" },
+      "accent": { "400": "oklch(0.90 0.050 hue)", "500": "oklch(0.86 0.050 hue)", "600": "oklch(0.78 0.046 hue)" },
+      "ink": "oklch(0.20 0.03 hue)",
+      "text": "n7..n10 fixed, never from the cover",
+      "updateMs": 1000,
+      "sampleTeal": { "hue": 205.3, "n1": "#121717", "n2": "#1A1F20", "accent500": "#ABDBE1" }
+    },
+    "vivid": {
+      "base": "dark",
+      "motion": "ambient colour layer behind most screens (not Full screen, which is fixed)",
+      "surfaceChroma": { "formula": "0.030 * (0.55 + 0.45 * i/6)" },
+      "accent": { "400": "oklch(0.90 0.070 hue)", "500": "oklch(0.86 0.070 hue)", "600": "oklch(0.78 0.064 hue)" },
+      "ambient": {
+        "blobs": 3,
+        "opacity": [0.2, 0.3],
+        "blurPx": [110, 120],
+        "loopSeconds": [60, 74, 88],
+        "colours": ["oklch(.62 .12 hue)", "oklch(.58 .13 hue+70)", "oklch(.55 .11 hue+140)"],
+        "note": "calmer than Full screen (7 blobs, 38-70 s). Cards, rows and wells stay matte."
+      },
+      "sampleTeal": { "n1": "#0B181A", "n2": "#122123", "accent500": "#9ADFE7" }
+    },
+    "tests": "For every theme and for sample covers (white, black, yellow, red, grey, none): primary and secondary text >= 4.5:1 on ground, surface1 and surface2; accent text >= 4.5:1 on surface1; on-accent >= 4.5:1 on accent. Run in CI. tokens.json is the single source; the Dart file is generated from it and a parity test fails the build on drift.",
+    "digits": {
+      "arabicUi": "Arabic-Indic digits (U+0660..U+0669) everywhere in the Arabic UI including times, counts and dates",
+      "technical": "Latin: FLAC, 24-bit / 96 kHz, versions, shortcuts, file sizes with units",
+      "setting": "Settings > Language > Numerals in Arabic: Arabic-Indic (default) or Latin; Latin reverts everything"
+    }
+  },
+  "font": {
+    "family": {
+      "en": "Manrope",
+      "ar": "IBM Plex Sans Arabic",
+      "mono": "JetBrains Mono (diagnostics only)"
+    },
+    "feature": {
+      "numerals": "tabular",
+      "arabicDigits": "see themes.digits: Arabic-Indic in the Arabic UI including times; technical values stay Latin"
+    },
+    "scale": {
+      "overline": {
+        "size": 11,
+        "line": 16,
+        "weight": 700,
+        "trackingEm": 0.12,
+        "case": "upper (EN only)"
+      },
+      "caption": {
+        "size": 11,
+        "line": 16,
+        "weight": 600,
+        "trackingEm": 0.01
+      },
+      "bodyS": {
+        "size": 12,
+        "line": 16,
+        "weight": 500,
+        "trackingEm": 0
+      },
+      "body": {
+        "size": 13,
+        "line": 20,
+        "weight": 500,
+        "trackingEm": 0
+      },
+      "bodyL": {
+        "size": 14,
+        "line": 20,
+        "weight": 500,
+        "trackingEm": 0
+      },
+      "titleS": {
+        "size": 14,
+        "line": 20,
+        "weight": 700,
+        "trackingEm": 0
+      },
+      "title": {
+        "size": 16,
+        "line": 24,
+        "weight": 700,
+        "trackingEm": -0.005
+      },
+      "headline": {
+        "size": 20,
+        "line": 28,
+        "weight": 700,
+        "trackingEm": -0.01
+      },
+      "displayS": {
+        "size": 28,
+        "line": 34,
+        "weight": 800,
+        "trackingEm": -0.015
+      },
+      "display": {
+        "size": 40,
+        "line": 48,
+        "weight": 800,
+        "trackingEm": -0.025
+      },
+      "displayXL": {
+        "size": 56,
+        "line": 62,
+        "weight": 800,
+        "trackingEm": -0.03
+      }
+    },
+    "arabicAdjust": {
+      "sizeDelta": 1,
+      "lineHeightMultiplier": 1.12,
+      "trackingEm": 0,
+      "uppercase": false,
+      "overlineStyle": "weight 700, no tracking, no case change",
+      "tashkeel": "light, UI strings only"
+    }
+  },
+  "space": {
+    "0": 0,
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "8": 32,
+    "10": 40,
+    "12": 48,
+    "16": 64
+  },
+  "layout": {
+    "gutter": 24,
+    "titleBarHeight": 44,
+    "contentTop": 52,
+    "gridMinCardWidth": 150,
+    "gridColumns": [3, 6],
+    "gridColumnsRule": "clamp(floor((W + gap) / (minCard + gap)), 3, 6), W = content width",
+    "captionButtonWidth": 46,
+    "sidebarWidth": 240,
+    "sidebarCollapsed": 72,
+    "sidebarCollapsedItem": { "w": 48, "h": 40, "radius": 10 },
+    "sidebarCollapsedPanel": { "padding": "16 12", "radius": 22, "mainLeft": 120, "mainWidth": 1296 },
+    "playerBarHeight": 84,
+    "dockedPanelWidth": 360,
+    "windowMin": {
+      "w": 1100,
+      "h": 700
+    },
+    "contentMaxWidth": 1280,
+    "controlHeight": {
+      "sm": 28,
+      "md": 32,
+      "lg": 40,
+      "xl": 48
+    },
+    "minHitTarget": 32,
+    "gridColumnsGap": 20
+  },
+  "radius": {
+    "control": 8,
+    "controlLarge": 10,
+    "note": "control = every 28/32 px control (buttons, chips-as-buttons, wells, toggles' rails use full); controlLarge = 40 px CTA and sidebar items; values taken from Components.dc.html",
+    "xs": 6,
+    "sm": 10,
+    "md": 14,
+    "lg": 20,
+    "xl": 28,
+    "full": 9999,
+    "cover": {
+      "grid": 12,
+      "note": "fixed 12 for every grid cover; small covers keep their own value (row 40 = 6, bar 52 = 8, hero 152 = 12)"
+    }
+  },
+  "elevation": {
+    "note": "Shadows are STATIC. Never animate blur/spread. Hover lift = translateY(-2) only, shadow unchanged. Light edge = inset top highlight.",
+    "e0": {
+      "use": "ground, flat content",
+      "shadow": []
+    },
+    "e1": {
+      "use": "matte cards, rows",
+      "shadow": [
+        {
+          "x": 0,
+          "y": 1,
+          "blur": 1,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.45
+        },
+        {
+          "x": 0,
+          "y": 4,
+          "blur": 10,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.22
+        },
+        {
+          "x": 0,
+          "y": 12,
+          "blur": 28,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.28
+        }
+      ],
+      "insetTop": {
+        "color": "#FFFFFF",
+        "alpha": 0.06
+      },
+      "insetBottom": {
+        "color": "#000000",
+        "alpha": 0.35
+      }
+    },
+    "e2": {
+      "use": "hero card, popovers at rest, cover art on pages",
+      "shadow": [
+        {
+          "x": 0,
+          "y": 1,
+          "blur": 1,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.5
+        },
+        {
+          "x": 0,
+          "y": 6,
+          "blur": 12,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.28
+        },
+        {
+          "x": 0,
+          "y": 24,
+          "blur": 56,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.42
+        }
+      ],
+      "insetTop": {
+        "color": "#FFFFFF",
+        "alpha": 0.08
+      },
+      "insetBottom": {
+        "color": "#000000",
+        "alpha": 0.45
+      }
+    },
+    "e3": {
+      "use": "floating glass: sidebar, player bar",
+      "shadow": [
+        {
+          "x": 0,
+          "y": 2,
+          "blur": 4,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.3
+        },
+        {
+          "x": 0,
+          "y": 24,
+          "blur": 60,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.45
+        }
+      ]
+    },
+    "e4": {
+      "use": "menus, dialogs, tooltips",
+      "shadow": [
+        {
+          "x": 0,
+          "y": 2,
+          "blur": 6,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.35
+        },
+        {
+          "x": 0,
+          "y": 16,
+          "blur": 32,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.4
+        },
+        {
+          "x": 0,
+          "y": 40,
+          "blur": 80,
+          "spread": 0,
+          "color": "#000000",
+          "alpha": 0.45
+        }
+      ]
+    },
+    "well": {
+      "use": "recessed: search field, queue list, inputs",
+      "fill": "{color.dark.bg.well}",
+      "innerShadow": [
+        {
+          "x": 0,
+          "y": 2,
+          "blur": 8,
+          "color": "#000000",
+          "alpha": 0.55
+        }
+      ],
+      "edgeLight": {
+        "x": 0,
+        "y": 1,
+        "color": "#FFFFFF",
+        "alpha": 0.06
+      }
+    }
+  },
+  "glass": {
+    "surfaces": [
+      "sidebarOnlyInVividAndSong",
+      "playerBar",
+      "dialog",
+      "menu",
+      "dockedPanelHeaderOptional"
+    ],
+    "full": {
+      "fill": {
+        "base": "{neutral.n3}",
+        "alpha": 0.46
+      },
+      "adaptive": {
+        "rule": "alpha = 0.46 + 0.24 * smoothstep(0.15, 0.60, luminance under the surface); backdropBrightness = 0.72 - 0.14 * same smoothstep. Sample about 4 Hz, ease 300 ms. Player bar only; other glass keeps 0.46 and 0.72.",
+        "alphaRange": [0.46, 0.70],
+        "backdropBrightnessRange": [0.72, 0.58]
+      },
+      "backdropBrightness": 0.72,
+      "blur": 30,
+      "saturate": 1.25,
+      "border": {
+        "base": "#FFFFFF",
+        "alpha": 0.09
+      },
+      "specularTop": {
+        "base": "#FFFFFF",
+        "alpha": 0.12
+      },
+      "insetBottom": {
+        "base": "#000000",
+        "alpha": 0.3
+      }
+    },
+    "light": {
+      "$ref": "color.light.glass"
+    },
+    "off": {
+      "fill": {
+        "base": "{neutral.n3}",
+        "alpha": 0.94
+      },
+      "blur": 0
+    },
+    "rule": "Glass needs coloured content or ambient behind it. Never glass on glass. Never glass for content cards or rows."
+  },
+  "grain": {
+    "opacity": 0.01,
+    "static": true,
+    "layers": [
+      "ambient background",
+      "glass surfaces"
+    ],
+    "note": "Test by eye. If any pattern is visible, go lower. Never animated."
+  },
+  "motion": {
+    "duration": {
+      "micro": 140,
+      "structural": 300,
+      "atmospheric": 900,
+      "colorCrossfade": 1000,
+      "coverTransition": 560
+    },
+    "easing": {
+      "standard": [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "accelerate": [
+        0.3,
+        0,
+        0.8,
+        0.15
+      ],
+      "decelerate": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "inOut": [
+        0.4,
+        0,
+        0.2,
+        1
+      ]
+    },
+    "spring": {
+      "structural": {
+        "stiffness": 400,
+        "damping": 40,
+        "mass": 1,
+        "note": "critically damped"
+      },
+      "gentle": {
+        "stiffness": 220,
+        "damping": 29.7,
+        "mass": 1,
+        "note": "critically damped"
+      },
+      "rule": "Springs for interruptible structural/gesture motion. Timed curves for colour crossfades and atmospheric change."
+    },
+    "press": {
+      "scale": 0.98,
+      "duration": 140
+    },
+    "focus": {
+      "note": "No halo or ring on pointer focus. Focus looks like something is about to press it.",
+      "fill": "state.hover",
+      "scale": 0.985,
+      "innerShadow": [
+        { "x": 0, "y": 2, "blur": 4, "color": "#000000", "alpha": 0.38 },
+        { "spread": 1, "inset": true, "color": "#FFFFFF", "alpha": 0.12 }
+      ],
+      "keyboard": "same look; Tab focus may add the 2 px accent ring from the rules file"
+    },
+    "hover": {
+      "surfaceLift": "state.hover overlay",
+      "coverLiftY": -2,
+      "duration": 140
+    },
+    "properties": "transform and opacity only, plus colour crossfades; never animate layout size or shadow blur",
+    "reduced": {
+      "structural": "opacity only, 140ms",
+      "atmospheric": "static, no orbit",
+      "springs": "off"
+    },
+    "off": "instant"
+  },
+  "ambient": {
+    "extract": {
+      "count": [
+        6,
+        8
+      ],
+      "lightness": [
+        0.3,
+        0.78
+      ],
+      "chroma": [
+        0,
+        0.14
+      ],
+      "neutralCovers": "no chroma floor, but a warm bias for neutral covers: t = clamp(1 - C/0.04, 0, 1); add 0.05*t at hue 62 deg in Oklab a/b, then clamp L .30..78 and C <= .14. White and black covers become rich warm tones, not flat grey; coloured covers are untouched.",
+      "minHueDistanceDeg": 18,
+      "dropIfChromaBelow": 0.03,
+      "mixSpace": "oklab",
+      "note": "Keep one palette analogous (no complementary pairs in the same cover palette) or the Oklab mix turns grey."
+    },
+    "shader": {
+      "blobs": 7,
+      "weightPower": "gaussian, exponent 2.6/(2*sigma^2)",
+      "sigma": [
+        0.3,
+        0.45
+      ],
+      "orbitPeriodSeconds": [
+        38,
+        70
+      ],
+      "orbitRadiusFraction": [
+        0.14,
+        0.31
+      ],
+      "domainWarp": [
+        {
+          "amplitude": 0.1,
+          "freq": [
+            3.1,
+            2.6
+          ],
+          "rate": [
+            0.22,
+            0.19
+          ]
+        },
+        {
+          "amplitude": 0.055,
+          "freq": [
+            6.2,
+            5.4
+          ],
+          "rate": [
+            0.31,
+            0.27
+          ]
+        }
+      ],
+      "sheen": {
+        "amplitudeL": 0.026,
+        "note": "slow lightness ripple that gives the liquid its surface"
+      },
+      "groundWeight": 0.13,
+      "groundL": 0.25,
+      "dim": 0.84,
+      "chromaBoost": 1.1,
+      "vignette": "edges to black 34%",
+      "dither": "1/255 static hash noise in shader",
+      "renderScale": 0.67,
+      "defaultSpeedFactor": 1.5
+    },
+    "appBackground": {
+      "tintStrength": "low",
+      "maxChroma": 0.07,
+      "moves": true,
+      "speedFactor": 0.5
+    },
+    "fullScreen": {
+      "crossfadeMs": 1000,
+      "morph": "interpolate the 7 blob colours in Oklab with the inOut curve; never alpha-blend two frames",
+      "lyricsScrim": {
+        "rightHalfDarken": 0.32,
+        "darkenLightnessMultiplier": 0.75,
+        "inactiveLineOpacity": [
+          0.45,
+          0.24
+        ],
+        "activeLineOpacity": 1.0,
+        "minContrastActive": 4.5
+      },
+      "layout": "Motion.dc.html draws: a 1440 x 900 colour field (canvas 960 x 600 scaled up, 3 layers) with a vignette; the cover 440 x 440 at left 156, top 230, radius 20; the lyrics column 560 x 520 at left 784, top 190, left-aligned, overflow hidden; a 2 px progress hairline at the bottom edge (white 8% track, rgba(244,239,235,.5) fill). Nothing else is drawn in Motion. Controls that exist in the app: Exit, Mini player, Favourite, Seek and the credit 'by mido' (restyled from the code; their numbers are not drawn in Motion). No glass-shapes control. Fixed in every theme."
+    },
+    "coverTransition": {
+      "incoming": {
+        "fromOpacity": 0,
+        "fromScale": 1.035,
+        "ms": 560,
+        "curve": "standard"
+      },
+      "outgoing": {
+        "toOpacity": 0,
+        "toScale": 0.97,
+        "ms": 420,
+        "curve": "accelerate"
+      },
+      "text": {
+        "outMs": 160,
+        "inMs": 420,
+        "inOffsetY": 8
+      }
+    },
+    "lyrics": {
+      "fontSize": 32,
+      "lineHeight": 42,
+      "weight": 800,
+      "lineSpacing": 70,
+      "scrollMs": 1150,
+      "fadeMs": 850,
+      "curve": "standard",
+      "staggerMsPerLineBelow": 65,
+      "maxStaggerLines": 4,
+      "inactive": {
+        "scale": 0.94,
+        "blurPx": [
+          1.2,
+          2.4
+        ],
+        "opacity": [
+          0.45,
+          0.24
+        ]
+      },
+      "advanceIntervalMsDemo": 3800,
+      "reduced": "opacity only, 140 ms"
+    },
+    "fallback": "pre-blurred blobs (no shader) if shader fails or Motion is Off"
+  },
+  "audioLab": {
+    "note": "Standalone page, sound control only. Sidebar group SOUND > Audio Lab, icon sliders-horizontal 20 px stroke 1.75.",
+    "defaults": { "gapless": true, "crossfade": false, "crossfadeSeconds": 4, "crossfadeRangeSeconds": [0, 12], "skipCrossfadeOnContinuousAlbums": true, "replayGain": "off", "preampDb": 0, "preventClipping": true, "exclusiveMode": false },
+    "comingSoonCard": "text only, no buttons"
+  },
+  "systemUi": {
+    "search": { "width": 680, "top": 96, "radius": 22, "scrim": { "base": "#0A0705", "alpha": 0.52 }, "rowHeight": 48, "inputHeight": 60, "footerHeight": 44 },
+    "toast": { "width": 380, "radius": 16, "position": "bottom-centre", "bottom": 112, "autoDismissMs": { "info": 5000, "success": 5000, "error": null } },
+    "dialog": { "width": 420, "radius": 22 },
+    "contextMenu": { "minWidth": 220, "itemHeight": 32, "radius": 12 },
+    "tooltip": { "delayMs": 600, "height": 28, "radius": 8 }
+  },
+  "z": {
+    "base": 0,
+    "content": 1,
+    "stickyHeader": 10,
+    "glass": 20,
+    "dockedPanel": 30,
+    "menu": 40,
+    "dialog": 50,
+    "tooltip": 60,
+    "toast": 70
+  }
+}
