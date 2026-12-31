@@ -1,5 +1,7 @@
 /// English localization strings for UI v2 (`lib/ui_v2/`).
 const Map<String, String> stringsV2En = {
+  'common.undo': 'Undo',
+  'common.retry': 'Retry',
   'settings.appearance.theme': 'Theme',
   'theme.default.name': 'Default',
   'theme.default.description': 'Warm charcoal, sand',

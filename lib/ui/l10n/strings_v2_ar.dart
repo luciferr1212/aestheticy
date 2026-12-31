@@ -1,5 +1,7 @@
 /// Arabic localization strings (with light tashkeel) for UI v2 (`lib/ui_v2/`).
 const Map<String, String> stringsV2Ar = {
+  'common.undo': 'تراجع',
+  'common.retry': 'إعادة المحاولة',
   'settings.appearance.theme': 'السِمة',
   'theme.default.name': 'الافتراضي',
   'theme.default.description': 'فحميّ دافئ مع لون الرَمل',
