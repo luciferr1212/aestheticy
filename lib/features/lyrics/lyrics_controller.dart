@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../audio/audio_models.dart';
 import '../../audio/playback_controller.dart';
 import '../../diagnostics/app_logger.dart';
+import '../../ui/lyrics/lyrics_view_helpers.dart';
 import '../../ui/settings/settings_store.dart';
 import 'lyrics_models.dart';
 import 'lyrics_offset_store.dart';
@@ -93,12 +94,19 @@ class LyricsController extends ChangeNotifier {
   @visibleForTesting
   Future<void>? get currentResolveFuture => _currentResolveFuture;
 
+  /// Minimum position jump treated as a user seek jump for lyrics auto-follow.
+  static const Duration seekJumpThreshold = Duration(milliseconds: 1500);
+
   LyricsControllerState _state = const LyricsStateLoading();
   int _currentLineIndex = -1;
   int _currentWordIndex = -1;
   double _wordProgress = 0.0;
+  bool _lastUpdateWasSeekJump = false;
+  LyricsDocument? _cachedRangesDocument;
+  List<List<WordCharRange>?> _cachedWordRanges = const [];
   final ValueNotifier<int> _activeLineNotifier = ValueNotifier<int>(-1);
   final ValueNotifier<int> _activeWordNotifier = ValueNotifier<int>(-1);
+  final ValueNotifier<double> _wordProgressNotifier = ValueNotifier<double>(0.0);
   bool _disposed = false;
 
   /// Creates a [LyricsController].
@@ -159,6 +167,61 @@ class LyricsController extends ChangeNotifier {
 
   /// Listenable notifying when the active word index changes.
   ValueListenable<int> get activeWordListenable => _activeWordNotifier;
+
+  /// Listenable notifying when the active word progress (0.0..1.0) changes.
+  ValueListenable<double> get wordProgressListenable => _wordProgressNotifier;
+
+  /// Whether the most recent [updatePosition] jumped by more than
+  /// [seekJumpThreshold] (1500 ms) relative to the previous recorded position.
+  bool get lastUpdateWasSeekJump => _lastUpdateWasSeekJump;
+
+  /// Precomputes word character ranges for every line in [document].
+  ///
+  /// Empty documents return an empty list. Unsynced or line-only documents
+  /// return a list of `null` entries matching `document.lines.length`.
+  static List<List<WordCharRange>?> computeWordRangesForDocument(
+    LyricsDocument document,
+  ) {
+    if (document.lines.isEmpty) return const [];
+    if (document.kind != LyricsKind.synced || !document.hasWordTiming) {
+      return List<List<WordCharRange>?>.unmodifiable(
+        List<List<WordCharRange>?>.filled(document.lines.length, null),
+      );
+    }
+    return List<List<WordCharRange>?>.unmodifiable(
+      document.lines.map((line) {
+        final words = line.words;
+        if (words == null || words.isEmpty) return null;
+        final ranges = mapWordsToLineRanges(line.text, words);
+        return ranges == null ? null : List<WordCharRange>.unmodifiable(ranges);
+      }),
+    );
+  }
+
+  /// Returns cached precomputed word character ranges for the active [document].
+  ///
+  /// Ranges are computed once per distinct document instance and cached until
+  /// the document changes.
+  List<List<WordCharRange>?> wordRangesForCurrentDocument() {
+    final doc = document;
+    if (doc == null) {
+      _cachedRangesDocument = null;
+      _cachedWordRanges = const [];
+      return const [];
+    }
+    if (!identical(_cachedRangesDocument, doc)) {
+      _cachedRangesDocument = doc;
+      _cachedWordRanges = computeWordRangesForDocument(doc);
+    }
+    return _cachedWordRanges;
+  }
+
+  /// Returns cached precomputed word character ranges for [lineIndex], or `null`.
+  List<WordCharRange>? wordRangesForLine(int lineIndex) {
+    final ranges = wordRangesForCurrentDocument();
+    if (lineIndex < 0 || lineIndex >= ranges.length) return null;
+    return ranges[lineIndex];
+  }
 
   /// 0-based index of the actively playing word within [currentLineIndex], or -1.
   int get currentWordIndex => _currentWordIndex;
@@ -229,11 +292,15 @@ class LyricsController extends ChangeNotifier {
     _offsetMs = 0;
     _hasRecordedPosition = false;
     _lastPlaybackPosition = Duration.zero;
+    _lastUpdateWasSeekJump = false;
+    _cachedRangesDocument = null;
+    _cachedWordRanges = const [];
     _currentLineIndex = -1;
     _currentWordIndex = -1;
     _wordProgress = 0.0;
     _activeLineNotifier.value = -1;
     _activeWordNotifier.value = -1;
+    _wordProgressNotifier.value = 0.0;
 
     if (source == null) {
       _requestId++;
@@ -353,6 +420,7 @@ class LyricsController extends ChangeNotifier {
     _wordProgress = 0.0;
     _activeLineNotifier.value = -1;
     _activeWordNotifier.value = -1;
+    _wordProgressNotifier.value = 0.0;
   }
 
   /// Updates current line and word positions according to [position].
@@ -361,6 +429,9 @@ class LyricsController extends ChangeNotifier {
   /// [forceNotify] is true (e.g. for smooth animation tickers).
   void updatePosition(Duration position, {bool forceNotify = false}) {
     if (_disposed) return;
+    final prev = _hasRecordedPosition ? _lastPlaybackPosition : null;
+    _lastUpdateWasSeekJump =
+        prev != null && (position - prev).abs() > seekJumpThreshold;
     _lastPlaybackPosition = position;
     _hasRecordedPosition = true;
     final changed = _calculatePosition(position);
@@ -385,6 +456,7 @@ class LyricsController extends ChangeNotifier {
       }
       if (_wordProgress != 0.0) {
         _wordProgress = 0.0;
+        _wordProgressNotifier.value = 0.0;
         didChange = true;
       }
       return didChange;
@@ -441,6 +513,9 @@ class LyricsController extends ChangeNotifier {
     if (_activeWordNotifier.value != newWordIndex) {
       _activeWordNotifier.value = newWordIndex;
     }
+    if (_wordProgressNotifier.value != newWordProgress) {
+      _wordProgressNotifier.value = newWordProgress;
+    }
 
     return changed;
   }
@@ -480,6 +555,7 @@ class LyricsController extends ChangeNotifier {
     }
     _activeLineNotifier.dispose();
     _activeWordNotifier.dispose();
+    _wordProgressNotifier.dispose();
     super.dispose();
   }
 }

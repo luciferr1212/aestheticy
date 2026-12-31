@@ -7,11 +7,14 @@ import '../../audio/audio_models.dart';
 import '../../audio/playback_controller.dart';
 import '../../diagnostics/app_logger.dart';
 import '../../features/session/saved_session.dart';
+import '../../features/session/session_restorer.dart';
 import '../../features/session/session_store.dart';
 import '../../library/file_path_utils.dart';
 import '../../library/library_repository.dart';
 import '../../library/models.dart';
+import '../../library/track_audio_source_mapper.dart';
 import '../library/library_data_cache.dart';
+import '../settings/settings_store.dart';
 import 'home_models.dart';
 
 /// Coordinates Home screen data: Now Playing / resume summary, continue
@@ -28,6 +31,9 @@ class HomeController extends ChangeNotifier {
 
   /// Optional session store for building the "Resume last session" card.
   final SessionStore? sessionStore;
+
+  /// Optional settings store used by [resumeSavedSession].
+  final SettingsStore? settingsStore;
 
   /// Injectable clock returning the current timestamp.
   final DateTime Function() clock;
@@ -56,6 +62,7 @@ class HomeController extends ChangeNotifier {
     required this.playbackController,
     required this.dataCache,
     this.sessionStore,
+    this.settingsStore,
     DateTime Function()? clock,
     this.forgottenOlderThan = const Duration(days: 30),
     this.rowLimit = 8,
@@ -349,6 +356,58 @@ class HomeController extends ChangeNotifier {
         _pendingRefresh = false;
       }
     }
+  }
+
+  /// Restores the saved session from [sessionStore] and starts playback when at
+  /// least one track survives.
+  ///
+  /// Returns [SessionRestoreResult.empty] if [sessionStore] or the effective
+  /// [SettingsStore] is unavailable.
+  Future<SessionRestoreResult> resumeSavedSession({
+    SettingsStore? settingsStore,
+    Future<bool> Function(String path)? fileExistsChecker,
+  }) async {
+    final store = sessionStore;
+    final effectiveSettings = settingsStore ?? this.settingsStore;
+    if (store == null || effectiveSettings == null) {
+      return SessionRestoreResult.empty;
+    }
+    final result = await restoreSession(
+      controller: playbackController,
+      sessionStore: store,
+      settingsStore: effectiveSettings,
+      fileExistsChecker: fileExistsChecker,
+    );
+    if (result.restoredCount > 0 && !_disposed) {
+      await playbackController.play();
+    }
+    return result;
+  }
+
+  /// Replaces the queue with [track] and starts playback.
+  Future<void> playTrack(Track track, {String? source}) async {
+    await playbackController.playQueue(
+      [track.toAudioSource()],
+      source: source,
+    );
+  }
+
+  /// Replaces the queue with [tracks] and starts playback at [startIndex].
+  Future<void> playTracks(
+    List<Track> tracks, {
+    int startIndex = 0,
+    String? source,
+  }) async {
+    if (tracks.isEmpty) return;
+    final sources =
+        tracks.map((t) => t.toAudioSource()).toList(growable: false);
+    final safeIndex =
+        (startIndex >= 0 && startIndex < sources.length) ? startIndex : 0;
+    await playbackController.playQueue(
+      sources,
+      startIndex: safeIndex,
+      source: source,
+    );
   }
 
   @override

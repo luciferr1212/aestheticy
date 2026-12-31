@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Added
+- **P0b (shared logic extraction for `lib/ui_v2` — additive only, existing views untouched):**
+  - Added `CoverPaletteController` (`lib/features/now_playing/cover_palette_controller.dart`) with request-token race guarding, single-load deduplication, stream/setter input, injectable loader, and dispose safety, plus unit tests (`test/features/now_playing/cover_palette_controller_test.dart`).
+  - Extended `LyricsController` (`lib/features/lyrics/lyrics_controller.dart`) with `wordProgressListenable`, `lastUpdateWasSeekJump` (`> 1500 ms` rule), and cached per-document word range precomputation (`computeWordRangesForDocument`, `wordRangesForCurrentDocument`, `wordRangesForLine`), plus unit tests (`test/features/lyrics/lyrics_word_state_test.dart`).
+  - Extended `HomeController` (`lib/ui/home/home_controller.dart`) with optional `settingsStore`, `resumeSavedSession()`, `playTrack()`, and `playTracks()`, plus unit tests (`test/ui/home/home_controller_actions_test.dart`).
+  - Added `AudioSettingsApplier.disableAllProcessing({EqController? eq})` (`lib/ui/settings/audio_settings_applier.dart`) returning `Result<void>` in strict 3-step order, plus unit tests (`test/ui/settings/audio_settings_disable_processing_test.dart`).
+  - Added UI-agnostic `DiagnosticsService` (`lib/features/diagnostics/diagnostics_service.dart`, no `Clipboard` or `BuildContext`) and unit tests (`test/features/diagnostics/diagnostics_service_test.dart`).
 - **P0a (`ui_v2` preparation — additive only, zero visual/behaviour change):**
   - Extended `ui_layer_boundaries_test.dart`, `no_direct_queue_mutation_in_ui_test.dart`, `no_hardcoded_strings_test.dart`, and `rtl_guard_test.dart` to also scan `lib/ui_v2/` when it exists (preserving all current assertions and allowlists), and added `lib/ui_v2/README.md`.
   - Added UI-agnostic `AppNotifier` / `AppNotice` (`lib/features/common/app_notifier.dart`), `SnackBarAppNotifier` and `AppNotifierScope` (`lib/ui/common/snackbar_app_notifier.dart`) mounted in `AppScopes`/`AestheticyApp`, routed `ErrorPresenter.show`, `PersistenceErrorPresenter.report`, `M3u` (`lib/features/collections/m3u.dart`), and `WrappedPosterRenderer.exportRecapPng` (`lib/ui/wrapped/wrapped_poster_renderer.dart`) through `AppNotifier`, and added `test/ui/common/app_notifier_test.dart`.

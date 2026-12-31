@@ -1,6 +1,8 @@
 import '../../audio/audio_engine.dart';
 import '../../audio/audio_models.dart';
+import '../../core/result.dart';
 import '../../diagnostics/app_logger.dart';
+import '../audio_panels/eq_controller.dart';
 import 'settings_store.dart';
 
 /// Error categories surfaced when applying audio settings mutations.
@@ -185,5 +187,50 @@ class AudioSettingsApplier {
       );
       return AudioSettingsError.failed;
     }
+  }
+
+  /// Disables active DSP processing in strict order:
+  /// 1) disable [eq] (when provided),
+  /// 2) set ReplayGain mode to [ReplayGainMode.off],
+  /// 3) reset ReplayGain preamp to `0.0` dB.
+  ///
+  /// Stops on the first failure and returns [Err]; returns [Ok] on completion.
+  Future<Result<void>> disableAllProcessing({EqController? eq}) async {
+    if (eq != null) {
+      final eqError = await eq.setEnabled(false);
+      if (eqError != null && eqError != AudioSettingsError.unsupported) {
+        return Err(
+          PlatformFailure(
+            code: 'eq_disable_failed',
+            messageKey: 'error.platformFailure',
+            cause: eqError,
+          ),
+        );
+      }
+    }
+
+    final rgError = await setReplayGainMode(ReplayGainMode.off);
+    if (rgError != null) {
+      return Err(
+        PlatformFailure(
+          code: 'replaygain_mode_failed',
+          messageKey: 'error.platformFailure',
+          cause: rgError,
+        ),
+      );
+    }
+
+    final preampError = await setReplayGainPreamp(0.0);
+    if (preampError != null) {
+      return Err(
+        PlatformFailure(
+          code: 'replaygain_preamp_failed',
+          messageKey: 'error.platformFailure',
+          cause: preampError,
+        ),
+      );
+    }
+
+    return const Ok(null);
   }
 }
