@@ -1,10 +1,28 @@
 {
   "$meta": {
     "name": "Aestheticy design tokens",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "direction": "Gallery at Dusk",
     "note": "OKLCH is the source of truth; hex is the sRGB conversion for Flutter (Color(0xFF......)). Dark theme is primary. Alpha tokens are given as base colour + alpha.",
     "changelog": [
+      {
+        "version": "0.4.1",
+        "date": "2027-01-01",
+        "rule": "TOKENS ONLY. No board edited. Numbers read from .dc.html code only. {x} = alias to a primitive. 'derived / proposal' = not drawn in any board (added, not a requirement). 'light: derived' = same roles re-based on the light map, not drawn.",
+        "changes": [
+          "A. color.dark.icon.inactive + color.dark.badge.neutralText + component.control.switch.offThumb = {neutral.n9} (solid, NO .90 alpha). Light: {neutral.n9} of color.light.neutral (#3A352F) = derived. Source: Home.dc.html sidebar item and caption buttons color:#DCD6D1; PlayerBar.dc.html transport color:#DCD6D1; TrackInfo.dc.html / ArtistMerge.dc.html badge color:#DCD6D1; Components.dc.html switch off thumb background:#DCD6D1. CONFLICT: Components.dc.html draws inactive sidebar items in #B7B0A9 (n8); Home.dc.html (screen) wins = n9.",
+          "B. color.dark.tint.* added: nowPlayingRow sand .08, selectedRow sand .12, selectedRowRing sand .28 (1 px inset), selectedRowMulti sand .10 (QueuePage), navItemActive sand .14, settingsTabActive sand .12, stopAfterBadge fill .14 + ring .30, chipSelected fill .22 + ring .35, chipSelectedFilter fill .16 + ring .35, chipPressed fill .28. Source: Components.dc.html row style box-shadow:inset 0 0 0 1px rgba(229,206,161,.28); Tracks.dc.html playing .08 / selected .12; QueuePage.dc.html rows .08 / .10; RatingStopAfter.dc.html badge rgba(229,206,161,.14) + ring .30; Components.dc.html chip selected .22 + ring .35; Playlists.dc.html chip .16 + ring .35. Boards disagree on the selected row (.12 Tracks/Components vs .10 QueuePage/RightPanel): kept both as named roles. Light: derived (accent #845922, same alphas).",
+          "C. color.dark.danger.* added: subtleFill .12 (rows, danger button; QueuePage, RecentlyPlayed, LibraryFolders, LibraryHealth), tileFill .14 (error tiles; PatternError, StartupErrors, Sheet), inlineFill .10 (PatternError inline, SettingsShortcuts), border .30 (29 uses). warning/success fill .14 + ring .30 (LibraryHealth, PatternBanner, SafeReadOnly). closeButtonPressed {danger} .85 = derived / proposal (no caption-button hover/pressed drawn in any board). Base = {status.danger} rgba(228,124,117). Light: derived.",
+          "D. component.badge added: neutral {height 20, radius 5, padding 0 8, 11/700, tracking .06em, text {neutral.n9}, fill white .08, ring white .08}. coverScrim = {neutral.n0} @ .62 (smart-playlist chip and cover chips: 22 high, radius 11). Source: TrackInfo.dc.html / ArtistMerge.dc.html badge style; Home.dc.html, PlaylistsWide.dc.html, Search.dc.html, States.dc.html chip background:rgba(15,11,9,.62). Not carried (drawn once, stay in code): FLAC-over-cover badge rgba(15,11,9,.45) Components.dc.html.",
+          "E. glass.tiers added: soft .66 (menu, tooltip, dropdown, volume popup/HUD), floating .78 (dialog, toast, search, M3U, Updates), sheet .82 (modal sheet, Sheet/SmartDetail); base {neutral.n3}. Ring: soft border white .09 + specular .12 (= glass.full); floating/sheet border white .10 + specular .14 (new, board). glass.full .46 (player bar etc.) unchanged. Source: Components.dc.html menu, VolumePopup Volume.dc.html, Sheet.dc.html dropdown, PatternConfirm.dc.html / PatternToast.dc.html / Search.dc.html rgba(42,37,33,.78), ArtistMerge.dc.html rgba(42,37,33,.82). CONFLICTS: Components.dc.html draws the toast at .66, PatternToast.dc.html at .78 (Patterns wins); Sheet.dc.html 'Next track' chip .82. FullScreen chrome .5 stays in code (Full screen ignores tiers).",
+          "F. systemUi: dialog.scrim {#0A0705 .52}; contextMenu.maxWidth 280 (submenu stays 220); modalSheet {width 680, radius 22, padding 24, maxHeightFraction .85 = derived / proposal (no max-height in any board)}; banner.height 48; search.maxHeight 540 = derived / proposal, search.coverSize 36 + coverRadius 6; toast.autoDismissMs.warning null, .undo 8000 = proposal (stage6-08, not drawn). Source: PatternConfirm.dc.html / Search.dc.html scrim rgba(10,7,5,.52); RatingStopAfter.dc.html menu width:280px; ArtistMerge.dc.html sheet width:680px padding:24px border-radius:22px; PatternBanner.dc.html height:48px; Search.dc.html cover width:36px border-radius:6px.",
+          "G. component.state + skeleton + progress added: disabledOpacity .40 (Components.dc.html 'Disabled = 40%', also Sheet, Updates, Settings*); unavailableOpacity .45 (States.dc.html only); skeleton base white .05 / highlight white .10, 100deg gradient stops 20/40/60 % (PatternLoading.dc.html; stage6-08's .07 is the reduced-motion static fill = derived / proposal); progress track white .12, height 4, radius 2 (PatternProgress.dc.html); slider track rest white .14, height 4, hover 6 (Components.dc.html); volume slider track white .22 (Volume.dc.html, differs: kept as volumeTrack). shimmerMs 1400 = derived / proposal (no animation in boards). panelSlideMs 320 and overlayMs 160: NOT in boards (transition:none everywhere); kept as derived / proposal under motion.duration.",
+          "H. component.placeholderArt added: 8 tile colours + initialsInk {#FFFFFF .82}, size 38% of the tile, weight 800, tracking .02em, flat, hash rule. Source: stage6-03 section 2 (spec). Drawn in boards: only #8A6A5C ('LM', Artist.dc.html, color:rgba(255,255,255,0.82), font-size 67 on a 176 tile = 38%); the other 7 colours are spec-only = derived / proposal.",
+          "I. component.control added: checkbox {size 18, radius 5, box ring white .30 1.5 px unchecked, checked fill {sand-500} + ink tick} (QueuePage.dc.html); radio {size 18, dot 6, stroke 1.5} = derived / proposal (not drawn); switch {36 x 20, radius 10, thumb 16, inset 2, pressed thumb 18, offTrack {neutral.n4} + ring white .08, onTrack {sand-500}, offThumb {neutral.n9}, onThumb {accent.ink}} (Components.dc.html); sliderHorizontal {track 4, hover 6, thumb 12 in Components / 14 in Volume.dc.html}; sliderVertical {track 4, thumb 14} = derived / proposal (volume slider is drawn horizontal only).",
+          "J1. glass.off.fill.alpha .94 -> 1.0. Source: Settings.dc.html / SettingsLight.dc.html text 'Off is flat and opaque'. J2. glass.light split: glass.lightTheme (= color.light.glass, #FCFAF6 .66, blur 30) and glass.qualityLight (no-blur quality tier: {neutral.n3} surface2 .66, blur 0; derived / proposal: the boards only draw the label). J3. color.light.glass.backdropBrightness 1.02 -> 0.72. Source: HomeLight.dc.html, LibraryLight.dc.html, SettingsLight.dc.html backdrop-filter:blur(30px) saturate(1.25) brightness(0.72). Closes the OPEN item of 0.4.0.",
+          "NOT changed (by request): layout metrics of components (row heights, column widths, player bar sizes, panel sizes) stay as constants in code. generate.consumed gained 'component'."
+        ]
+      },
       {
         "version": "0.4.0",
         "date": "2026-12-30",
@@ -25,7 +43,7 @@
   },
   "generate": {
     "note": "Which top-level keys the Dart generator consumes, and which are documentation only.",
-    "consumed": ["color", "themes", "font", "space", "layout", "radius", "elevation", "glass", "motion", "systemUi", "z"],
+    "consumed": ["color", "themes", "font", "space", "layout", "radius", "elevation", "glass", "motion", "systemUi", "component", "z"],
     "documentationOnly": ["ambient.shader", "audioLab", "grain", "themes.tests", "themes.digits", "$meta", "generate"],
     "notes": "ambient.shader numbers feed the GLSL file by hand (Flutter needs separate uniforms, no arrays); audioLab defaults live in code; grain notes are guidance (the grain opacity is applied in code). Keys named note, use or $ref are never emitted as values; $ref is resolved by the generator to the referenced key."
   },
@@ -179,6 +197,38 @@
           "base": "#000000",
           "alpha": 0.55
         }
+      },
+      "icon": {
+        "inactive": "{neutral.n9}",
+        "note": "sidebar inactive items, player bar controls, caption buttons (Home.dc.html, PlayerBar.dc.html). Components.dc.html draws n8 for sidebar items; screens win."
+      },
+      "badge": {
+        "neutralText": "{neutral.n9}"
+      },
+      "tint": {
+        "note": "sand = {accent.sand-500}; base + alpha. Boards disagree on the selected row (.12 vs .10): both kept.",
+        "nowPlayingRow": { "base": "{accent.sand-500}", "alpha": 0.08 },
+        "selectedRow": { "base": "{accent.sand-500}", "alpha": 0.12 },
+        "selectedRowRing": { "base": "{accent.sand-500}", "alpha": 0.28, "width": 1, "inset": true },
+        "selectedRowMulti": { "base": "{accent.sand-500}", "alpha": 0.10 },
+        "navItemActive": { "base": "{accent.sand-500}", "alpha": 0.14 },
+        "settingsTabActive": { "base": "{accent.sand-500}", "alpha": 0.12 },
+        "stopAfterBadge": { "fill": { "base": "{accent.sand-500}", "alpha": 0.14 }, "ring": { "base": "{accent.sand-500}", "alpha": 0.30 } },
+        "chipSelected": { "fill": { "base": "{accent.sand-500}", "alpha": 0.22 }, "ring": { "base": "{accent.sand-500}", "alpha": 0.35 } },
+        "chipSelectedFilter": { "fill": { "base": "{accent.sand-500}", "alpha": 0.16 }, "ring": { "base": "{accent.sand-500}", "alpha": 0.35 } },
+        "chipPressed": { "fill": { "base": "{accent.sand-500}", "alpha": 0.28 }, "ring": { "base": "{accent.sand-500}", "alpha": 0.35 } }
+      },
+      "danger": {
+        "base": "{status.danger}",
+        "subtleFill": { "base": "{status.danger}", "alpha": 0.12 },
+        "tileFill": { "base": "{status.danger}", "alpha": 0.14 },
+        "inlineFill": { "base": "{status.danger}", "alpha": 0.10 },
+        "border": { "base": "{status.danger}", "alpha": 0.30 },
+        "closeButtonPressed": { "base": "{status.danger}", "alpha": 0.85, "status": "derived / proposal" }
+      },
+      "statusTint": {
+        "warning": { "fill": { "base": "{status.warning}", "alpha": 0.14 }, "ring": { "base": "{status.warning}", "alpha": 0.30 } },
+        "success": { "fill": { "base": "{status.success}", "alpha": 0.14 }, "ring": { "base": "{status.success}", "alpha": 0.30 } }
       }
     },
     "light": {
@@ -241,6 +291,26 @@
         "focusRing": "#845922",
         "scrim": { "base": "#1E1A16", "alpha": 0.4 }
       },
+      "icon": { "inactive": "{neutral.n9}", "status": "derived (light map n9 = #3A352F)" },
+      "badge": { "neutralText": "{neutral.n9}", "status": "derived" },
+      "tint": {
+        "status": "derived: same alphas as dark, base = accent #845922",
+        "nowPlayingRow": { "base": "#845922", "alpha": 0.08 },
+        "selectedRow": { "base": "#845922", "alpha": 0.12 },
+        "selectedRowRing": { "base": "#845922", "alpha": 0.28, "width": 1, "inset": true },
+        "selectedRowMulti": { "base": "#845922", "alpha": 0.10 },
+        "navItemActive": { "base": "#845922", "alpha": 0.14 },
+        "chipSelected": { "fill": { "base": "#845922", "alpha": 0.22 }, "ring": { "base": "#845922", "alpha": 0.35 } }
+      },
+      "danger": {
+        "status": "derived: dark alphas on a darker danger for contrast on paper",
+        "base": "#C4544D",
+        "subtleFill": { "base": "#C4544D", "alpha": 0.12 },
+        "tileFill": { "base": "#C4544D", "alpha": 0.14 },
+        "inlineFill": { "base": "#C4544D", "alpha": 0.10 },
+        "border": { "base": "#C4544D", "alpha": 0.30 },
+        "closeButtonPressed": { "base": "#C4544D", "alpha": 0.85 }
+      },
       "shadow": {
         "note": "same layers as dark elevation, colour #3C2814 (warm), alpha x 0.38; edge light = white inset 70% on top, ink inset 8% on bottom",
         "color": "#3C2814",
@@ -250,7 +320,7 @@
         "fill": { "base": "#FCFAF6", "alpha": 0.66 },
         "blur": 30,
         "saturate": 1.25,
-        "backdropBrightness": 1.02,
+        "backdropBrightness": 0.72,
         "border": { "base": "#1E1A16", "alpha": 0.1 },
         "note": "light glass is whiter and more opaque than dark glass, because paper content behind it has little contrast to show off"
       }
@@ -631,15 +701,28 @@
         "alpha": 0.3
       }
     },
-    "light": {
-      "$ref": "color.light.glass"
+    "lightTheme": {
+      "$ref": "color.light.glass",
+      "note": "the LIGHT THEME glass (Settings > Appearance > Light). Renamed from glass.light in 0.4.1."
+    },
+    "qualityLight": {
+      "fill": { "base": "{neutral.n3}", "alpha": 0.66 },
+      "blur": 0,
+      "status": "derived / proposal: the no-blur quality tier 'Light' (Settings: 'Light is cheaper'); not drawn beyond its label"
     },
     "off": {
       "fill": {
         "base": "{neutral.n3}",
-        "alpha": 0.94
+        "alpha": 1.0
       },
-      "blur": 0
+      "blur": 0,
+      "note": "Off is flat and opaque (Settings.dc.html, SettingsLight.dc.html)"
+    },
+    "tiers": {
+      "note": "fill alpha by use, base {neutral.n3}. Player bar and other full glass stay at glass.full (.46). Toast: PatternToast.dc.html .78 wins over Components.dc.html .66.",
+      "soft": { "alpha": 0.66, "use": ["menu", "tooltip", "dropdown", "volumePopup", "volumeHud"], "border": { "base": "#FFFFFF", "alpha": 0.09 }, "specularTop": { "base": "#FFFFFF", "alpha": 0.12 } },
+      "floating": { "alpha": 0.78, "use": ["dialog", "toast", "search", "m3uDialog", "updatesDialog"], "border": { "base": "#FFFFFF", "alpha": 0.10 }, "specularTop": { "base": "#FFFFFF", "alpha": 0.14 } },
+      "sheet": { "alpha": 0.82, "use": ["modalSheet", "smartDetail"], "border": { "base": "#FFFFFF", "alpha": 0.10 }, "specularTop": { "base": "#FFFFFF", "alpha": 0.14 } }
     },
     "rule": "Glass needs coloured content or ambient behind it. Never glass on glass. Never glass for content cards or rows."
   },
@@ -872,11 +955,52 @@
     "comingSoonCard": "text only, no buttons"
   },
   "systemUi": {
-    "search": { "width": 680, "top": 96, "radius": 22, "scrim": { "base": "#0A0705", "alpha": 0.52 }, "rowHeight": 48, "inputHeight": 60, "footerHeight": 44 },
-    "toast": { "width": 380, "radius": 16, "position": "bottom-centre", "bottom": 112, "autoDismissMs": { "info": 5000, "success": 5000, "error": null } },
-    "dialog": { "width": 420, "radius": 22 },
-    "contextMenu": { "minWidth": 220, "itemHeight": 32, "radius": 12 },
+    "search": { "width": 680, "top": 96, "radius": 22, "scrim": { "base": "#0A0705", "alpha": 0.52 }, "rowHeight": 48, "inputHeight": 60, "footerHeight": 44, "coverSize": 36, "coverRadius": 6, "maxHeight": 540, "maxHeightStatus": "derived / proposal (no max-height in boards)" },
+    "toast": { "width": 380, "radius": 16, "position": "bottom-centre", "bottom": 112, "autoDismissMs": { "info": 5000, "success": 5000, "error": null, "warning": null, "undo": 8000, "note": "warning and undo: proposal (stage6-08), not drawn" } },
+    "dialog": { "width": 420, "radius": 22, "scrim": { "base": "#0A0705", "alpha": 0.52 } },
+    "modalSheet": { "width": 680, "radius": 22, "padding": 24, "maxHeightFraction": 0.85, "maxHeightStatus": "derived / proposal", "glassTier": "sheet" },
+    "banner": { "height": 48 },
+    "contextMenu": { "minWidth": 220, "maxWidth": 280, "itemHeight": 32, "radius": 12, "note": "submenu stays 220; 280 is the stop-after menu (RatingStopAfter.dc.html)" },
     "tooltip": { "delayMs": 600, "height": 28, "radius": 8 }
+  },
+  "component": {
+    "note": "Component-level values read from boards. 'derived / proposal' = not drawn. Layout metrics of components stay in code.",
+    "badge": {
+      "neutral": { "height": 20, "radius": 5, "paddingX": 8, "fontSize": 11, "weight": 700, "trackingEm": 0.06, "text": "{neutral.n9}", "fill": { "base": "#FFFFFF", "alpha": 0.08 }, "ring": { "base": "#FFFFFF", "alpha": 0.08 } },
+      "coverScrim": { "base": "{neutral.n0}", "alpha": 0.62, "chipHeight": 22, "chipRadius": 11, "chipPaddingX": 8 }
+    },
+    "state": {
+      "disabledOpacity": 0.40,
+      "unavailableOpacity": 0.45,
+      "unavailableNote": "drawn only in States.dc.html"
+    },
+    "skeleton": {
+      "base": { "base": "#FFFFFF", "alpha": 0.05 },
+      "highlight": { "base": "#FFFFFF", "alpha": 0.10 },
+      "gradientDeg": 100,
+      "stops": [0.2, 0.4, 0.6],
+      "reducedMotionStatic": { "base": "#FFFFFF", "alpha": 0.07, "status": "derived / proposal (stage6-08)" },
+      "shimmerMs": 1400,
+      "shimmerStatus": "derived / proposal (no animation in boards)"
+    },
+    "progress": { "track": { "base": "#FFFFFF", "alpha": 0.12 }, "height": 4, "radius": 2, "note": "PatternProgress.dc.html" },
+    "panelMotion": { "panelSlideMs": 320, "overlayMs": 160, "status": "derived / proposal: no transition is drawn in any board" },
+    "placeholderArt": {
+      "colors": ["#5C6B7A", "#6B7F6A", "#8A6A5C", "#735F78", "#8A7650", "#4F7473", "#85646B", "#78726A"],
+      "initialsInk": { "base": "#FFFFFF", "alpha": 0.82 },
+      "initialsSizeFraction": 0.38,
+      "weight": 800,
+      "trackingEm": 0.02,
+      "hash": "h = 0; per UTF-16 unit c: h = (h*31 + c) mod 2^32; index = h mod 8",
+      "status": "from stage6-03 section 2; only #8A6A5C (index 2) is drawn in a board (Artist.dc.html)"
+    },
+    "control": {
+      "checkbox": { "size": 18, "radius": 5, "uncheckedRing": { "base": "#FFFFFF", "alpha": 0.30, "width": 1.5 }, "checkedFill": "{accent.sand-500}", "tick": "{accent.ink}" },
+      "radio": { "size": 18, "dot": 6, "stroke": 1.5, "status": "derived / proposal (not drawn; from checkbox)" },
+      "switch": { "width": 36, "height": 20, "radius": 10, "thumb": 16, "inset": 2, "pressedThumbWidth": 18, "offTrack": "{neutral.n4}", "offRing": { "base": "#FFFFFF", "alpha": 0.08 }, "onTrack": "{accent.sand-500}", "offThumb": "{neutral.n9}", "onThumb": "{accent.ink}" },
+      "sliderHorizontal": { "track": 4, "trackHover": 6, "thumbComponents": 12, "thumbVolume": 14, "trackFill": { "base": "#FFFFFF", "alpha": 0.14 }, "volumeTrackFill": { "base": "#FFFFFF", "alpha": 0.22 }, "fillRest": "{neutral.n10}", "fillHover": "{accent.sand-500}" },
+      "sliderVertical": { "track": 4, "thumb": 14, "status": "derived / proposal (volume slider is drawn horizontal only)" }
+    }
   },
   "z": {
     "base": 0,

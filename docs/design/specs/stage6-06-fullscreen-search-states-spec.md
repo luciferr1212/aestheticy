@@ -40,8 +40,8 @@ Source: v0.1, not re-verified. Recipe: tile 72 (56 in the right panel), title 20
 
 ## 6. Errors
 Source: v0.1, not re-verified. **Conflict with code:** the code shows errors as SnackBars through `ErrorPresenter`, not glass toasts; update notice is a top banner; there are 3 startup error screens and a Safe Read-Only banner. The toast kinds and sizes below describe the design's glass toast (`toast_` in `build_g34.py`); whether it replaces the SnackBar is an open point.
-- Toast: width 380, radius 16, padding 14 12 14 16, grid `20 | 1fr | auto`, gap 12; title 13/700, line 12/18 n8. Position bottom-right 24 from the edge, bottom 120.
-- Playback-failed dialog: width 440, radius 22, padding 24 (board `States`).
+- Toast: width 380, radius 16, padding 14 12 14 16, grid `20 | 1fr | auto`, gap 12; title 13/700, line 12/18 n8. Position bottom-centre, bottom 112 (decision 2026-12-30; PatternToast.dc.html).
+- Playback-failed dialog: width 420, radius 22, padding 24 (board `States`; PatternConfirm.dc.html).
 - Startup error screens, Safe Read-Only banner: **not drawn**.
 
 ## 7. Track info
