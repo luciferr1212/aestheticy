@@ -3,6 +3,9 @@ name: UI v2 Gallery (Windows)
 # Manual-only build for the standalone lib/main_v2_gallery.dart preview app.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ui-v2
 
 permissions:
   contents: read
