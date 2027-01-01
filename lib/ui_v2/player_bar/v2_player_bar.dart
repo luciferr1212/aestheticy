@@ -16,6 +16,7 @@ import '../components/v2_seek_bar.dart';
 import '../components/v2_surface.dart';
 import '../theme/v2_theme_extension.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+import 'v2_player_quality_chip.dart';
 import 'v2_volume_popup.dart';
 
 /// Non-token player bar measurements from `PlayerBar.dc.html`, `Volume.dc.html`,
@@ -28,6 +29,7 @@ const double kV2PlayerBarPlayButtonSize = 44.0;
 const double kV2PlayerBarStopAfterMinWidth = 1120.0;
 const double kV2PlayerBarTimingBadgeMinWidth = 1180.0;
 const double kV2PlayerBarMiniPlayerMinWidth = 1080.0;
+const double kV2PlayerBarQualityChipMinWidth = 1040.0;
 const double kV2PlayerBarPopupBottomOffset =
     V2Layout.gutter + V2Layout.playerBarHeight + V2Space.s3;
 
@@ -52,12 +54,22 @@ class V2PlayerBar extends StatelessWidget {
   /// `BottomBarEndControls` when `true`).
   final bool showEqualizerButton;
 
+  /// Optional callback invoked when the user activates the quality chip
+  /// (opens the Track info popover). Defaults to `null` (read-only chip).
+  final VoidCallback? onQualityTap;
+
+  /// Optional [FocusNode] attached to the quality chip so the Track info
+  /// popover can restore keyboard focus to it when dismissed.
+  final FocusNode? qualityChipFocusNode;
+
   /// Creates a [V2PlayerBar].
   const V2PlayerBar({
     super.key,
     required this.controller,
     this.shellController,
     this.showEqualizerButton = true,
+    this.onQualityTap,
+    this.qualityChipFocusNode,
   });
 
   void _openVolumePopup(BuildContext context) {
@@ -133,17 +145,22 @@ class V2PlayerBar extends StatelessWidget {
                     width >= kV2PlayerBarTimingBadgeMinWidth;
                 final showMiniPlayer =
                     width >= kV2PlayerBarMiniPlayerMinWidth;
+                final showQualityChip = state.showQualityChip &&
+                    width >= kV2PlayerBarQualityChipMinWidth;
 
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    // Start zone: Cover + Title/Artist + Favourite + Stop-after
+                    // Start zone: Cover + Title/Artist + Quality chip + Favourite + Stop-after
                     Expanded(
                       child: _V2PlayerBarTrackZone(
                         state: state,
                         showStopAfterBadge: showStopAfter,
+                        showQualityChip: showQualityChip,
                         onOpenNowPlaying: controller.onOpenNowPlaying,
                         onToggleFavorite: controller.toggleFavorite,
+                        onQualityTap: onQualityTap,
+                        qualityChipFocusNode: qualityChipFocusNode,
                       ),
                     ),
                     const SizedBox(width: V2Space.s6),
@@ -192,14 +209,20 @@ class V2PlayerBar extends StatelessWidget {
 class _V2PlayerBarTrackZone extends StatelessWidget {
   final PlayerBarState state;
   final bool showStopAfterBadge;
+  final bool showQualityChip;
   final VoidCallback? onOpenNowPlaying;
   final VoidCallback onToggleFavorite;
+  final VoidCallback? onQualityTap;
+  final FocusNode? qualityChipFocusNode;
 
   const _V2PlayerBarTrackZone({
     required this.state,
     required this.showStopAfterBadge,
+    required this.showQualityChip,
     required this.onOpenNowPlaying,
     required this.onToggleFavorite,
+    this.onQualityTap,
+    this.qualityChipFocusNode,
   });
 
   @override
@@ -271,14 +294,36 @@ class _V2PlayerBarTrackZone extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2.0),
-                        BidiText(
-                          subtitleText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.typography.bodyS.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: subtitleColor,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: BidiText(
+                                subtitleText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.typography.bodyS.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: subtitleColor,
+                                ),
+                              ),
+                            ),
+                            if (showQualityChip &&
+                                state.streamInfo != null) ...[
+                              const SizedBox(width: V2Space.s2),
+                              Flexible(
+                                flex: 0,
+                                child: V2PlayerQualityChip(
+                                  key: const Key('v2_player_quality_chip'),
+                                  streamInfo: state.streamInfo!,
+                                  tier: state.qualityTier,
+                                  focusNode: qualityChipFocusNode,
+                                  onTap: onQualityTap,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ),

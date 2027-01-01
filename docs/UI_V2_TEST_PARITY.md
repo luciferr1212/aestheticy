@@ -19,7 +19,7 @@ Source: `docs/UI_V2_AUDIT.md` section S6.1 (81 widget test files coupled to old 
 | 11 | `test/g3_volume_popup_test.dart` | Asserts volume popup closes on outside click and `Esc`. | `test/ui_v2/player_bar/v2_player_bar_test.dart` *(V2VolumePopup covered; old test kept until cutover)* | PARTIAL |
 | 12 | `test/g5_volume_persistence_test.dart` | Asserts volume popup reads/persists volume and startup restores it. | `test/features/player_bar/player_bar_controller_test.dart`, `test/ui_v2/player_bar/v2_player_bar_test.dart` *(persistence covered; startup restore at P13)* | PARTIAL |
 | 13 | `test/g6_cover_cache_startup_test.dart` | Asserts first-frame album cover rendering in `AlbumsView`. | TBD | TODO |
-| 14 | `test/library_screen_test.dart` | Asserts empty-library prompt, Albums/Artists/Tracks switching, and search filtering in `AppShell`. | TBD | TODO |
+| 14 | `test/library_screen_test.dart` | Asserts empty-library prompt, Albums/Artists/Tracks switching, and search filtering in `AppShell`. | `test/features/welcome/welcome_controller_test.dart`, `test/ui_v2/screens/welcome/v2_welcome_screen_test.dart` *(empty-library Welcome prompt & Add-folder flow covered; Albums/Artists/Tracks views & search filtering pending; legacy test kept until cutover)* | PARTIAL |
 | 15 | `test/library/album_identity_test.dart` | Asserts `AlbumIdentity` logic plus duplicate-title album rendering in `AlbumsView` *(keep pure unit tests)*. | TBD | TODO |
 | 16 | `test/library/folder_availability_and_safety_test.dart` | Asserts folder availability safety valve plus unavailable-track dimming in `TrackTable` *(keep pure unit tests)*. | TBD | TODO |
 | 17 | `test/library/folder_overlap_and_path_key_test.dart` | Asserts path overlap rejection plus `FolderManagementSheet` error UI *(keep pure unit tests)*. | TBD | TODO |
@@ -31,7 +31,7 @@ Source: `docs/UI_V2_AUDIT.md` section S6.1 (81 widget test files coupled to old 
 | 23 | `test/ui/glass/glass_button_test.dart` | Asserts `GlassIconButton`/`GlassPillButton` semantics, disabled opacity, and hover/press states. | TBD | TODO |
 | 24 | `test/ui/glass/glass_quality_everywhere_test.dart` | Asserts `BackdropFilter` caps and glass quality (`full`/`light`/`off`) across views. | TBD | TODO |
 | 25 | `test/ui/glass/glass_test.dart` | Asserts `GlassBlurBudget` 6-slot cap and `GlassSurface` rendering. | TBD | TODO |
-| 26 | `test/ui/home/home_view_test.dart` | Asserts `HomeView` greeting, hero, rotating row, and empty state in EN/AR. | TBD | TODO |
+| 26 | `test/ui/home/home_view_test.dart` | Asserts `HomeView` greeting, hero, rotating row, and empty state in EN/AR. | `test/features/home/home_presentation_controller_test.dart`, `test/ui_v2/screens/home/v2_home_screen_test.dart` *(greeting, Continue listening / resume / stale / idle hero, rows, visibility toggles, skeletons/empty/error, RTL & keyboard covered; shell cutover pending; legacy test kept until cutover)* | PARTIAL |
 | 27 | `test/ui/intro/intro_integration_test.dart` | Asserts `IntroOverlay` sits above `AppShell` and respects `showIntro`. | TBD | TODO |
 | 28 | `test/ui/intro/intro_overlay_test.dart` | Asserts `IntroOverlay` lifecycle, zero blur, and click-to-skip fade. | TBD | TODO |
 | 29 | `test/ui/intro/show_intro_setting_test.dart` | Asserts `showIntro` persistence and toggle in `SettingsView`. | TBD | TODO |
@@ -59,7 +59,7 @@ Source: `docs/UI_V2_AUDIT.md` section S6.1 (81 widget test files coupled to old 
 | 51 | `test/ui/now_playing/full_screen_test.dart` | Asserts floating glass shapes toggle, reduce-motion ticker disable, and lifecycle pause/resume. | TBD | TODO |
 | 52 | `test/ui/now_playing/metadata_link_test.dart` | Asserts `MetadataLink` hover/keyboard cursor and `MetadataNavHelper.openAlbum` navigation. | TBD | TODO |
 | 53 | `test/ui/now_playing/now_playing_test.dart` | Asserts `NowPlayingView` upcoming track tap, clear upcoming, and repeat cycling. | TBD | TODO |
-| 54 | `test/ui/now_playing/quality_badge_test.dart` | Asserts `AudioQualityBadge` tiers/tooltips and `BottomNowPlayingBar` responsive visibility. | TBD | TODO |
+| 54 | `test/ui/now_playing/quality_badge_test.dart` | Asserts `AudioQualityBadge` tiers/tooltips and `BottomNowPlayingBar` responsive visibility. | `test/features/track_info/track_info_controller_test.dart`, `test/ui_v2/track_info/v2_track_info_popover_test.dart` *(player bar quality chip, tiers/tooltips & Track info popover covered; Now Playing pill & legacy test kept until cutover)* | PARTIAL |
 | 55 | `test/ui/queue/queue_earlier_section_test.dart` | Asserts collapsed Earlier section and user-queued grouping in `QueueView`/`QueueContent`. | `test/features/side_panel/side_panel_controllers_test.dart`, `test/ui_v2/side_panel/v2_side_panel_test.dart` *(compact panel Earlier toggle covered; duplicated state in legacy `QueueContent` removed at cleanup)* | PARTIAL |
 | 56 | `test/ui/queue/queue_view_s2_test.dart` | Asserts user-queued/context sections, duplicate rows, and `Alt+Up`/`Alt+Down` reorder. | TBD | TODO |
 | 57 | `test/ui/queue/queue_view_test.dart` | Asserts queue groups, tap/double-click jump, and drag reorder. | `test/features/side_panel/side_panel_controllers_test.dart`, `test/ui_v2/side_panel/v2_side_panel_test.dart` *(panel queue reorder/remove/clear/jump covered; full Queue page & old `QueueContent` kept until cutover)* | PARTIAL |

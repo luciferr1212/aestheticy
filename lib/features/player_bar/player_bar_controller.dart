@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../audio/audio_models.dart';
+import '../../audio/audio_quality_classifier.dart';
 import '../../audio/playback_controller.dart';
 import '../../diagnostics/app_logger.dart';
 import '../../ui/now_playing/seek_bar_helper.dart';
@@ -116,6 +117,7 @@ class PlayerBarController extends ChangeNotifier {
     _subs.add(engine.positionStream.listen(_updatePosition));
     _subs.add(engine.durationStream.listen((_) => _recompute()));
     _subs.add(engine.volumeStream.listen((_) => _recompute()));
+    _subs.add(engine.streamInfoStream.listen((_) => _recompute()));
     _subs.add(engine.errorStream.listen((err) {
       if (err.isFatal) {
         _lastError = err;
@@ -193,6 +195,10 @@ class PlayerBarController extends ChangeNotifier {
         !current.isTransient &&
         (userCollections?.isFavorite(uri) ?? false);
 
+    final AudioStreamInfo? streamInfo =
+        (hasTrack && !isMissingFile) ? engine.currentStreamInfo : null;
+    final qualityTier = AudioQualityClassifier.classifyStreamInfo(streamInfo);
+
     return PlayerBarState(
       hasTrack: hasTrack,
       trackUri: uri,
@@ -216,6 +222,8 @@ class PlayerBarController extends ChangeNotifier {
       isStopAfterArmed: hasTrack && playbackController.isStopAfterCurrentArmed,
       lyricsOffsetMs: lyricsController?.offsetMs ?? 0,
       coverPalette: coverPaletteController?.palette,
+      streamInfo: streamInfo,
+      qualityTier: qualityTier,
     );
   }
 

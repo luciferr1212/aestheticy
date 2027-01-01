@@ -1,4 +1,5 @@
 import '../../audio/audio_models.dart';
+import '../../audio/audio_quality_classifier.dart';
 import '../../audio/playback_queue.dart';
 import '../../ui/now_playing/cover_palette.dart';
 
@@ -86,6 +87,12 @@ class PlayerBarState {
   /// Optional resolved cover palette from `CoverPaletteController`.
   final CoverPalette? coverPalette;
 
+  /// Current decoded audio stream metadata from `AudioEngine`, if available.
+  final AudioStreamInfo? streamInfo;
+
+  /// Audio quality tier computed via [AudioQualityClassifier].
+  final AudioQualityTier qualityTier;
+
   /// Creates a [PlayerBarState].
   const PlayerBarState({
     required this.hasTrack,
@@ -108,6 +115,8 @@ class PlayerBarState {
     this.isStopAfterArmed = false,
     this.lyricsOffsetMs = 0,
     this.coverPalette,
+    this.streamInfo,
+    this.qualityTier = AudioQualityTier.none,
   });
 
   /// Whether audio is currently playing.
@@ -137,6 +146,10 @@ class PlayerBarState {
 
   /// Whether the lyrics timing offset badge should be shown (only when non-zero).
   bool get showLyricsTimingBadge => hasTrack && lyricsOffsetMs != 0;
+
+  /// Whether the player bar quality chip should be shown (lossless/hi-res/DSD).
+  bool get showQualityChip =>
+      hasTrack && !isMissingFile && qualityTier != AudioQualityTier.none;
 
   /// Maps a core [PlaybackState] to [PlayerBarPlaybackStatus].
   static PlayerBarPlaybackStatus statusFromPlaybackState(PlaybackState state) {

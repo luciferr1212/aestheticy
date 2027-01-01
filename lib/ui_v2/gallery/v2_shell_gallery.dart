@@ -18,6 +18,7 @@ import '../../features/shell/shell_destination.dart';
 import '../../features/side_panel/eq_panel_controller.dart';
 import '../../features/side_panel/lyrics_panel_controller.dart';
 import '../../features/side_panel/queue_panel_controller.dart';
+import '../../features/track_info/track_info_controller.dart';
 import '../../features/window_chrome/fake_window_chrome.dart';
 import '../../library/library_repository.dart';
 import '../../library/models.dart';
@@ -40,6 +41,19 @@ import '../theme/v2_theme_builder.dart';
 import '../theme/v2_theme_extension.dart';
 import '../theme/v2_theme_id.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+import '../track_info/v2_track_info_popover.dart';
+import 'v2_home_gallery_preview.dart';
+import 'v2_welcome_gallery_preview.dart';
+
+/// Preview screen hosted inside [V2ShellGallery] when `ShellDestination.home`
+/// is selected.
+enum V2GalleryHomeMode {
+  /// First-run / empty-library [V2WelcomeScreen] preview (P6).
+  welcome,
+
+  /// Populated [V2HomeScreen] preview (P7).
+  home,
+}
 
 /// Debug-only gallery page hosting [V2Shell] with [V2TitleBar] driven by
 /// [FakeWindowChrome], plus interactive controls for destination switching,
@@ -61,6 +75,9 @@ class V2ShellGallery extends StatefulWidget {
   /// Optional external [FakeWindowChrome] for testing.
   final FakeWindowChrome? chrome;
 
+  /// Initial preview rendered inside `ShellDestination.home`.
+  final V2GalleryHomeMode initialHomeMode;
+
   /// Creates a [V2ShellGallery].
   const V2ShellGallery({
     super.key,
@@ -68,6 +85,7 @@ class V2ShellGallery extends StatefulWidget {
     this.initialLanguage = 'en',
     this.controller,
     this.chrome,
+    this.initialHomeMode = V2GalleryHomeMode.welcome,
   });
 
   @override
@@ -79,7 +97,7 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
   late String _language;
   late ShellController _controller;
   late FakeWindowChrome _chrome;
-  late FakeAudioEngine _engine;
+  late _GalleryTrackInfoEngine _engine;
   late PlaybackController _playback;
   late PlayerBarController _playerBarController;
   late SettingsStore _gallerySettings;
@@ -90,6 +108,13 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
   late LyricsPanelController _lyricsPanelController;
   late EqPanelController _eqPanelController;
   late QuickSearchController _searchController;
+  late TrackInfoController _trackInfoController;
+  final FocusNode _qualityChipFocusNode = FocusNode(
+    debugLabel: 'GalleryQualityChip',
+  );
+  bool _trackInfoOpen = false;
+  bool _galleryTrackMissing = false;
+  late V2GalleryHomeMode _homeMode;
   bool _ownsController = false;
   bool _ownsChrome = false;
 
@@ -109,6 +134,7 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
     super.initState();
     _themeId = widget.initialTheme;
     _language = widget.initialLanguage;
+    _homeMode = widget.initialHomeMode;
     if (widget.controller != null) {
       _controller = widget.controller!;
     } else {
@@ -121,10 +147,11 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
       _chrome = FakeWindowChrome();
       _ownsChrome = true;
     }
-    _engine = FakeAudioEngine();
+    _engine = _GalleryTrackInfoEngine();
     _playback = PlaybackController(engine: _engine, queue: PlaybackQueue());
     _playerBarController = PlayerBarController(
       playbackController: _playback,
+      isTrackUnavailable: (_) => _galleryTrackMissing,
       onOpenFullScreen: _chrome.toggleFullScreen,
     );
     _gallerySettings = SettingsStore();
@@ -151,6 +178,12 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
       playbackController: _playback,
       shellController: _controller,
     );
+    _trackInfoController = TrackInfoController(
+      playbackController: _playback,
+      eqController: _eqController,
+      trackLookup: _GallerySearchRepository.findByUri,
+      isTrackUnavailable: (_) => _galleryTrackMissing,
+    );
     unawaited(_initDemoPlayback());
   }
 
@@ -158,6 +191,14 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
     await _engine.init();
     await _playback.init();
     _engine.fakeDuration = const Duration(minutes: 4, seconds: 12);
+    _engine.simulateDevices(const [
+      AudioDevice.auto,
+      AudioDevice(id: 'gallery-speakers', name: 'Speakers (Realtek)'),
+    ]);
+    await _engine.selectDevice('gallery-speakers');
+    await _engine.setExclusiveMode(true);
+    await _eqController.applyPreset('vocal');
+    await _eqController.setEnabled(true);
     await _playback.playQueue(const [
       AudioSource(
         'gallery://slow_tide.flac',
@@ -165,13 +206,28 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
           'title': 'Slow Tide',
           'artist': 'Lena Marwan',
           'album': 'Salt & Cedar',
+          'year': '2023',
         },
       ),
     ]);
+    _engine.emitStreamInfo(
+      const AudioStreamInfo(
+        codec: 'flac',
+        container: 'flac',
+        sampleRate: 96000,
+        bitDepth: 24,
+        channels: 2,
+        bitrateKbps: 2304,
+        isLossless: true,
+      ),
+    );
+    _trackInfoController.refresh();
   }
 
   @override
   void dispose() {
+    _qualityChipFocusNode.dispose();
+    _trackInfoController.dispose();
     _searchController.dispose();
     _queuePanelController.dispose();
     _lyricsPanelController.dispose();
@@ -237,6 +293,10 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
                         playerBar: V2PlayerBar(
                           controller: _playerBarController,
                           shellController: _controller,
+                          qualityChipFocusNode: _qualityChipFocusNode,
+                          onQualityTap: () => setState(
+                            () => _trackInfoOpen = !_trackInfoOpen,
+                          ),
                         ),
                         sidePanel: V2SidePanel(
                           shellController: _controller,
@@ -248,6 +308,13 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
                           for (final dest in ShellDestination.values)
                             dest: (ctx) => _buildDestinationPreview(ctx, dest),
                         },
+                      ),
+                      V2TrackInfoOverlay(
+                        isOpen: _trackInfoOpen,
+                        controller: _trackInfoController,
+                        sidebarCompact: _controller.sidebarCompact,
+                        anchorFocusNode: _qualityChipFocusNode,
+                        onClose: () => setState(() => _trackInfoOpen = false),
                       ),
                       V2SearchOverlay(
                         shellController: _controller,
@@ -336,6 +403,46 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
             size: V2ButtonSize.sm,
             onPressed: () => _chrome.setFocused(!_chrome.isFocused.value),
           ),
+          V2Button(
+            key: const Key('v2_shell_gallery_track_info_toggle'),
+            label: context.t('trackInfo.title'),
+            variant: _trackInfoOpen
+                ? V2ButtonVariant.primary
+                : V2ButtonVariant.secondary,
+            size: V2ButtonSize.sm,
+            onPressed: () => setState(() => _trackInfoOpen = !_trackInfoOpen),
+          ),
+          V2Button(
+            key: const Key('v2_shell_gallery_track_info_missing_toggle'),
+            label: context.t('playerBar.missingFile'),
+            variant: _galleryTrackMissing
+                ? V2ButtonVariant.primary
+                : V2ButtonVariant.secondary,
+            size: V2ButtonSize.sm,
+            onPressed: () {
+              setState(() => _galleryTrackMissing = !_galleryTrackMissing);
+              _trackInfoController.refresh();
+            },
+          ),
+          V2SegmentedControl<V2GalleryHomeMode>(
+            key: const Key('v2_shell_gallery_home_mode_toggle'),
+            value: _homeMode,
+            semanticLabel: context.t('nav.home'),
+            options: [
+              V2SegmentedOption(
+                value: V2GalleryHomeMode.welcome,
+                label: context.t('home.galleryModeWelcome'),
+              ),
+              V2SegmentedOption(
+                value: V2GalleryHomeMode.home,
+                label: context.t('home.galleryModeHome'),
+              ),
+            ],
+            onChanged: (next) {
+              setState(() => _homeMode = next);
+              _controller.navigateTo(ShellDestination.home);
+            },
+          ),
           V2SegmentedControl<String>(
             key: const Key('v2_shell_gallery_rtl_toggle'),
             value: _language,
@@ -375,23 +482,30 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
         _buildDebugControls(context),
         const SizedBox(height: V2Space.s4),
         Expanded(
-          child: V2Surface(
-            kind: V2SurfaceKind.matte,
-            elevation: V2SurfaceElevation.e1,
-            borderRadius: V2Radius.md,
-            backgroundColor: tokens.surface1,
-            borderColor: tokens.borderSubtle,
-            borderWidth: 1.0,
-            padding: const EdgeInsetsDirectional.all(V2Space.s6),
-            child: Center(
-              child: Text(
-                V2Shell.labelForDestination(context, destination),
-                style: tokens.typography.headline.copyWith(
-                  color: tokens.textPrimary,
+          child: destination == ShellDestination.home
+              ? (_homeMode == V2GalleryHomeMode.home
+                  ? V2HomeGalleryPreview(
+                      language: _language,
+                      onNavigate: _controller.navigateTo,
+                    )
+                  : const V2WelcomeGalleryPreview())
+              : V2Surface(
+                  kind: V2SurfaceKind.matte,
+                  elevation: V2SurfaceElevation.e1,
+                  borderRadius: V2Radius.md,
+                  backgroundColor: tokens.surface1,
+                  borderColor: tokens.borderSubtle,
+                  borderWidth: 1.0,
+                  padding: const EdgeInsetsDirectional.all(V2Space.s6),
+                  child: Center(
+                    child: Text(
+                      V2Shell.labelForDestination(context, destination),
+                      style: tokens.typography.headline.copyWith(
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -431,13 +545,37 @@ class _GalleryLyricsOffsetStore extends LyricsOffsetStore {
   Future<void> setOffset(String trackUri, int offsetMs) async {}
 }
 
+class _GalleryTrackInfoEngine extends FakeAudioEngine {
+  final _galleryStreamCtrl = StreamController<AudioStreamInfo?>.broadcast();
+  AudioStreamInfo? _overrideInfo;
+
+  @override
+  Stream<AudioStreamInfo?> get streamInfoStream => _galleryStreamCtrl.stream;
+
+  @override
+  AudioStreamInfo? get currentStreamInfo =>
+      _overrideInfo ?? super.currentStreamInfo;
+
+  void emitStreamInfo(AudioStreamInfo? info) {
+    _overrideInfo = info;
+    _galleryStreamCtrl.add(info);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _galleryStreamCtrl.close();
+    await super.dispose();
+  }
+}
+
 class _GallerySearchRepository implements LibraryRepository {
   static final List<Track> _tracks = [
     Track(
       path: 'gallery://slow_tide.flac',
       folderId: 1,
-      sizeBytes: 1024,
+      sizeBytes: 40055603,
       mtimeMs: 1000,
+      year: 2023,
       addedAt: DateTime.utc(2026, 1, 1),
       title: 'Slow Tide',
       artist: 'Lena Marwan',
@@ -448,8 +586,9 @@ class _GallerySearchRepository implements LibraryRepository {
     Track(
       path: 'gallery://cairo_nights.flac',
       folderId: 1,
-      sizeBytes: 1024,
+      sizeBytes: 28416000,
       mtimeMs: 1000,
+      year: 1964,
       addedAt: DateTime.utc(2026, 1, 2),
       title: 'ليالي القاهرة',
       artist: 'أم كلثوم',
@@ -458,6 +597,13 @@ class _GallerySearchRepository implements LibraryRepository {
       durationMs: 310000,
     ),
   ];
+
+  static Track? findByUri(String uri) {
+    for (final track in _tracks) {
+      if (track.path == uri) return track;
+    }
+    return null;
+  }
 
   @override
   Future<List<ArtistSummary>> searchArtists(
