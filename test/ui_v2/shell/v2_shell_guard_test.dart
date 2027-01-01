@@ -80,29 +80,43 @@ void main() {
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
-    test('v2_shell_gallery is debug-only and not referenced by app entry points', () {
+    test('v2_shell_gallery is gated by V2GalleryHost and not referenced by app entry points', () {
       final galleryFile = File('lib/ui_v2/gallery/v2_shell_gallery.dart');
       expect(galleryFile.existsSync(), isTrue);
       final src = galleryFile.readAsStringSync();
-      expect(src.contains('kDebugMode'), isTrue);
+      expect(src.contains('V2GalleryHost.isAllowed'), isTrue);
       expect(src.split('\n').length, lessThan(1000));
       expect(RegExp(r'\bColor\s*\(\s*0x|\bColor\.from').hasMatch(src), isFalse);
       expect(RegExp(r'\bColors\.').hasMatch(src), isFalse);
 
+      final hostFile = File('lib/ui_v2/gallery/v2_gallery_host.dart');
+      expect(hostFile.existsSync(), isTrue);
+      expect(hostFile.readAsStringSync().contains('kDebugMode'), isTrue);
+
       for (final root in const ['lib/main.dart', 'lib/app', 'lib/ui']) {
         final f = File(root);
         if (f.existsSync()) {
-          expect(f.readAsStringSync().contains('v2_shell_gallery'), isFalse);
+          final fileSrc = f.readAsStringSync();
+          expect(
+            fileSrc.contains('v2_shell_gallery') ||
+                fileSrc.contains('ui_v2/gallery') ||
+                fileSrc.contains('gallery_registry'),
+            isFalse,
+            reason: '$root must not reference ui_v2 galleries',
+          );
           continue;
         }
         final d = Directory(root);
         if (d.existsSync()) {
           for (final entity in d.listSync(recursive: true)) {
             if (entity is! File || !entity.path.endsWith('.dart')) continue;
+            final fileSrc = entity.readAsStringSync();
             expect(
-              entity.readAsStringSync().contains('v2_shell_gallery'),
+              fileSrc.contains('v2_shell_gallery') ||
+                  fileSrc.contains('ui_v2/gallery') ||
+                  fileSrc.contains('gallery_registry'),
               isFalse,
-              reason: '${entity.path} must not reference debug shell gallery',
+              reason: '${entity.path} must not reference ui_v2 galleries',
             );
           }
         }

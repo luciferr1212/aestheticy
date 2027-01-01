@@ -122,4 +122,15 @@ const Map<String, String> stringsV2En = {
   'home.galleryStateEmpty': 'Empty',
   'home.galleryStateError': 'Error',
   'home.galleryStateStale': 'Stale session',
+  'v2Gallery.title': 'Aestheticy UI v2 Gallery',
+  'v2Gallery.home': 'Galleries',
+  'v2Gallery.homeSubtitle':
+      'Choose a UI v2 preview to inspect side by side with the design boards.',
+  'v2Gallery.open': 'Open',
+  'v2Gallery.entry.components': 'Components',
+  'v2Gallery.entry.componentsDesc':
+      'Track rows, cards, chips, tabs, sliders, seek bars, and form controls across all themes and RTL.',
+  'v2Gallery.entry.shell': 'Shell & screens',
+  'v2Gallery.entry.shellDesc':
+      'Title bar, matte sidebar, glass player bar, docked side panel, quick search, track info, Welcome, and Home.',
 };

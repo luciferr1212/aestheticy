@@ -74,23 +74,30 @@ void main() {
       }
     });
 
-    test('debug gallery is guarded by kDebugMode and not referenced by app entry points', () {
+    test('components gallery is gated by V2GalleryHost and not referenced by app entry points', () {
       final galleryFile = File('lib/ui_v2/gallery/v2_components_gallery.dart');
       expect(galleryFile.existsSync(), isTrue);
       final gallerySrc = galleryFile.readAsStringSync();
-      expect(gallerySrc.contains('kDebugMode'), isTrue);
+      expect(gallerySrc.contains('V2GalleryHost.isAllowed'), isTrue);
       expect(gallerySrc.split('\n').length, lessThan(1000));
       expect(RegExp(r'\bColor\s*\(\s*0x|\bColor\.from').hasMatch(gallerySrc),
           isFalse);
       expect(RegExp(r'\bColors\.').hasMatch(gallerySrc), isFalse);
 
+      final hostFile = File('lib/ui_v2/gallery/v2_gallery_host.dart');
+      expect(hostFile.existsSync(), isTrue);
+      expect(hostFile.readAsStringSync().contains('kDebugMode'), isTrue);
+
       for (final root in const ['lib/main.dart', 'lib/app', 'lib/ui']) {
         final f = File(root);
         if (f.existsSync()) {
+          final src = f.readAsStringSync();
           expect(
-            f.readAsStringSync().contains('v2_components_gallery'),
+            src.contains('v2_components_gallery') ||
+                src.contains('ui_v2/gallery') ||
+                src.contains('gallery_registry'),
             isFalse,
-            reason: '$root must not reference debug gallery',
+            reason: '$root must not reference ui_v2 galleries',
           );
           continue;
         }
@@ -98,10 +105,13 @@ void main() {
         if (d.existsSync()) {
           for (final entity in d.listSync(recursive: true)) {
             if (entity is! File || !entity.path.endsWith('.dart')) continue;
+            final src = entity.readAsStringSync();
             expect(
-              entity.readAsStringSync().contains('v2_components_gallery'),
+              src.contains('v2_components_gallery') ||
+                  src.contains('ui_v2/gallery') ||
+                  src.contains('gallery_registry'),
               isFalse,
-              reason: '${entity.path} must not reference debug gallery',
+              reason: '${entity.path} must not reference ui_v2 galleries',
             );
           }
         }

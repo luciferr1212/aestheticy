@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../audio/audio_models.dart';
@@ -8,9 +7,6 @@ import '../../audio/fake_audio_engine.dart';
 import '../../audio/playback_controller.dart';
 import '../../audio/playback_queue.dart';
 import '../../features/lyrics/lyrics_controller.dart';
-import '../../features/lyrics/lyrics_models.dart';
-import '../../features/lyrics/lyrics_offset_store.dart';
-import '../../features/lyrics/lyrics_repository.dart';
 import '../../features/player_bar/player_bar_controller.dart';
 import '../../features/search/quick_search_controller.dart';
 import '../../features/shell/shell_controller.dart';
@@ -24,11 +20,11 @@ import '../../library/library_repository.dart';
 import '../../library/models.dart';
 import '../../library/text_normalizer.dart';
 import '../../ui/audio_panels/eq_controller.dart';
-import '../../ui/audio_panels/eq_store.dart';
 import '../../ui/glass/glass_quality.dart';
 import '../../ui/glass/glass_scope.dart';
 import '../../ui/l10n/app_strings.dart';
-import '../../ui/settings/settings_store.dart';
+import '../../ui/settings/app_settings.dart';
+import '../../ui/settings/settings_scope.dart';
 import '../components/v2_button.dart';
 import '../components/v2_inputs.dart';
 import '../components/v2_surface.dart';
@@ -42,6 +38,8 @@ import '../theme/v2_theme_extension.dart';
 import '../theme/v2_theme_id.dart';
 import '../tokens/generated/v2_tokens.g.dart';
 import '../track_info/v2_track_info_popover.dart';
+import 'gallery_fakes.dart';
+import 'v2_gallery_host.dart';
 import 'v2_home_gallery_preview.dart';
 import 'v2_welcome_gallery_preview.dart';
 
@@ -55,13 +53,14 @@ enum V2GalleryHomeMode {
   home,
 }
 
-/// Debug-only gallery page hosting [V2Shell] with [V2TitleBar] driven by
+/// Gallery page hosting [V2Shell] with [V2TitleBar] driven by
 /// [FakeWindowChrome], plus interactive controls for destination switching,
 /// compact sidebar toggle, docked side-panel toggle, fullscreen/focus toggles,
 /// RTL switching, and theme switching.
 ///
-/// Strictly guarded by [kDebugMode] and never referenced from production
-/// application entry points.
+/// Gated by [V2GalleryHost] (enabled in release builds only from the
+/// standalone `lib/main_v2_gallery.dart` entry point, or in debug/test runs)
+/// and never referenced from production application entry points.
 class V2ShellGallery extends StatefulWidget {
   /// Initial theme displayed in the gallery.
   final V2ThemeId initialTheme;
@@ -100,9 +99,9 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
   late _GalleryTrackInfoEngine _engine;
   late PlaybackController _playback;
   late PlayerBarController _playerBarController;
-  late SettingsStore _gallerySettings;
+  late GallerySettingsStore _gallerySettings;
   late LyricsController _lyricsController;
-  late EqStore _eqStore;
+  late GalleryEqStore _eqStore;
   late EqController _eqController;
   late QueuePanelController _queuePanelController;
   late LyricsPanelController _lyricsPanelController;
@@ -154,14 +153,19 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
       isTrackUnavailable: (_) => _galleryTrackMissing,
       onOpenFullScreen: _chrome.toggleFullScreen,
     );
-    _gallerySettings = SettingsStore();
+    _gallerySettings = GallerySettingsStore(
+      initialSettings: AppSettings(
+        language: _language,
+        arabicNumerals: _language == 'ar',
+      ),
+    );
     _lyricsController = LyricsController(
       playbackController: _playback,
-      repository: _GalleryLyricsRepository(),
+      repository: GalleryLyricsRepository(),
       settingsStore: _gallerySettings,
-      offsetStore: _GalleryLyricsOffsetStore(),
+      offsetStore: GalleryLyricsOffsetStore(),
     );
-    _eqStore = EqStore();
+    _eqStore = GalleryEqStore();
     _eqController = EqController(engine: _engine, store: _eqStore);
     _queuePanelController = QueuePanelController(playbackController: _playback);
     _lyricsPanelController = LyricsPanelController(
@@ -185,6 +189,34 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
       isTrackUnavailable: (_) => _galleryTrackMissing,
     );
     unawaited(_initDemoPlayback());
+  }
+
+  @override
+  void didUpdateWidget(covariant V2ShellGallery oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTheme != widget.initialTheme) {
+      _themeId = widget.initialTheme;
+    }
+    if (oldWidget.initialLanguage != widget.initialLanguage) {
+      _language = widget.initialLanguage;
+      _gallerySettings.update(
+        (s) => s.copyWith(
+          language: _language,
+          arabicNumerals: _language == 'ar',
+        ),
+      );
+    }
+  }
+
+  void _setLanguage(String next) {
+    if (_language == next) return;
+    setState(() => _language = next);
+    _gallerySettings.update(
+      (s) => s.copyWith(
+        language: next,
+        arabicNumerals: next == 'ar',
+      ),
+    );
   }
 
   Future<void> _initDemoPlayback() async {
@@ -250,7 +282,7 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
 
   @override
   Widget build(BuildContext context) {
-    if (!kDebugMode) {
+    if (!V2GalleryHost.isAllowed(context)) {
       return const SizedBox.shrink();
     }
 
@@ -263,68 +295,73 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
 
     return Theme(
       data: theme,
-      child: Directionality(
-        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: GlassScope(
-          controller: GlassController(quality: GlassQuality.light),
-          child: Builder(
-            builder: (context) {
-              return ListenableBuilder(
-                listenable: Listenable.merge([
-                  _controller,
-                  _chrome.isFullScreen,
-                  _chrome.isFocused,
-                  _chrome.isMaximized,
-                ]),
-                builder: (context, _) {
-                  return Stack(
-                    children: [
-                      V2Shell(
-                        controller: _controller,
-                        isFullScreen: _chrome.isFullScreen,
-                        titleBar: V2TitleBar(
-                          chrome: _chrome,
-                          canGoBack: _controller.canGoBack,
-                          canGoForward: _controller.canGoForward,
-                          onBack: _controller.goBack,
-                          onForward: _controller.goForward,
-                          onSearchTap: _controller.toggleSearch,
-                        ),
-                        playerBar: V2PlayerBar(
-                          controller: _playerBarController,
-                          shellController: _controller,
-                          qualityChipFocusNode: _qualityChipFocusNode,
-                          onQualityTap: () => setState(
-                            () => _trackInfoOpen = !_trackInfoOpen,
+      child: SettingsScope(
+        store: _gallerySettings,
+        child: Directionality(
+          textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+          child: GlassScope(
+            controller: GlassController(quality: GlassQuality.light),
+            child: Builder(
+              builder: (context) {
+                return ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _controller,
+                    _chrome.isFullScreen,
+                    _chrome.isFocused,
+                    _chrome.isMaximized,
+                  ]),
+                  builder: (context, _) {
+                    return Stack(
+                      children: [
+                        V2Shell(
+                          controller: _controller,
+                          isFullScreen: _chrome.isFullScreen,
+                          titleBar: V2TitleBar(
+                            chrome: _chrome,
+                            canGoBack: _controller.canGoBack,
+                            canGoForward: _controller.canGoForward,
+                            onBack: _controller.goBack,
+                            onForward: _controller.goForward,
+                            onSearchTap: _controller.toggleSearch,
                           ),
+                          playerBar: V2PlayerBar(
+                            controller: _playerBarController,
+                            shellController: _controller,
+                            qualityChipFocusNode: _qualityChipFocusNode,
+                            onQualityTap: () => setState(
+                              () => _trackInfoOpen = !_trackInfoOpen,
+                            ),
+                          ),
+                          sidePanel: V2SidePanel(
+                            shellController: _controller,
+                            queueController: _queuePanelController,
+                            lyricsController: _lyricsPanelController,
+                            eqController: _eqPanelController,
+                          ),
+                          destinationBuilders: {
+                            for (final dest in ShellDestination.values)
+                              dest: (ctx) =>
+                                  _buildDestinationPreview(ctx, dest),
+                          },
                         ),
-                        sidePanel: V2SidePanel(
+                        V2TrackInfoOverlay(
+                          isOpen: _trackInfoOpen,
+                          controller: _trackInfoController,
+                          sidebarCompact: _controller.sidebarCompact,
+                          anchorFocusNode: _qualityChipFocusNode,
+                          onClose: () =>
+                              setState(() => _trackInfoOpen = false),
+                        ),
+                        V2SearchOverlay(
                           shellController: _controller,
-                          queueController: _queuePanelController,
-                          lyricsController: _lyricsPanelController,
-                          eqController: _eqPanelController,
+                          controller: _searchController,
                         ),
-                        destinationBuilders: {
-                          for (final dest in ShellDestination.values)
-                            dest: (ctx) => _buildDestinationPreview(ctx, dest),
-                        },
-                      ),
-                      V2TrackInfoOverlay(
-                        isOpen: _trackInfoOpen,
-                        controller: _trackInfoController,
-                        sidebarCompact: _controller.sidebarCompact,
-                        anchorFocusNode: _qualityChipFocusNode,
-                        onClose: () => setState(() => _trackInfoOpen = false),
-                      ),
-                      V2SearchOverlay(
-                        shellController: _controller,
-                        controller: _searchController,
-                      ),
-                    ],
-                  );
-                },
-              );
-            },
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -451,7 +488,7 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
               V2SegmentedOption(value: 'en', label: langEn),
               V2SegmentedOption(value: 'ar', label: langAr),
             ],
-            onChanged: (next) => setState(() => _language = next),
+            onChanged: _setLanguage,
           ),
           V2SegmentedControl<V2ThemeId>(
             key: const Key('v2_shell_gallery_theme_switcher'),
@@ -510,39 +547,6 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
       ],
     );
   }
-}
-
-class _GalleryLyricsRepository extends LyricsRepository {
-  @override
-  Future<LyricsResult> resolve({
-    required String filePath,
-    required String title,
-    required String artist,
-    String? album,
-    required int durationMs,
-    required String mode,
-  }) async {
-    return const LyricsResultFound(
-      LyricsDocument(
-        kind: LyricsKind.synced,
-        source: LyricsSourceOrigin.local,
-        hasWordTiming: false,
-        lines: [
-          LyricsLine(startMs: 0, text: 'Salt on the window glass'),
-          LyricsLine(startMs: 4000, text: 'The harbour lights go slow'),
-          LyricsLine(startMs: 8000, text: 'Somewhere the tide keeps time'),
-        ],
-      ),
-    );
-  }
-}
-
-class _GalleryLyricsOffsetStore extends LyricsOffsetStore {
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<void> setOffset(String trackUri, int offsetMs) async {}
 }
 
 class _GalleryTrackInfoEngine extends FakeAudioEngine {

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../ui/glass/glass_quality.dart';
@@ -19,14 +18,16 @@ import '../theme/v2_theme_builder.dart';
 import '../theme/v2_theme_extension.dart';
 import '../theme/v2_theme_id.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+import 'v2_gallery_host.dart';
 
 part 'v2_components_gallery_copy.dart';
 
-/// Debug-only visual gallery showcasing every P3 UI v2 data-display and
-/// navigation component across all states, EN/LTR and AR/RTL, and all 5 themes.
+/// Visual gallery showcasing every P3 UI v2 data-display and navigation
+/// component across all states, EN/LTR and AR/RTL, and all 5 themes.
 ///
-/// Strictly guarded by [kDebugMode] and never referenced from the production
-/// application entry point.
+/// Gated by [V2GalleryHost] (enabled in release builds only from the
+/// standalone `lib/main_v2_gallery.dart` entry point, or in debug/test runs)
+/// and never referenced from the production application entry point.
 class V2ComponentsGallery extends StatefulWidget {
   /// Initial theme displayed in the gallery.
   final V2ThemeId initialTheme;
@@ -72,6 +73,17 @@ class _V2ComponentsGalleryState extends State<V2ComponentsGallery> {
   }
 
   @override
+  void didUpdateWidget(covariant V2ComponentsGallery oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTheme != widget.initialTheme) {
+      _themeId = widget.initialTheme;
+    }
+    if (oldWidget.initialLanguage != widget.initialLanguage) {
+      _language = widget.initialLanguage;
+    }
+  }
+
+  @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
@@ -79,7 +91,7 @@ class _V2ComponentsGalleryState extends State<V2ComponentsGallery> {
 
   @override
   Widget build(BuildContext context) {
-    if (!kDebugMode) {
+    if (!V2GalleryHost.isAllowed(context)) {
       return const SizedBox.shrink();
     }
 

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/result.dart';
@@ -12,10 +11,11 @@ import '../../library/models.dart';
 import '../../library/scan_service.dart';
 import '../../ui/l10n/app_strings.dart';
 import '../../ui/settings/app_settings.dart';
-import '../../ui/settings/settings_store.dart';
 import '../components/v2_inputs.dart';
 import '../screens/welcome/v2_welcome_screen.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+import 'gallery_fakes.dart';
+import 'v2_gallery_host.dart';
 
 /// Debug-only gallery preview wrapper for [V2WelcomeScreen] with a state
 /// switcher covering all Welcome phases (`noFolders`, `scanning`, `scanError`,
@@ -32,7 +32,7 @@ class V2WelcomeGalleryPreview extends StatefulWidget {
 class _V2WelcomeGalleryPreviewState extends State<V2WelcomeGalleryPreview> {
   late _GalleryWelcomeRepo _repo;
   late _GalleryWelcomeScanService _scanService;
-  late SettingsStore _settingsStore;
+  late GallerySettingsStore _settingsStore;
   late WelcomeController _welcomeController;
   WelcomePhase _selectedPreview = WelcomePhase.noFolders;
 
@@ -41,7 +41,7 @@ class _V2WelcomeGalleryPreviewState extends State<V2WelcomeGalleryPreview> {
     super.initState();
     _repo = _GalleryWelcomeRepo();
     _scanService = _GalleryWelcomeScanService(repository: _repo);
-    _settingsStore = SettingsStore(
+    _settingsStore = GallerySettingsStore(
       initialSettings: const AppSettings(userName: ''),
     );
     _welcomeController = WelcomeController(
@@ -107,7 +107,7 @@ class _V2WelcomeGalleryPreviewState extends State<V2WelcomeGalleryPreview> {
 
   @override
   Widget build(BuildContext context) {
-    if (!kDebugMode) {
+    if (!V2GalleryHost.isAllowed(context)) {
       return const SizedBox.shrink();
     }
 

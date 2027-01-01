@@ -122,4 +122,15 @@ const Map<String, String> stringsV2Ar = {
   'home.galleryStateEmpty': 'فارغة',
   'home.galleryStateError': 'خطأ',
   'home.galleryStateStale': 'جلسة مفقودة',
+  'v2Gallery.title': 'معرض واجهة Aestheticy v2',
+  'v2Gallery.home': 'المعارض',
+  'v2Gallery.homeSubtitle':
+      'اختر معاينة لواجهة v2 لفحصها جنباً إلى جنب مع لوحات التصميم.',
+  'v2Gallery.open': 'فتح',
+  'v2Gallery.entry.components': 'المكوّنات',
+  'v2Gallery.entry.componentsDesc':
+      'صفوف المقاطع والبطاقات والرقائق والتبويبات وأشرطة التمرير وعناصر التحكم عبر جميع السمات واتجاه RTL.',
+  'v2Gallery.entry.shell': 'الهيكل والشاشات',
+  'v2Gallery.entry.shellDesc':
+      'شريط العنوان والشريط الجانبي وشريط التشغيل واللوحة الجانبية والبحث السريع ومعلومات المقطع والترحيب والرئيسيّة.',
 };

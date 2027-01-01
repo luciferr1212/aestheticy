@@ -1,0 +1,72 @@
+name: UI v2 Gallery (Windows)
+
+# Manual-only build for the standalone lib/main_v2_gallery.dart preview app.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-gallery:
+    runs-on: windows-latest
+
+    steps:
+      # 1. Check out the repository code.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install unzip (required by flutter-action on Windows)
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+
+      # 2. Install Flutter (pinned to 3.47.9 on stable channel) with caching enabled.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+
+      # 3. Download all Dart/Flutter dependencies.
+      - name: Install dependencies
+        run: flutter pub get
+
+      # 4. Set up Rust toolchain (required by Windows plugin build for smtc_windows).
+      - name: Set up Rust toolchain
+        run: |
+          rustup update stable
+          rustup default stable
+
+      # 5. Build the standalone UI v2 gallery Windows release executable.
+      - name: Build Windows gallery release
+        run: flutter build windows --release -t lib/main_v2_gallery.dart
+
+      # 6. Zip the Release output directory for download.
+      - name: Zip Windows gallery build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releaseDir = "build/windows/x64/runner/Release"
+          $outDir = "build/v2-gallery"
+          $zipPath = Join-Path $outDir "aestheticy-v2-gallery-windows.zip"
+
+          if (-not (Test-Path $releaseDir)) {
+            throw "Expected Release directory not found at $releaseDir"
+          }
+
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          Compress-Archive -Path (Join-Path $releaseDir "*") -DestinationPath $zipPath -Force
+
+          if (-not (Test-Path $zipPath)) {
+            throw "Failed to create gallery zip at $zipPath"
+          }
+          Write-Host "Created gallery zip: $zipPath"
+
+      # 7. Upload the zipped gallery build as a downloadable artifact (7-day retention).
+      - name: Upload Windows gallery artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aestheticy-v2-gallery-windows
+          path: build/v2-gallery/aestheticy-v2-gallery-windows.zip
+          retention-days: 7

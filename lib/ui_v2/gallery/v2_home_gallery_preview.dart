@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../audio/fake_audio_engine.dart';
@@ -9,7 +8,6 @@ import '../../audio/playback_controller.dart';
 import '../../audio/playback_queue.dart';
 import '../../features/home/home_presentation_controller.dart';
 import '../../features/session/saved_session.dart';
-import '../../features/session/session_store.dart';
 import '../../features/shell/shell_destination.dart';
 import '../../features/smart_playlists/smart_playlist_models.dart';
 import '../../library/library_repository.dart';
@@ -18,10 +16,11 @@ import '../../ui/l10n/app_strings.dart';
 import '../../ui/library/library_data_cache.dart';
 import '../../ui/settings/app_settings.dart';
 import '../../ui/settings/settings_scope.dart';
-import '../../ui/settings/settings_store.dart';
 import '../components/v2_inputs.dart';
 import '../screens/home/v2_home_screen.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+import 'gallery_fakes.dart';
+import 'v2_gallery_host.dart';
 
 /// Preview state modes for [V2HomeGalleryPreview].
 enum V2HomeGalleryState {
@@ -68,8 +67,8 @@ class _V2HomeGalleryPreviewState extends State<V2HomeGalleryPreview> {
   late FakeAudioEngine _engine;
   late PlaybackController _playback;
   late LibraryDataCache _cache;
-  late SettingsStore _settingsStore;
-  late SessionStore _sessionStore;
+  late GallerySettingsStore _settingsStore;
+  late GallerySessionStore _sessionStore;
   late HomePresentationController _homeController;
   V2HomeGalleryState _previewState = V2HomeGalleryState.loaded;
   bool _staleFlag = false;
@@ -81,7 +80,7 @@ class _V2HomeGalleryPreviewState extends State<V2HomeGalleryPreview> {
     _engine = FakeAudioEngine();
     _playback = PlaybackController(engine: _engine, queue: PlaybackQueue());
     _cache = LibraryDataCache(repository: _repo);
-    _settingsStore = SettingsStore(
+    _settingsStore = GallerySettingsStore(
       initialSettings: AppSettings(
         language: widget.language,
         arabicNumerals: widget.language == 'ar',
@@ -89,7 +88,7 @@ class _V2HomeGalleryPreviewState extends State<V2HomeGalleryPreview> {
         resumeSession: true,
       ),
     );
-    _sessionStore = SessionStore(initialSession: _demoSession);
+    _sessionStore = GallerySessionStore(initialSession: _demoSession);
     _homeController = HomePresentationController(
       repository: _repo,
       playbackController: _playback,
@@ -215,7 +214,7 @@ class _V2HomeGalleryPreviewState extends State<V2HomeGalleryPreview> {
 
   @override
   Widget build(BuildContext context) {
-    if (!kDebugMode) {
+    if (!V2GalleryHost.isAllowed(context)) {
       return const SizedBox.shrink();
     }
 
