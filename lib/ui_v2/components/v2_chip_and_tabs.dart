@@ -69,7 +69,6 @@ class V2Chip extends StatefulWidget with ShortcutSensitiveControl {
   static const double _visualHeight = V2Layout.controlHeightSm;
   static const double _radius = V2Radius.md;
   static const double _iconSize = 14.0;
-  static const double _selectedBorderAlpha = 0.35;
 
   @override
   State<V2Chip> createState() => _V2ChipState();
@@ -108,15 +107,18 @@ class _V2ChipState extends State<V2Chip> {
 
     if (widget.selected) {
       if (!enabled) {
-        bg = tokens.accentSubtle;
+        bg = tokens.tintChipSelectedFill;
+        border = tokens.tintChipSelectedRing;
       } else if (_pressed) {
-        bg = Color.alphaBlend(tokens.statePressed, tokens.accentSubtle);
+        bg = tokens.tintChipPressedFill;
+        border = tokens.tintChipPressedRing;
       } else if (activeFocusHover) {
-        bg = Color.alphaBlend(tokens.stateHover, tokens.accentSubtle);
+        bg = Color.alphaBlend(tokens.stateHover, tokens.tintChipSelectedFill);
+        border = tokens.tintChipSelectedRing;
       } else {
-        bg = tokens.accentSubtle;
+        bg = tokens.tintChipSelectedFill;
+        border = tokens.tintChipSelectedRing;
       }
-      border = tokens.accent.withValues(alpha: V2Chip._selectedBorderAlpha);
       fg = tokens.accentText;
     } else {
       if (!enabled) {
@@ -290,7 +292,10 @@ class _V2ChipState extends State<V2Chip> {
     );
 
     if (!enabled) {
-      interactive = Opacity(opacity: 0.40, child: interactive);
+      interactive = Opacity(
+        opacity: V2ComponentTokens.disabledOpacity,
+        child: interactive,
+      );
     }
 
     return Semantics(
@@ -471,7 +476,10 @@ class _V2TabsState<T> extends State<V2Tabs<T>> {
     );
 
     if (!enabled) {
-      interactive = Opacity(opacity: 0.40, child: interactive);
+      interactive = Opacity(
+        opacity: V2ComponentTokens.disabledOpacity,
+        child: interactive,
+      );
     }
 
     return Semantics(

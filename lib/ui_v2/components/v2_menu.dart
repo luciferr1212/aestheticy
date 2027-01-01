@@ -85,7 +85,7 @@ class V2Menu extends StatefulWidget {
     super.key,
     required this.entries,
     this.minWidth = V2SystemUi.contextMenuMinWidth,
-    this.maxWidth = 280.0,
+    this.maxWidth = V2SystemUi.contextMenuMaxWidth,
     this.onClose,
     this.autofocus = true,
   });
@@ -171,7 +171,7 @@ class _V2MenuState extends State<V2Menu> {
             kind: V2SurfaceKind.glass,
             elevation: V2SurfaceElevation.e4,
             borderRadius: V2SystemUi.contextMenuRadius,
-            glassFillAlpha: 0.66,
+            glassTier: V2GlassTier.soft,
             padding: const EdgeInsets.all(V2Radius.xs),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -300,7 +300,7 @@ Future<void> showV2Menu(
   required Offset globalPosition,
   required List<V2MenuEntry> entries,
   double minWidth = V2SystemUi.contextMenuMinWidth,
-  double maxWidth = 280.0,
+  double maxWidth = V2SystemUi.contextMenuMaxWidth,
 }) {
   final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
   final textDirection = Directionality.of(context);

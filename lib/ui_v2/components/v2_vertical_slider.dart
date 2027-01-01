@@ -67,8 +67,8 @@ class V2VerticalSlider extends StatefulWidget with ShortcutSensitiveControl {
     this.semanticLabel,
   }) : assert(max > min);
 
-  static const double _trackWidth = 4.0;
-  static const double _thumbDiameter = 14.0;
+  static const double _trackWidth = V2ComponentTokens.sliderVerticalTrack;
+  static const double _thumbDiameter = V2ComponentTokens.sliderVerticalThumb;
 
   @override
   State<V2VerticalSlider> createState() => _V2VerticalSliderState();
@@ -171,7 +171,9 @@ class _V2VerticalSliderState extends State<V2VerticalSlider> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: tokens.well,
-                borderRadius: BorderRadius.circular(2.0),
+                borderRadius: BorderRadius.circular(
+                  V2VerticalSlider._trackWidth * 0.5,
+                ),
               ),
             ),
           ),
@@ -184,7 +186,9 @@ class _V2VerticalSliderState extends State<V2VerticalSlider> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: enabled ? tokens.accent : tokens.textTertiary,
-                  borderRadius: BorderRadius.circular(2.0),
+                  borderRadius: BorderRadius.circular(
+                    V2VerticalSlider._trackWidth * 0.5,
+                  ),
                 ),
               ),
             ),
@@ -284,7 +288,10 @@ class _V2VerticalSliderState extends State<V2VerticalSlider> {
     );
 
     if (!enabled) {
-      interactive = Opacity(opacity: 0.40, child: interactive);
+      interactive = Opacity(
+        opacity: V2ComponentTokens.disabledOpacity,
+        child: interactive,
+      );
     }
 
     return Semantics(

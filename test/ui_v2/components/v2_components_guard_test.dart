@@ -6,6 +6,7 @@ void main() {
   group('ui_v2 P3 component & gallery static guards', () {
     const p3ComponentFiles = <String>[
       'lib/ui_v2/components/v2_track_row.dart',
+      'lib/ui_v2/components/v2_track_table_header.dart',
       'lib/ui_v2/components/v2_album_card.dart',
       'lib/ui_v2/components/v2_playlist_card.dart',
       'lib/ui_v2/components/v2_artist_card.dart',
@@ -16,9 +17,14 @@ void main() {
       'lib/ui_v2/components/v2_scrollbar.dart',
     ];
 
-    test('no hex colour literals and no Colors.* in lib/ui_v2/components/', () {
-      final dir = Directory('lib/ui_v2/components');
-      expect(dir.existsSync(), isTrue);
+    test('ALL of lib/ui_v2 has no hex/Color(0x..)/Colors.* (except Colors.transparent, v2_tokens.g.dart, oklch.dart) and no LogicalKeyboardKey', () {
+      final root = Directory('lib/ui_v2');
+      expect(root.existsSync(), isTrue);
+
+      const colorLiteralAllowlist = <String>{
+        'lib/ui_v2/tokens/generated/v2_tokens.g.dart',
+        'lib/ui_v2/tokens/oklch.dart',
+      };
 
       final hexColorPattern = RegExp(r'\bColor\s*\(\s*0x|\bColor\.from');
       final anyColorsDot = RegExp(r'\bColors\.[a-zA-Z_][a-zA-Z0-9_]*');
@@ -27,10 +33,18 @@ void main() {
 
       final violations = <String>[];
 
-      for (final entity in dir.listSync(recursive: true)) {
+      for (final entity in root.listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
         final normalized = entity.path.replaceAll('\\', '/');
         final src = entity.readAsStringSync();
+
+        if (src.contains('LogicalKeyboardKey')) {
+          violations.add('$normalized references LogicalKeyboardKey');
+        }
+        if (src.split('\n').length >= 1000) {
+          violations.add('$normalized exceeds 1000-line budget');
+        }
+        if (colorLiteralAllowlist.contains(normalized)) continue;
 
         if (hexColorPattern.hasMatch(src)) {
           violations.add('$normalized contains raw Color(...) / hex literal');

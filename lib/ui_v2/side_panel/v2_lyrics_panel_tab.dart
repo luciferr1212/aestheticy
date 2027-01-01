@@ -442,7 +442,9 @@ class _V2SyncedLyricLine extends StatelessWidget {
                     style: baseStyle.copyWith(
                       color: i <= activeWord
                           ? tokens.accentText
-                          : tokens.textPrimary.withValues(alpha: 0.45),
+                          : tokens.textPrimary.withValues(
+                              alpha: V2ComponentTokens.unavailableOpacity,
+                            ),
                     ),
                   ),
                 ],

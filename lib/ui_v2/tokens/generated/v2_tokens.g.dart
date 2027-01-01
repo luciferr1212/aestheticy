@@ -33,19 +33,58 @@ class V2ColorRoles {
   final Color textTertiary;
   final Color textDisabled;
   final Color textOnAccent;
+  final Color iconInactive;
+  final Color badgeNeutralText;
+  final Color badgeNeutralFill;
+  final Color badgeNeutralRing;
+  final Color badgeCoverScrim;
   final Color accent;
   final Color accentHover;
   final Color accentPressed;
   final Color accentSubtle;
   final Color accentText;
+  final Color tintNowPlayingRow;
+  final Color tintSelectedRow;
+  final Color tintSelectedRowRing;
+  final Color tintSelectedRowMulti;
+  final Color tintNavItemActive;
+  final Color tintSettingsTabActive;
+  final Color tintStopAfterFill;
+  final Color tintStopAfterRing;
+  final Color tintChipSelectedFill;
+  final Color tintChipSelectedRing;
+  final Color tintChipSelectedFilterFill;
+  final Color tintChipSelectedFilterRing;
+  final Color tintChipPressedFill;
+  final Color tintChipPressedRing;
   final Color stateHover;
   final Color statePressed;
   final Color stateSelected;
   final Color stateFocusRing;
   final Color stateScrim;
   final Color danger;
+  final Color dangerSubtleFill;
+  final Color dangerTileFill;
+  final Color dangerInlineFill;
+  final Color dangerBorder;
+  /// derived
+  final Color dangerClosePressed;
   final Color success;
+  final Color successFill;
+  final Color successRing;
   final Color warning;
+  final Color warningFill;
+  final Color warningRing;
+  final Color skeletonBase;
+  final Color skeletonHighlight;
+  /// derived
+  final Color skeletonReducedStatic;
+  final Color progressTrack;
+  final Color sliderTrackFill;
+  final Color sliderVolumeTrackFill;
+  final Color checkboxUncheckedRing;
+  final Color switchOffRing;
+  final Color switchOffThumb;
   final Color shadowColor;
   final double shadowAlphaMultiplier;
 
@@ -66,19 +105,56 @@ class V2ColorRoles {
     required this.textTertiary,
     required this.textDisabled,
     required this.textOnAccent,
+    required this.iconInactive,
+    required this.badgeNeutralText,
+    required this.badgeNeutralFill,
+    required this.badgeNeutralRing,
+    required this.badgeCoverScrim,
     required this.accent,
     required this.accentHover,
     required this.accentPressed,
     required this.accentSubtle,
     required this.accentText,
+    required this.tintNowPlayingRow,
+    required this.tintSelectedRow,
+    required this.tintSelectedRowRing,
+    required this.tintSelectedRowMulti,
+    required this.tintNavItemActive,
+    required this.tintSettingsTabActive,
+    required this.tintStopAfterFill,
+    required this.tintStopAfterRing,
+    required this.tintChipSelectedFill,
+    required this.tintChipSelectedRing,
+    required this.tintChipSelectedFilterFill,
+    required this.tintChipSelectedFilterRing,
+    required this.tintChipPressedFill,
+    required this.tintChipPressedRing,
     required this.stateHover,
     required this.statePressed,
     required this.stateSelected,
     required this.stateFocusRing,
     required this.stateScrim,
     required this.danger,
+    required this.dangerSubtleFill,
+    required this.dangerTileFill,
+    required this.dangerInlineFill,
+    required this.dangerBorder,
+    required this.dangerClosePressed,
     required this.success,
+    required this.successFill,
+    required this.successRing,
     required this.warning,
+    required this.warningFill,
+    required this.warningRing,
+    required this.skeletonBase,
+    required this.skeletonHighlight,
+    required this.skeletonReducedStatic,
+    required this.progressTrack,
+    required this.sliderTrackFill,
+    required this.sliderVolumeTrackFill,
+    required this.checkboxUncheckedRing,
+    required this.switchOffRing,
+    required this.switchOffThumb,
     required this.shadowColor,
     required this.shadowAlphaMultiplier,
   });
@@ -137,6 +213,18 @@ class V2GlassAdaptiveSpec {
     required this.alphaMax,
     required this.backdropBrightnessMax,
     required this.backdropBrightnessMin,
+  });
+}
+
+/// Glass opacity and rim specification for a floating surface tier (`glass.tiers`).
+class V2GlassTierSpec {
+  final double alpha;
+  final Color border;
+  final Color specularTop;
+  const V2GlassTierSpec({
+    required this.alpha,
+    required this.border,
+    required this.specularTop,
   });
 }
 
@@ -236,19 +324,56 @@ abstract final class V2StaticThemes {
     textTertiary: Color(0xFFA19A94),
     textDisabled: Color(0xFF605954),
     textOnAccent: Color(0xFF1C140C),
+    iconInactive: Color(0xFFDCD6D1),
+    badgeNeutralText: Color(0xFFDCD6D1),
+    badgeNeutralFill: Color(0x14FFFFFF),
+    badgeNeutralRing: Color(0x14FFFFFF),
+    badgeCoverScrim: Color(0x9E0F0B09),
     accent: Color(0xFFE5CEA1),
     accentHover: Color(0xFFF0DCB1),
     accentPressed: Color(0xFFD1BB8E),
     accentSubtle: Color(0x24E5CEA1),
     accentText: Color(0xFFE5CEA1),
+    tintNowPlayingRow: Color(0x14E5CEA1),
+    tintSelectedRow: Color(0x1FE5CEA1),
+    tintSelectedRowRing: Color(0x47E5CEA1),
+    tintSelectedRowMulti: Color(0x1AE5CEA1),
+    tintNavItemActive: Color(0x24E5CEA1),
+    tintSettingsTabActive: Color(0x1FE5CEA1),
+    tintStopAfterFill: Color(0x24E5CEA1),
+    tintStopAfterRing: Color(0x4DE5CEA1),
+    tintChipSelectedFill: Color(0x38E5CEA1),
+    tintChipSelectedRing: Color(0x59E5CEA1),
+    tintChipSelectedFilterFill: Color(0x29E5CEA1),
+    tintChipSelectedFilterRing: Color(0x59E5CEA1),
+    tintChipPressedFill: Color(0x47E5CEA1),
+    tintChipPressedRing: Color(0x59E5CEA1),
     stateHover: Color(0x0FFFFFFF),
     statePressed: Color(0x1AFFFFFF),
     stateSelected: Color(0x17FFFFFF),
     stateFocusRing: Color(0xFFE5CEA1),
     stateScrim: Color(0x8C000000),
     danger: Color(0xFFE47C75),
+    dangerSubtleFill: Color(0x1FE47C75),
+    dangerTileFill: Color(0x24E47C75),
+    dangerInlineFill: Color(0x1AE47C75),
+    dangerBorder: Color(0x4DE47C75),
+    dangerClosePressed: Color(0xD9E47C75),
     success: Color(0xFF88CA95),
+    successFill: Color(0x2488CA95),
+    successRing: Color(0x4D88CA95),
     warning: Color(0xFFF2B772),
+    warningFill: Color(0x24F2B772),
+    warningRing: Color(0x4DF2B772),
+    skeletonBase: Color(0x0DFFFFFF),
+    skeletonHighlight: Color(0x1AFFFFFF),
+    skeletonReducedStatic: Color(0x12FFFFFF),
+    progressTrack: Color(0x1FFFFFFF),
+    sliderTrackFill: Color(0x24FFFFFF),
+    sliderVolumeTrackFill: Color(0x38FFFFFF),
+    checkboxUncheckedRing: Color(0x4DFFFFFF),
+    switchOffRing: Color(0x14FFFFFF),
+    switchOffThumb: Color(0xFFDCD6D1),
     shadowColor: Color(0xFF000000),
     shadowAlphaMultiplier: 1.0,
   );
@@ -269,19 +394,56 @@ abstract final class V2StaticThemes {
     textTertiary: Color(0xFF9B9B9D),
     textDisabled: Color(0xFF5A5A5C),
     textOnAccent: Color(0xFF1C140C),
+    iconInactive: Color(0xFFD6D7D8),
+    badgeNeutralText: Color(0xFFD6D7D8),
+    badgeNeutralFill: Color(0x14FFFFFF),
+    badgeNeutralRing: Color(0x14FFFFFF),
+    badgeCoverScrim: Color(0x9E0B0C0D),
     accent: Color(0xFFE5CEA1),
     accentHover: Color(0xFFF0DCB1),
     accentPressed: Color(0xFFD1BB8E),
     accentSubtle: Color(0x24E5CEA1),
     accentText: Color(0xFFE5CEA1),
+    tintNowPlayingRow: Color(0x14E5CEA1),
+    tintSelectedRow: Color(0x1FE5CEA1),
+    tintSelectedRowRing: Color(0x47E5CEA1),
+    tintSelectedRowMulti: Color(0x1AE5CEA1),
+    tintNavItemActive: Color(0x24E5CEA1),
+    tintSettingsTabActive: Color(0x1FE5CEA1),
+    tintStopAfterFill: Color(0x24E5CEA1),
+    tintStopAfterRing: Color(0x4DE5CEA1),
+    tintChipSelectedFill: Color(0x38E5CEA1),
+    tintChipSelectedRing: Color(0x59E5CEA1),
+    tintChipSelectedFilterFill: Color(0x29E5CEA1),
+    tintChipSelectedFilterRing: Color(0x59E5CEA1),
+    tintChipPressedFill: Color(0x47E5CEA1),
+    tintChipPressedRing: Color(0x59E5CEA1),
     stateHover: Color(0x0FFFFFFF),
     statePressed: Color(0x1AFFFFFF),
     stateSelected: Color(0x17FFFFFF),
     stateFocusRing: Color(0xFFE5CEA1),
     stateScrim: Color(0x8C000000),
     danger: Color(0xFFE47C75),
+    dangerSubtleFill: Color(0x1FE47C75),
+    dangerTileFill: Color(0x24E47C75),
+    dangerInlineFill: Color(0x1AE47C75),
+    dangerBorder: Color(0x4DE47C75),
+    dangerClosePressed: Color(0xD9E47C75),
     success: Color(0xFF88CA95),
+    successFill: Color(0x2488CA95),
+    successRing: Color(0x4D88CA95),
     warning: Color(0xFFF2B772),
+    warningFill: Color(0x24F2B772),
+    warningRing: Color(0x4DF2B772),
+    skeletonBase: Color(0x0DFFFFFF),
+    skeletonHighlight: Color(0x1AFFFFFF),
+    skeletonReducedStatic: Color(0x12FFFFFF),
+    progressTrack: Color(0x1FFFFFFF),
+    sliderTrackFill: Color(0x24FFFFFF),
+    sliderVolumeTrackFill: Color(0x38FFFFFF),
+    checkboxUncheckedRing: Color(0x4DFFFFFF),
+    switchOffRing: Color(0x14FFFFFF),
+    switchOffThumb: Color(0xFFD6D7D8),
     shadowColor: Color(0xFF000000),
     shadowAlphaMultiplier: 1.0,
   );
@@ -302,19 +464,56 @@ abstract final class V2StaticThemes {
     textTertiary: Color(0xFF68625C),
     textDisabled: Color(0xFFA8A29A),
     textOnAccent: Color(0xFFFCFAF6),
+    iconInactive: Color(0xFF3A352F),
+    badgeNeutralText: Color(0xFF3A352F),
+    badgeNeutralFill: Color(0x141E1A16),
+    badgeNeutralRing: Color(0x141E1A16),
+    badgeCoverScrim: Color(0x9EECE9E4),
     accent: Color(0xFF845922),
     accentHover: Color(0xFF6F4916),
     accentPressed: Color(0xFF5E3C10),
     accentSubtle: Color(0x1F845922),
     accentText: Color(0xFF845922),
+    tintNowPlayingRow: Color(0x14845922),
+    tintSelectedRow: Color(0x1F845922),
+    tintSelectedRowRing: Color(0x47845922),
+    tintSelectedRowMulti: Color(0x1A845922),
+    tintNavItemActive: Color(0x24845922),
+    tintSettingsTabActive: Color(0x1F845922),
+    tintStopAfterFill: Color(0x24845922),
+    tintStopAfterRing: Color(0x4D845922),
+    tintChipSelectedFill: Color(0x38845922),
+    tintChipSelectedRing: Color(0x59845922),
+    tintChipSelectedFilterFill: Color(0x29845922),
+    tintChipSelectedFilterRing: Color(0x59845922),
+    tintChipPressedFill: Color(0x47845922),
+    tintChipPressedRing: Color(0x59845922),
     stateHover: Color(0x0D1E1A16),
     statePressed: Color(0x171E1A16),
     stateSelected: Color(0x121E1A16),
     stateFocusRing: Color(0xFF845922),
     stateScrim: Color(0x661E1A16),
-    danger: Color(0xFFE47C75),
+    danger: Color(0xFFC4544D),
+    dangerSubtleFill: Color(0x1FC4544D),
+    dangerTileFill: Color(0x24C4544D),
+    dangerInlineFill: Color(0x1AC4544D),
+    dangerBorder: Color(0x4DC4544D),
+    dangerClosePressed: Color(0xD9C4544D),
     success: Color(0xFF88CA95),
+    successFill: Color(0x2488CA95),
+    successRing: Color(0x4D88CA95),
     warning: Color(0xFFF2B772),
+    warningFill: Color(0x24F2B772),
+    warningRing: Color(0x4DF2B772),
+    skeletonBase: Color(0x0D1E1A16),
+    skeletonHighlight: Color(0x1A1E1A16),
+    skeletonReducedStatic: Color(0x121E1A16),
+    progressTrack: Color(0x1F1E1A16),
+    sliderTrackFill: Color(0x241E1A16),
+    sliderVolumeTrackFill: Color(0x381E1A16),
+    checkboxUncheckedRing: Color(0x4D1E1A16),
+    switchOffRing: Color(0x141E1A16),
+    switchOffThumb: Color(0xFF3A352F),
     shadowColor: Color(0xFF3C2814),
     shadowAlphaMultiplier: 0.38,
   );
@@ -463,8 +662,13 @@ abstract final class V2GlassTokens {
   static const List<String> surfaces = ['sidebarOnlyInVividAndSong', 'playerBar', 'dialog', 'menu', 'dockedPanelHeaderOptional'];
   static const V2GlassAdaptiveSpec fullAdaptive = V2GlassAdaptiveSpec(alphaMin: 0.46, alphaMax: 0.7, backdropBrightnessMax: 0.72, backdropBrightnessMin: 0.58);
   static const V2GlassSpec full = V2GlassSpec(fill: Color(0x752A2521), blur: 30.0, saturate: 1.25, backdropBrightness: 0.72, border: Color(0x17FFFFFF), specularTop: Color(0x1FFFFFFF), insetBottom: Color(0x4D000000), adaptive: fullAdaptive);
-  static const V2GlassSpec light = V2GlassSpec(fill: Color(0xA8FCFAF6), blur: 30.0, saturate: 1.25, backdropBrightness: 1.02, border: Color(0x1A1E1A16));
-  static const V2GlassSpec off = V2GlassSpec(fill: Color(0xF02A2521), blur: 0.0);
+  static const V2GlassSpec lightTheme = V2GlassSpec(fill: Color(0xA8FCFAF6), blur: 30.0, saturate: 1.25, backdropBrightness: 0.72, border: Color(0x1A1E1A16));
+  /// derived
+  static const V2GlassSpec qualityLight = V2GlassSpec(fill: Color(0xA82A2521), blur: 0.0);
+  static const V2GlassSpec off = V2GlassSpec(fill: Color(0xFF2A2521), blur: 0.0);
+  static const V2GlassTierSpec tierSoft = V2GlassTierSpec(alpha: 0.66, border: Color(0x17FFFFFF), specularTop: Color(0x1FFFFFFF));
+  static const V2GlassTierSpec tierFloating = V2GlassTierSpec(alpha: 0.78, border: Color(0x1AFFFFFF), specularTop: Color(0x24FFFFFF));
+  static const V2GlassTierSpec tierSheet = V2GlassTierSpec(alpha: 0.82, border: Color(0x1AFFFFFF), specularTop: Color(0x24FFFFFF));
 }
 
 /// Motion timing, easing, spring, and reduced-motion tokens from `motion`.
@@ -500,6 +704,10 @@ abstract final class V2SystemUi {
   static const double searchRowHeight = 48.0;
   static const double searchInputHeight = 60.0;
   static const double searchFooterHeight = 44.0;
+  static const double searchCoverSize = 36.0;
+  static const double searchCoverRadius = 6.0;
+  /// derived
+  static const double searchMaxHeight = 540.0;
   static const double toastWidth = 380.0;
   static const double toastRadius = 16.0;
   static const String toastPosition = 'bottom-centre';
@@ -507,14 +715,81 @@ abstract final class V2SystemUi {
   static const int toastAutoDismissInfoMs = 5000;
   static const int toastAutoDismissSuccessMs = 5000;
   static const int? toastAutoDismissErrorMs = null;
+  /// derived
+  static const int? toastAutoDismissWarningMs = null;
+  /// derived
+  static const int toastAutoDismissUndoMs = 8000;
   static const double dialogWidth = 420.0;
   static const double dialogRadius = 22.0;
+  static const Color dialogScrim = Color(0x850A0705);
+  static const double modalSheetWidth = 680.0;
+  static const double modalSheetRadius = 22.0;
+  static const double modalSheetPadding = 24.0;
+  /// derived
+  static const double modalSheetMaxHeightFraction = 0.85;
+  static const String modalSheetGlassTier = 'sheet';
+  static const double bannerHeight = 48.0;
   static const double contextMenuMinWidth = 220.0;
+  static const double contextMenuMaxWidth = 280.0;
   static const double contextMenuItemHeight = 32.0;
   static const double contextMenuRadius = 12.0;
   static const int tooltipDelayMs = 600;
   static const double tooltipHeight = 28.0;
   static const double tooltipRadius = 8.0;
+}
+
+/// Component-level metrics, opacities, and presets from `component`.
+abstract final class V2ComponentTokens {
+  static const double badgeNeutralHeight = 20.0;
+  static const double badgeNeutralRadius = 5.0;
+  static const double badgeNeutralPaddingX = 8.0;
+  static const double badgeNeutralFontSize = 11.0;
+  static const FontWeight badgeNeutralWeight = FontWeight.w700;
+  static const double badgeNeutralTrackingEm = 0.06;
+  static const double badgeCoverChipHeight = 22.0;
+  static const double badgeCoverChipRadius = 11.0;
+  static const double badgeCoverChipPaddingX = 8.0;
+  static const double disabledOpacity = 0.4;
+  static const double unavailableOpacity = 0.45;
+  static const double skeletonGradientDeg = 100.0;
+  static const List<double> skeletonStops = [0.2, 0.4, 0.6];
+  /// derived
+  static const Duration skeletonShimmerDuration = Duration(milliseconds: 1400);
+  static const double progressHeight = 4.0;
+  static const double progressRadius = 2.0;
+  /// derived
+  static const Duration panelSlideDuration = Duration(milliseconds: 320);
+  /// derived
+  static const Duration overlayDuration = Duration(milliseconds: 160);
+  /// derived
+  static const List<Color> placeholderArtColors = [Color(0xFF5C6B7A), Color(0xFF6B7F6A), Color(0xFF8A6A5C), Color(0xFF735F78), Color(0xFF8A7650), Color(0xFF4F7473), Color(0xFF85646B), Color(0xFF78726A)];
+  static const Color placeholderArtInitialsInk = Color(0xD1FFFFFF);
+  static const double placeholderArtInitialsSizeFraction = 0.38;
+  static const FontWeight placeholderArtWeight = FontWeight.w800;
+  static const double placeholderArtTrackingEm = 0.02;
+  static const double checkboxSize = 18.0;
+  static const double checkboxRadius = 5.0;
+  static const double checkboxUncheckedStrokeWidth = 1.5;
+  /// derived
+  static const double radioSize = 18.0;
+  /// derived
+  static const double radioDotSize = 6.0;
+  /// derived
+  static const double radioStrokeWidth = 1.5;
+  static const double switchWidth = 36.0;
+  static const double switchHeight = 20.0;
+  static const double switchRadius = 10.0;
+  static const double switchThumbSize = 16.0;
+  static const double switchThumbInset = 2.0;
+  static const double switchPressedThumbWidth = 18.0;
+  static const double sliderHorizontalTrack = 4.0;
+  static const double sliderHorizontalTrackHover = 6.0;
+  static const double sliderHorizontalThumbComponents = 12.0;
+  static const double sliderHorizontalThumbVolume = 14.0;
+  /// derived
+  static const double sliderVerticalTrack = 4.0;
+  /// derived
+  static const double sliderVerticalThumb = 14.0;
 }
 
 /// Z-index layering constants from `z`.

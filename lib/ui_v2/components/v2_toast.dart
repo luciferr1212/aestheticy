@@ -115,8 +115,9 @@ class _DartToastTimer implements V2ToastTimer {
 V2ToastTimer _defaultTimerFactory(Duration duration, VoidCallback onTick) =>
     _DartToastTimer(duration, onTick);
 
-/// Default Undo toast duration from `stage6-08-patterns-spec.md` §3 proposal.
-const Duration kV2ToastUndoDuration = Duration(seconds: 8);
+/// Default Undo toast duration from `systemUi.toast.autoDismissMs.undo`.
+const Duration kV2ToastUndoDuration =
+    Duration(milliseconds: V2SystemUi.toastAutoDismissUndoMs);
 
 /// Controller managing the UI v2 toast queue, stacking order, auto-dismiss
 /// timers, and hover-pause behaviour.
@@ -169,7 +170,9 @@ class ToastController extends ChangeNotifier {
         const Duration(milliseconds: V2SystemUi.toastAutoDismissInfoMs),
       V2ToastKind.success =>
         const Duration(milliseconds: V2SystemUi.toastAutoDismissSuccessMs),
-      V2ToastKind.warning => null,
+      V2ToastKind.warning => V2SystemUi.toastAutoDismissWarningMs == null
+          ? null
+          : Duration(milliseconds: V2SystemUi.toastAutoDismissWarningMs!),
       V2ToastKind.danger => V2SystemUi.toastAutoDismissErrorMs == null
           ? null
           : Duration(milliseconds: V2SystemUi.toastAutoDismissErrorMs!),
@@ -617,7 +620,7 @@ class V2ToastCard extends StatelessWidget {
               kind: V2SurfaceKind.glass,
               elevation: V2SurfaceElevation.e4,
               borderRadius: V2SystemUi.toastRadius,
-              glassFillAlpha: 0.78,
+              glassTier: V2GlassTier.floating,
               padding: const EdgeInsetsDirectional.fromSTEB(16.0, 14.0, 12.0, 14.0),
               child: content,
             ),

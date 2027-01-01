@@ -222,18 +222,12 @@ class _V2ButtonState extends State<V2Button> {
                   ? tokens.stateHover
                   : Colors.transparent,
       V2ButtonVariant.danger => !_isEnabled
-          ? tokens.danger.withValues(alpha: 0.12)
+          ? tokens.dangerSubtleFill
           : _pressed
-              ? Color.alphaBlend(
-                  tokens.statePressed,
-                  tokens.danger.withValues(alpha: 0.12),
-                )
+              ? Color.alphaBlend(tokens.statePressed, tokens.dangerSubtleFill)
               : activeFocusHover
-                  ? Color.alphaBlend(
-                      tokens.stateHover,
-                      tokens.danger.withValues(alpha: 0.12),
-                    )
-                  : tokens.danger.withValues(alpha: 0.12),
+                  ? Color.alphaBlend(tokens.stateHover, tokens.dangerSubtleFill)
+                  : tokens.dangerSubtleFill,
     };
   }
 
@@ -244,7 +238,7 @@ class _V2ButtonState extends State<V2Button> {
       V2ButtonVariant.ghost =>
         (!_isEnabled || _hovered || _pressed || _focused)
             ? tokens.textPrimary
-            : tokens.textSecondary,
+            : (widget.isIconOnly ? tokens.iconInactive : tokens.textSecondary),
       V2ButtonVariant.danger => tokens.danger,
     };
   }
@@ -355,7 +349,7 @@ class _V2ButtonState extends State<V2Button> {
       _ => null,
     };
     final Color? perimeterBorder = widget.variant == V2ButtonVariant.danger
-        ? tokens.danger.withValues(alpha: 0.30)
+        ? tokens.dangerBorder
         : null;
 
     Widget visualBox = Container(
@@ -460,7 +454,10 @@ class _V2ButtonState extends State<V2Button> {
     );
 
     if (!isEnabled) {
-      interactive = Opacity(opacity: 0.40, child: interactive);
+      interactive = Opacity(
+        opacity: V2ComponentTokens.disabledOpacity,
+        child: interactive,
+      );
     }
 
     final effectiveLabel = widget.semanticLabel ?? widget.label;

@@ -40,6 +40,21 @@ enum V2SurfaceElevation {
   e4,
 }
 
+/// Floating glass opacity & rim tier from `glass.tiers`.
+enum V2GlassTier {
+  /// Default full glass (`glass.full` / `glass.lightTheme` — player bar, overlay panel).
+  full,
+
+  /// Soft overlay tier (`0.66` — menu, tooltip, dropdown, volume popup/HUD).
+  soft,
+
+  /// Floating overlay tier (`0.78` — dialog, toast, search).
+  floating,
+
+  /// Modal sheet tier (`0.82` — modal sheet, smart detail).
+  sheet,
+}
+
 /// Core UI v2 surface widget supporting `matte`, `well`, and `glass` kinds.
 ///
 /// Shadows are strictly static from [V2ThemeTokens] and are never animated.
@@ -76,9 +91,12 @@ class V2Surface extends StatefulWidget {
   /// Optional background colour override from [V2ThemeTokens].
   final Color? backgroundColor;
 
-  /// Optional fill alpha override for floating glass layers (e.g. `0.78` for
-  /// dialogs/toasts, `0.66` for menus/tooltips).
+  /// Optional fill alpha override for floating glass layers. Prefer
+  /// [glassTier] for tokenised overlay tiers.
   final double? glassFillAlpha;
+
+  /// Tokenised glass tier controlling fill alpha, border, and top specular rim.
+  final V2GlassTier glassTier;
 
   /// Optional explicit perimeter border colour (e.g. validation/focus ring).
   final Color? borderColor;
@@ -102,6 +120,7 @@ class V2Surface extends StatefulWidget {
     this.height,
     this.backgroundColor,
     this.glassFillAlpha,
+    this.glassTier = V2GlassTier.full,
     this.borderColor,
     this.borderWidth = 0.0,
     this.clipContent = true,
@@ -296,29 +315,42 @@ class _V2SurfaceState extends State<V2Surface> {
 
     final level = _resolveElevationLevel(tokens);
     final fullSpec = tokens.glassFull;
-    final topSpecular = fullSpec.specularTop ?? tokens.borderInsetLight;
+    final V2GlassTierSpec? tierSpec = switch (widget.glassTier) {
+      V2GlassTier.full => null,
+      V2GlassTier.soft => tokens.glassTierSoft,
+      V2GlassTier.floating => tokens.glassTierFloating,
+      V2GlassTier.sheet => tokens.glassTierSheet,
+    };
+    final topSpecular =
+        tierSpec?.specularTop ?? fullSpec.specularTop ?? tokens.borderInsetLight;
     final bottomInset = fullSpec.insetBottom ?? tokens.borderInsetDark;
-    final perimeterBorder = widget.borderColor ?? fullSpec.border ?? tokens.borderSubtle;
+    final perimeterBorder = widget.borderColor ??
+        tierSpec?.border ??
+        fullSpec.border ??
+        tokens.borderSubtle;
     final perimeterWidth = widget.borderWidth > 0 ? widget.borderWidth : 1.0;
+    final double? requestedAlpha = widget.glassFillAlpha ?? tierSpec?.alpha;
 
     final Color fillColor;
     switch (effectiveTier) {
       case GlassQuality.full:
         final baseFill = widget.backgroundColor ?? fullSpec.fill;
-        fillColor = widget.glassFillAlpha != null
-            ? baseFill.withValues(alpha: widget.glassFillAlpha!.clamp(0.0, 1.0))
+        fillColor = requestedAlpha != null
+            ? baseFill.withValues(alpha: requestedAlpha.clamp(0.0, 1.0))
             : baseFill;
       case GlassQuality.light:
+        final qualityLightSpec = tokens.glassQualityLight;
         final lightAlpha = math.max(
-          tokens.glassLight.fill.a,
-          widget.glassFillAlpha ?? 0.0,
+          qualityLightSpec.fill.a,
+          requestedAlpha ?? 0.0,
         );
-        final base = widget.backgroundColor ?? tokens.surface2;
+        final base = widget.backgroundColor ?? qualityLightSpec.fill;
         fillColor = base.withValues(alpha: lightAlpha.clamp(0.0, 1.0));
       case GlassQuality.off:
-        // Off mode is flat and fully opaque with zero BackdropFilter cost.
-        final base = widget.backgroundColor ?? tokens.surface2;
-        fillColor = base.withValues(alpha: 1.0);
+        final offSpec = tokens.glassOff;
+        fillColor = widget.backgroundColor != null
+            ? widget.backgroundColor!.withValues(alpha: offSpec.fill.a)
+            : offSpec.fill;
     }
 
     Widget surfaceFill = DecoratedBox(

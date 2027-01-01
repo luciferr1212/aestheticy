@@ -125,7 +125,7 @@ class _V2TooltipState extends State<V2Tooltip>
                       elevation: V2SurfaceElevation.e4,
                       height: V2SystemUi.tooltipHeight,
                       borderRadius: V2SystemUi.tooltipRadius,
-                      glassFillAlpha: 0.66,
+                      glassTier: V2GlassTier.soft,
                       padding: const EdgeInsetsDirectional.symmetric(
                         horizontal: 10.0,
                       ),

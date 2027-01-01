@@ -57,7 +57,7 @@ ThemeData buildV2Theme({
   );
 
   final glassFull = isLight
-      ? V2GlassTokens.light
+      ? V2GlassTokens.lightTheme
       : V2GlassSpec(
           fill: roles.surface2.withValues(alpha: V2GlassTokens.full.fill.a),
           blur: V2GlassTokens.full.blur,
@@ -69,10 +69,24 @@ ThemeData buildV2Theme({
           adaptive: V2GlassTokens.full.adaptive,
         );
 
+  final glassQualityLight = V2GlassSpec(
+    fill: roles.surface2.withValues(alpha: V2GlassTokens.qualityLight.fill.a),
+    blur: V2GlassTokens.qualityLight.blur,
+  );
+
   final glassOff = V2GlassSpec(
     fill: roles.surface2.withValues(alpha: V2GlassTokens.off.fill.a),
     blur: V2GlassTokens.off.blur,
   );
+
+  V2GlassTierSpec resolveTier(V2GlassTierSpec darkTier) {
+    if (!isLight) return darkTier;
+    return V2GlassTierSpec(
+      alpha: darkTier.alpha,
+      border: V2GlassTokens.lightTheme.border ?? roles.borderDefault,
+      specularTop: roles.borderInsetLight,
+    );
+  }
 
   final tokens = V2ThemeTokens(
     themeId: themeId,
@@ -92,19 +106,56 @@ ThemeData buildV2Theme({
     textTertiary: roles.textTertiary,
     textDisabled: roles.textDisabled,
     textOnAccent: roles.textOnAccent,
+    iconInactive: roles.iconInactive,
+    badgeNeutralText: roles.badgeNeutralText,
+    badgeNeutralFill: roles.badgeNeutralFill,
+    badgeNeutralRing: roles.badgeNeutralRing,
+    badgeCoverScrim: roles.badgeCoverScrim,
     accent: roles.accent,
     accentHover: roles.accentHover,
     accentPressed: roles.accentPressed,
     accentSubtle: roles.accentSubtle,
     accentText: roles.accentText,
+    tintNowPlayingRow: roles.tintNowPlayingRow,
+    tintSelectedRow: roles.tintSelectedRow,
+    tintSelectedRowRing: roles.tintSelectedRowRing,
+    tintSelectedRowMulti: roles.tintSelectedRowMulti,
+    tintNavItemActive: roles.tintNavItemActive,
+    tintSettingsTabActive: roles.tintSettingsTabActive,
+    tintStopAfterFill: roles.tintStopAfterFill,
+    tintStopAfterRing: roles.tintStopAfterRing,
+    tintChipSelectedFill: roles.tintChipSelectedFill,
+    tintChipSelectedRing: roles.tintChipSelectedRing,
+    tintChipSelectedFilterFill: roles.tintChipSelectedFilterFill,
+    tintChipSelectedFilterRing: roles.tintChipSelectedFilterRing,
+    tintChipPressedFill: roles.tintChipPressedFill,
+    tintChipPressedRing: roles.tintChipPressedRing,
     stateHover: roles.stateHover,
     statePressed: roles.statePressed,
     stateSelected: roles.stateSelected,
     stateFocusRing: roles.stateFocusRing,
     stateScrim: roles.stateScrim,
     danger: roles.danger,
+    dangerSubtleFill: roles.dangerSubtleFill,
+    dangerTileFill: roles.dangerTileFill,
+    dangerInlineFill: roles.dangerInlineFill,
+    dangerBorder: roles.dangerBorder,
+    dangerClosePressed: roles.dangerClosePressed,
     success: roles.success,
+    successFill: roles.successFill,
+    successRing: roles.successRing,
     warning: roles.warning,
+    warningFill: roles.warningFill,
+    warningRing: roles.warningRing,
+    skeletonBase: roles.skeletonBase,
+    skeletonHighlight: roles.skeletonHighlight,
+    skeletonReducedStatic: roles.skeletonReducedStatic,
+    progressTrack: roles.progressTrack,
+    sliderTrackFill: roles.sliderTrackFill,
+    sliderVolumeTrackFill: roles.sliderVolumeTrackFill,
+    checkboxUncheckedRing: roles.checkboxUncheckedRing,
+    switchOffRing: roles.switchOffRing,
+    switchOffThumb: roles.switchOffThumb,
     elevation0: isLight ? V2Elevation.lightE0 : V2Elevation.e0,
     elevation1: isLight ? V2Elevation.lightE1 : V2Elevation.e1,
     elevation2: isLight ? V2Elevation.lightE2 : V2Elevation.e2,
@@ -119,8 +170,11 @@ ThemeData buildV2Theme({
             edgeLightColor: V2Elevation.well.edgeLightColor,
           ),
     glassFull: glassFull,
-    glassLight: V2GlassTokens.light,
+    glassQualityLight: glassQualityLight,
     glassOff: glassOff,
+    glassTierSoft: resolveTier(V2GlassTokens.tierSoft),
+    glassTierFloating: resolveTier(V2GlassTokens.tierFloating),
+    glassTierSheet: resolveTier(V2GlassTokens.tierSheet),
     durationMicro: V2MotionTokens.microDuration,
     durationStructural: V2MotionTokens.structuralDuration,
     durationAtmospheric: V2MotionTokens.atmosphericDuration,

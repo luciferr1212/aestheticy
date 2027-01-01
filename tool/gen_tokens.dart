@@ -8,6 +8,25 @@ const String kDefaultTokensJsonPath = 'docs/design/aestheticy-tokens.json';
 const String kDefaultTokensDartPath =
     'lib/ui_v2/tokens/generated/v2_tokens.g.dart';
 
+/// Top-level JSON keys consumed by `tool/gen_tokens.dart`.
+///
+/// Must stay in exact parity with `generate.consumed` in
+/// `docs/design/aestheticy-tokens.json`.
+const List<String> kGeneratorConsumedTopLevelKeys = <String>[
+  'color',
+  'themes',
+  'font',
+  'space',
+  'layout',
+  'radius',
+  'elevation',
+  'glass',
+  'motion',
+  'systemUi',
+  'component',
+  'z',
+];
+
 /// CLI entrypoint: reads `docs/design/aestheticy-tokens.json` and writes
 /// `lib/ui_v2/tokens/generated/v2_tokens.g.dart`.
 Future<void> main(List<String> args) async {
@@ -38,6 +57,16 @@ String generateV2TokensFromJsonString(String rawJson) {
 
 /// Generates the full Dart source for `v2_tokens.g.dart` from a decoded map.
 String generateV2TokensDart(Map<String, Object?> root) {
+  return _generateWithTracker(root).$1;
+}
+
+/// Runs token generation and returns the top-level keys actually read by the
+/// generator (used by parity tests to verify `generate.consumed`).
+Set<String> collectGeneratorConsumedTopLevelKeys(Map<String, Object?> root) {
+  return _generateWithTracker(root).$2;
+}
+
+(String, Set<String>) _generateWithTracker(Map<String, Object?> root) {
   final resolver = _TokenResolver(root);
   final b = StringBuffer();
 
@@ -63,9 +92,10 @@ String generateV2TokensDart(Map<String, Object?> root) {
   _emitGlass(b, resolver);
   _emitMotion(b, resolver);
   _emitSystemUi(b, resolver);
+  _emitComponent(b, resolver);
   _emitZ(b, resolver);
 
-  return b.toString();
+  return (b.toString(), Set<String>.unmodifiable(resolver.accessedTopLevelKeys));
 }
 
 void _emitTypes(StringBuffer b) {
@@ -96,19 +126,58 @@ class V2ColorRoles {
   final Color textTertiary;
   final Color textDisabled;
   final Color textOnAccent;
+  final Color iconInactive;
+  final Color badgeNeutralText;
+  final Color badgeNeutralFill;
+  final Color badgeNeutralRing;
+  final Color badgeCoverScrim;
   final Color accent;
   final Color accentHover;
   final Color accentPressed;
   final Color accentSubtle;
   final Color accentText;
+  final Color tintNowPlayingRow;
+  final Color tintSelectedRow;
+  final Color tintSelectedRowRing;
+  final Color tintSelectedRowMulti;
+  final Color tintNavItemActive;
+  final Color tintSettingsTabActive;
+  final Color tintStopAfterFill;
+  final Color tintStopAfterRing;
+  final Color tintChipSelectedFill;
+  final Color tintChipSelectedRing;
+  final Color tintChipSelectedFilterFill;
+  final Color tintChipSelectedFilterRing;
+  final Color tintChipPressedFill;
+  final Color tintChipPressedRing;
   final Color stateHover;
   final Color statePressed;
   final Color stateSelected;
   final Color stateFocusRing;
   final Color stateScrim;
   final Color danger;
+  final Color dangerSubtleFill;
+  final Color dangerTileFill;
+  final Color dangerInlineFill;
+  final Color dangerBorder;
+  /// derived
+  final Color dangerClosePressed;
   final Color success;
+  final Color successFill;
+  final Color successRing;
   final Color warning;
+  final Color warningFill;
+  final Color warningRing;
+  final Color skeletonBase;
+  final Color skeletonHighlight;
+  /// derived
+  final Color skeletonReducedStatic;
+  final Color progressTrack;
+  final Color sliderTrackFill;
+  final Color sliderVolumeTrackFill;
+  final Color checkboxUncheckedRing;
+  final Color switchOffRing;
+  final Color switchOffThumb;
   final Color shadowColor;
   final double shadowAlphaMultiplier;
 
@@ -129,19 +198,56 @@ class V2ColorRoles {
     required this.textTertiary,
     required this.textDisabled,
     required this.textOnAccent,
+    required this.iconInactive,
+    required this.badgeNeutralText,
+    required this.badgeNeutralFill,
+    required this.badgeNeutralRing,
+    required this.badgeCoverScrim,
     required this.accent,
     required this.accentHover,
     required this.accentPressed,
     required this.accentSubtle,
     required this.accentText,
+    required this.tintNowPlayingRow,
+    required this.tintSelectedRow,
+    required this.tintSelectedRowRing,
+    required this.tintSelectedRowMulti,
+    required this.tintNavItemActive,
+    required this.tintSettingsTabActive,
+    required this.tintStopAfterFill,
+    required this.tintStopAfterRing,
+    required this.tintChipSelectedFill,
+    required this.tintChipSelectedRing,
+    required this.tintChipSelectedFilterFill,
+    required this.tintChipSelectedFilterRing,
+    required this.tintChipPressedFill,
+    required this.tintChipPressedRing,
     required this.stateHover,
     required this.statePressed,
     required this.stateSelected,
     required this.stateFocusRing,
     required this.stateScrim,
     required this.danger,
+    required this.dangerSubtleFill,
+    required this.dangerTileFill,
+    required this.dangerInlineFill,
+    required this.dangerBorder,
+    required this.dangerClosePressed,
     required this.success,
+    required this.successFill,
+    required this.successRing,
     required this.warning,
+    required this.warningFill,
+    required this.warningRing,
+    required this.skeletonBase,
+    required this.skeletonHighlight,
+    required this.skeletonReducedStatic,
+    required this.progressTrack,
+    required this.sliderTrackFill,
+    required this.sliderVolumeTrackFill,
+    required this.checkboxUncheckedRing,
+    required this.switchOffRing,
+    required this.switchOffThumb,
     required this.shadowColor,
     required this.shadowAlphaMultiplier,
   });
@@ -200,6 +306,18 @@ class V2GlassAdaptiveSpec {
     required this.alphaMax,
     required this.backdropBrightnessMax,
     required this.backdropBrightnessMin,
+  });
+}
+
+/// Glass opacity and rim specification for a floating surface tier (`glass.tiers`).
+class V2GlassTierSpec {
+  final double alpha;
+  final Color border;
+  final Color specularTop;
+  const V2GlassTierSpec({
+    required this.alpha,
+    required this.border,
+    required this.specularTop,
   });
 }
 
@@ -312,7 +430,22 @@ void _emitStaticThemes(StringBuffer b, _TokenResolver r) {
   final darkText = r.mapAt('color.dark.text');
   final darkAccent = r.mapAt('color.dark.accent');
   final darkState = r.mapAt('color.dark.state');
+  final darkIcon = r.mapAt('color.dark.icon');
+  final darkBadge = r.mapAt('color.dark.badge');
+  final darkTint = r.mapAt('color.dark.tint');
+  final darkDanger = r.mapAt('color.dark.danger');
+  final darkStatusTint = r.mapAt('color.dark.statusTint');
   final e1InsetTop = r.resolveColorWithAlpha(r.mapAt('elevation.e1.insetTop'));
+
+  final compBadge = r.mapAt('component.badge');
+  final compBadgeNeutral = _asMap(compBadge['neutral']);
+  final compBadgeScrim = _asMap(compBadge['coverScrim']);
+  final compSkeleton = r.mapAt('component.skeleton');
+  final compProgress = r.mapAt('component.progress');
+  final compControl = r.mapAt('component.control');
+  final compCheckbox = _asMap(compControl['checkbox']);
+  final compSwitch = _asMap(compControl['switch']);
+  final compSliderH = _asMap(compControl['sliderHorizontal']);
 
   final darkThemeNeutral = r.mapAt('themes.dark.neutral');
   final light = r.resolveNode(r.valueAt('themes.light')) as Map<String, Object?>;
@@ -321,10 +454,40 @@ void _emitStaticThemes(StringBuffer b, _TokenResolver r) {
   final lightAccentScale = _asMap(light['accentScale']);
   final lightNeutral = _asMap(light['neutral']);
   final lightShadow = _asMap(light['shadow']);
+  final lightIcon = _asMap(light['icon']);
+  final lightBadge = _asMap(light['badge']);
+  final lightTint = _asMap(light['tint']);
+  final lightDanger = _asMap(light['danger']);
 
-  final danger = r.resolveColorHex(r.valueAt('color.primitive.status.danger'));
   final success = r.resolveColorHex(r.valueAt('color.primitive.status.success'));
   final warning = r.resolveColorHex(r.valueAt('color.primitive.status.warning'));
+
+  final darkWarningTint = _asMap(darkStatusTint['warning']);
+  final darkSuccessTint = _asMap(darkStatusTint['success']);
+  final darkStopAfter = _asMap(darkTint['stopAfterBadge']);
+  final darkChipSel = _asMap(darkTint['chipSelected']);
+  final darkChipFilter = _asMap(darkTint['chipSelectedFilter']);
+  final darkChipPress = _asMap(darkTint['chipPressed']);
+
+  final coverScrimAlpha = (compBadgeScrim['alpha'] as num).toDouble();
+  final badgeNeutralFillAlpha =
+      (_asMap(compBadgeNeutral['fill'])['alpha'] as num).toDouble();
+  final badgeNeutralRingAlpha =
+      (_asMap(compBadgeNeutral['ring'])['alpha'] as num).toDouble();
+  final skelBaseAlpha = (_asMap(compSkeleton['base'])['alpha'] as num).toDouble();
+  final skelHiAlpha =
+      (_asMap(compSkeleton['highlight'])['alpha'] as num).toDouble();
+  final skelStaticAlpha =
+      (_asMap(compSkeleton['reducedMotionStatic'])['alpha'] as num).toDouble();
+  final progTrackAlpha =
+      (_asMap(compProgress['track'])['alpha'] as num).toDouble();
+  final sliderTrackAlpha =
+      (_asMap(compSliderH['trackFill'])['alpha'] as num).toDouble();
+  final sliderVolTrackAlpha =
+      (_asMap(compSliderH['volumeTrackFill'])['alpha'] as num).toDouble();
+  final cbRingAlpha =
+      (_asMap(compCheckbox['uncheckedRing'])['alpha'] as num).toDouble();
+  final swRingAlpha = (_asMap(compSwitch['offRing'])['alpha'] as num).toDouble();
 
   b.writeln('/// Static colour role sets for Default, Dark, and Light themes.');
   b.writeln('abstract final class V2StaticThemes {');
@@ -347,27 +510,66 @@ void _emitStaticThemes(StringBuffer b, _TokenResolver r) {
     'textTertiary': _colorLiteral(r.resolveColorHex(darkText['tertiary'])),
     'textDisabled': _colorLiteral(r.resolveColorHex(darkText['disabled'])),
     'textOnAccent': _colorLiteral(r.resolveColorHex(darkText['onAccent'])),
+    'iconInactive': _colorLiteral(r.resolveColorHex(darkIcon['inactive'])),
+    'badgeNeutralText': _colorLiteral(r.resolveColorHex(darkBadge['neutralText'])),
+    'badgeNeutralFill': _colorLiteral(r.resolveColorWithAlpha(compBadgeNeutral['fill'])),
+    'badgeNeutralRing': _colorLiteral(r.resolveColorWithAlpha(compBadgeNeutral['ring'])),
+    'badgeCoverScrim': _colorLiteral(r.resolveColorWithAlpha(compBadgeScrim)),
     'accent': _colorLiteral(r.resolveColorHex(darkAccent['default'])),
     'accentHover': _colorLiteral(r.resolveColorHex(darkAccent['hover'])),
     'accentPressed': _colorLiteral(r.resolveColorHex(darkAccent['pressed'])),
     'accentSubtle': _colorLiteral(r.resolveColorWithAlpha(darkAccent['subtle'])),
     'accentText': _colorLiteral(r.resolveColorHex(darkAccent['text'])),
+    'tintNowPlayingRow': _colorLiteral(r.resolveColorWithAlpha(darkTint['nowPlayingRow'])),
+    'tintSelectedRow': _colorLiteral(r.resolveColorWithAlpha(darkTint['selectedRow'])),
+    'tintSelectedRowRing': _colorLiteral(r.resolveColorWithAlpha(darkTint['selectedRowRing'])),
+    'tintSelectedRowMulti': _colorLiteral(r.resolveColorWithAlpha(darkTint['selectedRowMulti'])),
+    'tintNavItemActive': _colorLiteral(r.resolveColorWithAlpha(darkTint['navItemActive'])),
+    'tintSettingsTabActive': _colorLiteral(r.resolveColorWithAlpha(darkTint['settingsTabActive'])),
+    'tintStopAfterFill': _colorLiteral(r.resolveColorWithAlpha(darkStopAfter['fill'])),
+    'tintStopAfterRing': _colorLiteral(r.resolveColorWithAlpha(darkStopAfter['ring'])),
+    'tintChipSelectedFill': _colorLiteral(r.resolveColorWithAlpha(darkChipSel['fill'])),
+    'tintChipSelectedRing': _colorLiteral(r.resolveColorWithAlpha(darkChipSel['ring'])),
+    'tintChipSelectedFilterFill': _colorLiteral(r.resolveColorWithAlpha(darkChipFilter['fill'])),
+    'tintChipSelectedFilterRing': _colorLiteral(r.resolveColorWithAlpha(darkChipFilter['ring'])),
+    'tintChipPressedFill': _colorLiteral(r.resolveColorWithAlpha(darkChipPress['fill'])),
+    'tintChipPressedRing': _colorLiteral(r.resolveColorWithAlpha(darkChipPress['ring'])),
     'stateHover': _colorLiteral(r.resolveColorWithAlpha(darkState['hover'])),
     'statePressed': _colorLiteral(r.resolveColorWithAlpha(darkState['pressed'])),
     'stateSelected': _colorLiteral(r.resolveColorWithAlpha(darkState['selected'])),
     'stateFocusRing': _colorLiteral(r.resolveColorHex(darkState['focusRing'])),
     'stateScrim': _colorLiteral(r.resolveColorWithAlpha(darkState['scrim'])),
-    'danger': _colorLiteral(danger),
+    'danger': _colorLiteral(r.resolveColorHex(darkDanger['base'])),
+    'dangerSubtleFill': _colorLiteral(r.resolveColorWithAlpha(darkDanger['subtleFill'])),
+    'dangerTileFill': _colorLiteral(r.resolveColorWithAlpha(darkDanger['tileFill'])),
+    'dangerInlineFill': _colorLiteral(r.resolveColorWithAlpha(darkDanger['inlineFill'])),
+    'dangerBorder': _colorLiteral(r.resolveColorWithAlpha(darkDanger['border'])),
+    'dangerClosePressed': _colorLiteral(r.resolveColorWithAlpha(darkDanger['closeButtonPressed'])),
     'success': _colorLiteral(success),
+    'successFill': _colorLiteral(r.resolveColorWithAlpha(darkSuccessTint['fill'])),
+    'successRing': _colorLiteral(r.resolveColorWithAlpha(darkSuccessTint['ring'])),
     'warning': _colorLiteral(warning),
+    'warningFill': _colorLiteral(r.resolveColorWithAlpha(darkWarningTint['fill'])),
+    'warningRing': _colorLiteral(r.resolveColorWithAlpha(darkWarningTint['ring'])),
+    'skeletonBase': _colorLiteral(r.resolveColorWithAlpha(compSkeleton['base'])),
+    'skeletonHighlight': _colorLiteral(r.resolveColorWithAlpha(compSkeleton['highlight'])),
+    'skeletonReducedStatic': _colorLiteral(r.resolveColorWithAlpha(compSkeleton['reducedMotionStatic'])),
+    'progressTrack': _colorLiteral(r.resolveColorWithAlpha(compProgress['track'])),
+    'sliderTrackFill': _colorLiteral(r.resolveColorWithAlpha(compSliderH['trackFill'])),
+    'sliderVolumeTrackFill': _colorLiteral(r.resolveColorWithAlpha(compSliderH['volumeTrackFill'])),
+    'checkboxUncheckedRing': _colorLiteral(r.resolveColorWithAlpha(compCheckbox['uncheckedRing'])),
+    'switchOffRing': _colorLiteral(r.resolveColorWithAlpha(compSwitch['offRing'])),
+    'switchOffThumb': _colorLiteral(r.resolveColorHex(compSwitch['offThumb'])),
     'shadowColor': 'Color(0xFF000000)',
     'shadowAlphaMultiplier': '1.0',
   });
 
   // Dark theme (near-black neutral ramp, sand accent unchanged)
+  final darkN0Hex = r.resolveColorHex(darkThemeNeutral['n0']);
+  final darkN9Hex = r.resolveColorHex(darkThemeNeutral['n9']);
   _emitColorRolesConst(b, 'darkTheme', {
     'brightness': 'Brightness.dark',
-    'well': _colorLiteral(r.resolveColorHex(darkThemeNeutral['n0'])),
+    'well': _colorLiteral(darkN0Hex),
     'ground': _colorLiteral(r.resolveColorHex(darkThemeNeutral['n1'])),
     'surface1': _colorLiteral(r.resolveColorHex(darkThemeNeutral['n2'])),
     'surface2': _colorLiteral(r.resolveColorHex(darkThemeNeutral['n3'])),
@@ -382,30 +584,84 @@ void _emitStaticThemes(StringBuffer b, _TokenResolver r) {
     'textTertiary': _colorLiteral(r.resolveColorHex(darkThemeNeutral['n7'])),
     'textDisabled': _colorLiteral(r.resolveColorHex(darkThemeNeutral['n6'])),
     'textOnAccent': _colorLiteral(r.resolveColorHex(darkText['onAccent'])),
+    'iconInactive': _colorLiteral(darkN9Hex),
+    'badgeNeutralText': _colorLiteral(darkN9Hex),
+    'badgeNeutralFill': _colorLiteral(r.resolveColorWithAlpha(compBadgeNeutral['fill'])),
+    'badgeNeutralRing': _colorLiteral(r.resolveColorWithAlpha(compBadgeNeutral['ring'])),
+    'badgeCoverScrim': _colorLiteral(_applyAlpha(darkN0Hex, coverScrimAlpha)),
     'accent': _colorLiteral(r.resolveColorHex(darkAccent['default'])),
     'accentHover': _colorLiteral(r.resolveColorHex(darkAccent['hover'])),
     'accentPressed': _colorLiteral(r.resolveColorHex(darkAccent['pressed'])),
     'accentSubtle': _colorLiteral(r.resolveColorWithAlpha(darkAccent['subtle'])),
     'accentText': _colorLiteral(r.resolveColorHex(darkAccent['text'])),
+    'tintNowPlayingRow': _colorLiteral(r.resolveColorWithAlpha(darkTint['nowPlayingRow'])),
+    'tintSelectedRow': _colorLiteral(r.resolveColorWithAlpha(darkTint['selectedRow'])),
+    'tintSelectedRowRing': _colorLiteral(r.resolveColorWithAlpha(darkTint['selectedRowRing'])),
+    'tintSelectedRowMulti': _colorLiteral(r.resolveColorWithAlpha(darkTint['selectedRowMulti'])),
+    'tintNavItemActive': _colorLiteral(r.resolveColorWithAlpha(darkTint['navItemActive'])),
+    'tintSettingsTabActive': _colorLiteral(r.resolveColorWithAlpha(darkTint['settingsTabActive'])),
+    'tintStopAfterFill': _colorLiteral(r.resolveColorWithAlpha(darkStopAfter['fill'])),
+    'tintStopAfterRing': _colorLiteral(r.resolveColorWithAlpha(darkStopAfter['ring'])),
+    'tintChipSelectedFill': _colorLiteral(r.resolveColorWithAlpha(darkChipSel['fill'])),
+    'tintChipSelectedRing': _colorLiteral(r.resolveColorWithAlpha(darkChipSel['ring'])),
+    'tintChipSelectedFilterFill': _colorLiteral(r.resolveColorWithAlpha(darkChipFilter['fill'])),
+    'tintChipSelectedFilterRing': _colorLiteral(r.resolveColorWithAlpha(darkChipFilter['ring'])),
+    'tintChipPressedFill': _colorLiteral(r.resolveColorWithAlpha(darkChipPress['fill'])),
+    'tintChipPressedRing': _colorLiteral(r.resolveColorWithAlpha(darkChipPress['ring'])),
     'stateHover': _colorLiteral(r.resolveColorWithAlpha(darkState['hover'])),
     'statePressed': _colorLiteral(r.resolveColorWithAlpha(darkState['pressed'])),
     'stateSelected': _colorLiteral(r.resolveColorWithAlpha(darkState['selected'])),
     'stateFocusRing': _colorLiteral(r.resolveColorHex(darkState['focusRing'])),
     'stateScrim': _colorLiteral(r.resolveColorWithAlpha(darkState['scrim'])),
-    'danger': _colorLiteral(danger),
+    'danger': _colorLiteral(r.resolveColorHex(darkDanger['base'])),
+    'dangerSubtleFill': _colorLiteral(r.resolveColorWithAlpha(darkDanger['subtleFill'])),
+    'dangerTileFill': _colorLiteral(r.resolveColorWithAlpha(darkDanger['tileFill'])),
+    'dangerInlineFill': _colorLiteral(r.resolveColorWithAlpha(darkDanger['inlineFill'])),
+    'dangerBorder': _colorLiteral(r.resolveColorWithAlpha(darkDanger['border'])),
+    'dangerClosePressed': _colorLiteral(r.resolveColorWithAlpha(darkDanger['closeButtonPressed'])),
     'success': _colorLiteral(success),
+    'successFill': _colorLiteral(r.resolveColorWithAlpha(darkSuccessTint['fill'])),
+    'successRing': _colorLiteral(r.resolveColorWithAlpha(darkSuccessTint['ring'])),
     'warning': _colorLiteral(warning),
+    'warningFill': _colorLiteral(r.resolveColorWithAlpha(darkWarningTint['fill'])),
+    'warningRing': _colorLiteral(r.resolveColorWithAlpha(darkWarningTint['ring'])),
+    'skeletonBase': _colorLiteral(r.resolveColorWithAlpha(compSkeleton['base'])),
+    'skeletonHighlight': _colorLiteral(r.resolveColorWithAlpha(compSkeleton['highlight'])),
+    'skeletonReducedStatic': _colorLiteral(r.resolveColorWithAlpha(compSkeleton['reducedMotionStatic'])),
+    'progressTrack': _colorLiteral(r.resolveColorWithAlpha(compProgress['track'])),
+    'sliderTrackFill': _colorLiteral(r.resolveColorWithAlpha(compSliderH['trackFill'])),
+    'sliderVolumeTrackFill': _colorLiteral(r.resolveColorWithAlpha(compSliderH['volumeTrackFill'])),
+    'checkboxUncheckedRing': _colorLiteral(r.resolveColorWithAlpha(compCheckbox['uncheckedRing'])),
+    'switchOffRing': _colorLiteral(r.resolveColorWithAlpha(compSwitch['offRing'])),
+    'switchOffThumb': _colorLiteral(darkN9Hex),
     'shadowColor': 'Color(0xFF000000)',
     'shadowAlphaMultiplier': '1.0',
   });
 
-  // Light theme (resolved via themes.light.$ref -> color.light)
+  // Light theme (resolved via themes.light.$ref -> color.light; `{neutral.*}`
+  // inside color.light refers to `color.light.neutral`).
+  String resolveLightNeutralRef(Object? node) {
+    if (node is String && node.startsWith('{neutral.') && node.endsWith('}')) {
+      final key = node.substring('{neutral.'.length, node.length - 1);
+      return r.resolveColorHex(lightNeutral[key]);
+    }
+    return r.resolveColorHex(node);
+  }
+
   final lightInkHex = r.resolveColorHex(light['ink']);
+  final lightWellHex = r.resolveColorHex(light['well']);
+  final lightAccentHex = r.resolveColorHex(light['accent']);
   final lightShadowColor = r.resolveColorHex(lightShadow['color']);
   final lightShadowMul = (lightShadow['alphaMultiplier'] as num).toDouble();
+  final lightIconInactiveHex = resolveLightNeutralRef(lightIcon['inactive']);
+  final lightBadgeNeutralTextHex =
+      resolveLightNeutralRef(lightBadge['neutralText']);
+  final lightChipSel = _asMap(lightTint['chipSelected']);
+  final lightDangerBaseHex = r.resolveColorHex(lightDanger['base']);
+
   _emitColorRolesConst(b, 'lightTheme', {
     'brightness': 'Brightness.light',
-    'well': _colorLiteral(r.resolveColorHex(light['well'])),
+    'well': _colorLiteral(lightWellHex),
     'ground': _colorLiteral(r.resolveColorHex(light['ground'])),
     'surface1': _colorLiteral(r.resolveColorHex(light['surface1'])),
     'surface2': _colorLiteral(r.resolveColorHex(light['surface2'])),
@@ -420,19 +676,56 @@ void _emitStaticThemes(StringBuffer b, _TokenResolver r) {
     'textTertiary': _colorLiteral(r.resolveColorHex(light['textTertiary'])),
     'textDisabled': _colorLiteral(r.resolveColorHex(lightNeutral['n6'])),
     'textOnAccent': _colorLiteral(r.resolveColorHex(light['onAccent'])),
-    'accent': _colorLiteral(r.resolveColorHex(light['accent'])),
+    'iconInactive': _colorLiteral(lightIconInactiveHex),
+    'badgeNeutralText': _colorLiteral(lightBadgeNeutralTextHex),
+    'badgeNeutralFill': _colorLiteral(_applyAlpha(lightInkHex, badgeNeutralFillAlpha)),
+    'badgeNeutralRing': _colorLiteral(_applyAlpha(lightInkHex, badgeNeutralRingAlpha)),
+    'badgeCoverScrim': _colorLiteral(_applyAlpha(lightWellHex, coverScrimAlpha)),
+    'accent': _colorLiteral(lightAccentHex),
     'accentHover': _colorLiteral(r.resolveColorHex(lightAccentScale['400'])),
     'accentPressed': _colorLiteral(r.resolveColorHex(lightAccentScale['600'])),
     'accentSubtle': _colorLiteral(r.resolveColorWithAlpha(lightState['accentSubtle'])),
-    'accentText': _colorLiteral(r.resolveColorHex(light['accent'])),
+    'accentText': _colorLiteral(lightAccentHex),
+    'tintNowPlayingRow': _colorLiteral(r.resolveColorWithAlpha(lightTint['nowPlayingRow'])),
+    'tintSelectedRow': _colorLiteral(r.resolveColorWithAlpha(lightTint['selectedRow'])),
+    'tintSelectedRowRing': _colorLiteral(r.resolveColorWithAlpha(lightTint['selectedRowRing'])),
+    'tintSelectedRowMulti': _colorLiteral(r.resolveColorWithAlpha(lightTint['selectedRowMulti'])),
+    'tintNavItemActive': _colorLiteral(r.resolveColorWithAlpha(lightTint['navItemActive'])),
+    'tintSettingsTabActive': _colorLiteral(_applyAlpha(lightAccentHex, (_asMap(darkTint['settingsTabActive'])['alpha'] as num).toDouble())),
+    'tintStopAfterFill': _colorLiteral(_applyAlpha(lightAccentHex, (_asMap(darkStopAfter['fill'])['alpha'] as num).toDouble())),
+    'tintStopAfterRing': _colorLiteral(_applyAlpha(lightAccentHex, (_asMap(darkStopAfter['ring'])['alpha'] as num).toDouble())),
+    'tintChipSelectedFill': _colorLiteral(r.resolveColorWithAlpha(lightChipSel['fill'])),
+    'tintChipSelectedRing': _colorLiteral(r.resolveColorWithAlpha(lightChipSel['ring'])),
+    'tintChipSelectedFilterFill': _colorLiteral(_applyAlpha(lightAccentHex, (_asMap(darkChipFilter['fill'])['alpha'] as num).toDouble())),
+    'tintChipSelectedFilterRing': _colorLiteral(_applyAlpha(lightAccentHex, (_asMap(darkChipFilter['ring'])['alpha'] as num).toDouble())),
+    'tintChipPressedFill': _colorLiteral(_applyAlpha(lightAccentHex, (_asMap(darkChipPress['fill'])['alpha'] as num).toDouble())),
+    'tintChipPressedRing': _colorLiteral(_applyAlpha(lightAccentHex, (_asMap(darkChipPress['ring'])['alpha'] as num).toDouble())),
     'stateHover': _colorLiteral(r.resolveColorWithAlpha(lightState['hover'])),
     'statePressed': _colorLiteral(r.resolveColorWithAlpha(lightState['pressed'])),
     'stateSelected': _colorLiteral(r.resolveColorWithAlpha(lightState['selected'])),
     'stateFocusRing': _colorLiteral(r.resolveColorHex(lightState['focusRing'])),
     'stateScrim': _colorLiteral(r.resolveColorWithAlpha(lightState['scrim'])),
-    'danger': _colorLiteral(danger),
+    'danger': _colorLiteral(lightDangerBaseHex),
+    'dangerSubtleFill': _colorLiteral(r.resolveColorWithAlpha(lightDanger['subtleFill'])),
+    'dangerTileFill': _colorLiteral(r.resolveColorWithAlpha(lightDanger['tileFill'])),
+    'dangerInlineFill': _colorLiteral(r.resolveColorWithAlpha(lightDanger['inlineFill'])),
+    'dangerBorder': _colorLiteral(r.resolveColorWithAlpha(lightDanger['border'])),
+    'dangerClosePressed': _colorLiteral(r.resolveColorWithAlpha(lightDanger['closeButtonPressed'])),
     'success': _colorLiteral(success),
+    'successFill': _colorLiteral(_applyAlpha(success, (_asMap(darkSuccessTint['fill'])['alpha'] as num).toDouble())),
+    'successRing': _colorLiteral(_applyAlpha(success, (_asMap(darkSuccessTint['ring'])['alpha'] as num).toDouble())),
     'warning': _colorLiteral(warning),
+    'warningFill': _colorLiteral(_applyAlpha(warning, (_asMap(darkWarningTint['fill'])['alpha'] as num).toDouble())),
+    'warningRing': _colorLiteral(_applyAlpha(warning, (_asMap(darkWarningTint['ring'])['alpha'] as num).toDouble())),
+    'skeletonBase': _colorLiteral(_applyAlpha(lightInkHex, skelBaseAlpha)),
+    'skeletonHighlight': _colorLiteral(_applyAlpha(lightInkHex, skelHiAlpha)),
+    'skeletonReducedStatic': _colorLiteral(_applyAlpha(lightInkHex, skelStaticAlpha)),
+    'progressTrack': _colorLiteral(_applyAlpha(lightInkHex, progTrackAlpha)),
+    'sliderTrackFill': _colorLiteral(_applyAlpha(lightInkHex, sliderTrackAlpha)),
+    'sliderVolumeTrackFill': _colorLiteral(_applyAlpha(lightInkHex, sliderVolTrackAlpha)),
+    'checkboxUncheckedRing': _colorLiteral(_applyAlpha(lightInkHex, cbRingAlpha)),
+    'switchOffRing': _colorLiteral(_applyAlpha(lightInkHex, swRingAlpha)),
+    'switchOffThumb': _colorLiteral(lightIconInactiveHex),
     'shadowColor': _colorLiteral(lightShadowColor),
     'shadowAlphaMultiplier': _fmtDouble(lightShadowMul),
   });
@@ -704,8 +997,16 @@ void _emitGlass(StringBuffer b, _TokenResolver r) {
   final adaptive = _asMap(full['adaptive']);
   final alphaRange = (adaptive['alphaRange'] as List).cast<num>();
   final brightRange = (adaptive['backdropBrightnessRange'] as List).cast<num>();
-  final light = _asMap(r.resolveNode(glass['light']));
+  final lightTheme = _asMap(r.resolveNode(glass['lightTheme']));
+  final qualityLight = _asMap(glass['qualityLight']);
   final off = _asMap(glass['off']);
+  final tiers = _asMap(glass['tiers']);
+  final tierSoft = _asMap(tiers['soft']);
+  final tierFloating = _asMap(tiers['floating']);
+  final tierSheet = _asMap(tiers['sheet']);
+
+  String emitTier(Map<String, Object?> t) =>
+      'V2GlassTierSpec(alpha: ${_fmtDouble((t['alpha'] as num).toDouble())}, border: ${_colorLiteral(r.resolveColorWithAlpha(t['border']))}, specularTop: ${_colorLiteral(r.resolveColorWithAlpha(t['specularTop']))})';
 
   b.writeln('/// Glass surface tokens from `glass`.');
   b.writeln('abstract final class V2GlassTokens {');
@@ -719,11 +1020,18 @@ void _emitGlass(StringBuffer b, _TokenResolver r) {
     '  static const V2GlassSpec full = V2GlassSpec(fill: ${_colorLiteral(r.resolveColorWithAlpha(full['fill']))}, blur: ${_fmtDouble((full['blur'] as num).toDouble())}, saturate: ${_fmtDouble((full['saturate'] as num).toDouble())}, backdropBrightness: ${_fmtDouble((full['backdropBrightness'] as num).toDouble())}, border: ${_colorLiteral(r.resolveColorWithAlpha(full['border']))}, specularTop: ${_colorLiteral(r.resolveColorWithAlpha(full['specularTop']))}, insetBottom: ${_colorLiteral(r.resolveColorWithAlpha(full['insetBottom']))}, adaptive: fullAdaptive);',
   );
   b.writeln(
-    '  static const V2GlassSpec light = V2GlassSpec(fill: ${_colorLiteral(r.resolveColorWithAlpha(light['fill']))}, blur: ${_fmtDouble((light['blur'] as num).toDouble())}, saturate: ${_fmtDouble((light['saturate'] as num).toDouble())}, backdropBrightness: ${_fmtDouble((light['backdropBrightness'] as num).toDouble())}, border: ${_colorLiteral(r.resolveColorWithAlpha(light['border']))});',
+    '  static const V2GlassSpec lightTheme = V2GlassSpec(fill: ${_colorLiteral(r.resolveColorWithAlpha(lightTheme['fill']))}, blur: ${_fmtDouble((lightTheme['blur'] as num).toDouble())}, saturate: ${_fmtDouble((lightTheme['saturate'] as num).toDouble())}, backdropBrightness: ${_fmtDouble((lightTheme['backdropBrightness'] as num).toDouble())}, border: ${_colorLiteral(r.resolveColorWithAlpha(lightTheme['border']))});',
+  );
+  b.writeln('  /// derived');
+  b.writeln(
+    '  static const V2GlassSpec qualityLight = V2GlassSpec(fill: ${_colorLiteral(r.resolveColorWithAlpha(qualityLight['fill']))}, blur: ${_fmtDouble((qualityLight['blur'] as num).toDouble())});',
   );
   b.writeln(
     '  static const V2GlassSpec off = V2GlassSpec(fill: ${_colorLiteral(r.resolveColorWithAlpha(off['fill']))}, blur: ${_fmtDouble((off['blur'] as num).toDouble())});',
   );
+  b.writeln('  static const V2GlassTierSpec tierSoft = ${emitTier(tierSoft)};');
+  b.writeln('  static const V2GlassTierSpec tierFloating = ${emitTier(tierFloating)};');
+  b.writeln('  static const V2GlassTierSpec tierSheet = ${emitTier(tierSheet)};');
   b.writeln('}');
   b.writeln('');
 }
@@ -792,8 +1100,12 @@ void _emitSystemUi(StringBuffer b, _TokenResolver r) {
   final toast = _asMap(sys['toast']);
   final toastDismiss = _asMap(toast['autoDismissMs']);
   final dialog = _asMap(sys['dialog']);
+  final modalSheet = _asMap(sys['modalSheet']);
+  final banner = _asMap(sys['banner']);
   final menu = _asMap(sys['contextMenu']);
   final tooltip = _asMap(sys['tooltip']);
+
+  String optInt(Object? v) => v == null ? 'null' : '${(v as num).toInt()}';
 
   b.writeln('/// System UI overlay dimensions and timings from `systemUi`.');
   b.writeln('abstract final class V2SystemUi {');
@@ -804,21 +1116,114 @@ void _emitSystemUi(StringBuffer b, _TokenResolver r) {
   b.writeln('  static const double searchRowHeight = ${_fmtDouble((search['rowHeight'] as num).toDouble())};');
   b.writeln('  static const double searchInputHeight = ${_fmtDouble((search['inputHeight'] as num).toDouble())};');
   b.writeln('  static const double searchFooterHeight = ${_fmtDouble((search['footerHeight'] as num).toDouble())};');
+  b.writeln('  static const double searchCoverSize = ${_fmtDouble((search['coverSize'] as num).toDouble())};');
+  b.writeln('  static const double searchCoverRadius = ${_fmtDouble((search['coverRadius'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const double searchMaxHeight = ${_fmtDouble((search['maxHeight'] as num).toDouble())};');
   b.writeln('  static const double toastWidth = ${_fmtDouble((toast['width'] as num).toDouble())};');
   b.writeln('  static const double toastRadius = ${_fmtDouble((toast['radius'] as num).toDouble())};');
   b.writeln("  static const String toastPosition = '${toast['position']}';");
   b.writeln('  static const double toastBottom = ${_fmtDouble((toast['bottom'] as num).toDouble())};');
   b.writeln('  static const int toastAutoDismissInfoMs = ${(toastDismiss['info'] as num).toInt()};');
   b.writeln('  static const int toastAutoDismissSuccessMs = ${(toastDismiss['success'] as num).toInt()};');
-  b.writeln('  static const int? toastAutoDismissErrorMs = ${toastDismiss['error'] == null ? 'null' : (toastDismiss['error'] as num).toInt()};');
+  b.writeln('  static const int? toastAutoDismissErrorMs = ${optInt(toastDismiss['error'])};');
+  b.writeln('  /// derived');
+  b.writeln('  static const int? toastAutoDismissWarningMs = ${optInt(toastDismiss['warning'])};');
+  b.writeln('  /// derived');
+  b.writeln('  static const int toastAutoDismissUndoMs = ${(toastDismiss['undo'] as num).toInt()};');
   b.writeln('  static const double dialogWidth = ${_fmtDouble((dialog['width'] as num).toDouble())};');
   b.writeln('  static const double dialogRadius = ${_fmtDouble((dialog['radius'] as num).toDouble())};');
+  b.writeln('  static const Color dialogScrim = ${_colorLiteral(r.resolveColorWithAlpha(dialog['scrim']))};');
+  b.writeln('  static const double modalSheetWidth = ${_fmtDouble((modalSheet['width'] as num).toDouble())};');
+  b.writeln('  static const double modalSheetRadius = ${_fmtDouble((modalSheet['radius'] as num).toDouble())};');
+  b.writeln('  static const double modalSheetPadding = ${_fmtDouble((modalSheet['padding'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const double modalSheetMaxHeightFraction = ${_fmtDouble((modalSheet['maxHeightFraction'] as num).toDouble())};');
+  b.writeln("  static const String modalSheetGlassTier = '${modalSheet['glassTier']}';");
+  b.writeln('  static const double bannerHeight = ${_fmtDouble((banner['height'] as num).toDouble())};');
   b.writeln('  static const double contextMenuMinWidth = ${_fmtDouble((menu['minWidth'] as num).toDouble())};');
+  b.writeln('  static const double contextMenuMaxWidth = ${_fmtDouble((menu['maxWidth'] as num).toDouble())};');
   b.writeln('  static const double contextMenuItemHeight = ${_fmtDouble((menu['itemHeight'] as num).toDouble())};');
   b.writeln('  static const double contextMenuRadius = ${_fmtDouble((menu['radius'] as num).toDouble())};');
   b.writeln('  static const int tooltipDelayMs = ${(tooltip['delayMs'] as num).toInt()};');
   b.writeln('  static const double tooltipHeight = ${_fmtDouble((tooltip['height'] as num).toDouble())};');
   b.writeln('  static const double tooltipRadius = ${_fmtDouble((tooltip['radius'] as num).toDouble())};');
+  b.writeln('}');
+  b.writeln('');
+}
+
+void _emitComponent(StringBuffer b, _TokenResolver r) {
+  final comp = r.mapAt('component');
+  final badge = _asMap(comp['badge']);
+  final badgeNeutral = _asMap(badge['neutral']);
+  final badgeScrim = _asMap(badge['coverScrim']);
+  final state = _asMap(comp['state']);
+  final skeleton = _asMap(comp['skeleton']);
+  final skeletonStops = (skeleton['stops'] as List).cast<num>();
+  final progress = _asMap(comp['progress']);
+  final panelMotion = _asMap(comp['panelMotion']);
+  final art = _asMap(comp['placeholderArt']);
+  final artColors = (art['colors'] as List).cast<String>();
+  final control = _asMap(comp['control']);
+  final checkbox = _asMap(control['checkbox']);
+  final checkboxRing = _asMap(checkbox['uncheckedRing']);
+  final radio = _asMap(control['radio']);
+  final sw = _asMap(control['switch']);
+  final sliderH = _asMap(control['sliderHorizontal']);
+  final sliderV = _asMap(control['sliderVertical']);
+
+  b.writeln('/// Component-level metrics, opacities, and presets from `component`.');
+  b.writeln('abstract final class V2ComponentTokens {');
+  b.writeln('  static const double badgeNeutralHeight = ${_fmtDouble((badgeNeutral['height'] as num).toDouble())};');
+  b.writeln('  static const double badgeNeutralRadius = ${_fmtDouble((badgeNeutral['radius'] as num).toDouble())};');
+  b.writeln('  static const double badgeNeutralPaddingX = ${_fmtDouble((badgeNeutral['paddingX'] as num).toDouble())};');
+  b.writeln('  static const double badgeNeutralFontSize = ${_fmtDouble((badgeNeutral['fontSize'] as num).toDouble())};');
+  b.writeln('  static const FontWeight badgeNeutralWeight = FontWeight.w${(badgeNeutral['weight'] as num).toInt()};');
+  b.writeln('  static const double badgeNeutralTrackingEm = ${_fmtDouble((badgeNeutral['trackingEm'] as num).toDouble())};');
+  b.writeln('  static const double badgeCoverChipHeight = ${_fmtDouble((badgeScrim['chipHeight'] as num).toDouble())};');
+  b.writeln('  static const double badgeCoverChipRadius = ${_fmtDouble((badgeScrim['chipRadius'] as num).toDouble())};');
+  b.writeln('  static const double badgeCoverChipPaddingX = ${_fmtDouble((badgeScrim['chipPaddingX'] as num).toDouble())};');
+  b.writeln('  static const double disabledOpacity = ${_fmtDouble((state['disabledOpacity'] as num).toDouble())};');
+  b.writeln('  static const double unavailableOpacity = ${_fmtDouble((state['unavailableOpacity'] as num).toDouble())};');
+  b.writeln('  static const double skeletonGradientDeg = ${_fmtDouble((skeleton['gradientDeg'] as num).toDouble())};');
+  b.writeln('  static const List<double> skeletonStops = [${skeletonStops.map((n) => _fmtDouble(n.toDouble())).join(', ')}];');
+  b.writeln('  /// derived');
+  b.writeln('  static const Duration skeletonShimmerDuration = Duration(milliseconds: ${(skeleton['shimmerMs'] as num).toInt()});');
+  b.writeln('  static const double progressHeight = ${_fmtDouble((progress['height'] as num).toDouble())};');
+  b.writeln('  static const double progressRadius = ${_fmtDouble((progress['radius'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const Duration panelSlideDuration = Duration(milliseconds: ${(panelMotion['panelSlideMs'] as num).toInt()});');
+  b.writeln('  /// derived');
+  b.writeln('  static const Duration overlayDuration = Duration(milliseconds: ${(panelMotion['overlayMs'] as num).toInt()});');
+  b.writeln('  /// derived');
+  b.writeln('  static const List<Color> placeholderArtColors = [${artColors.map((c) => _colorLiteral(r.resolveColorHex(c))).join(', ')}];');
+  b.writeln('  static const Color placeholderArtInitialsInk = ${_colorLiteral(r.resolveColorWithAlpha(art['initialsInk']))};');
+  b.writeln('  static const double placeholderArtInitialsSizeFraction = ${_fmtDouble((art['initialsSizeFraction'] as num).toDouble())};');
+  b.writeln('  static const FontWeight placeholderArtWeight = FontWeight.w${(art['weight'] as num).toInt()};');
+  b.writeln('  static const double placeholderArtTrackingEm = ${_fmtDouble((art['trackingEm'] as num).toDouble())};');
+  b.writeln('  static const double checkboxSize = ${_fmtDouble((checkbox['size'] as num).toDouble())};');
+  b.writeln('  static const double checkboxRadius = ${_fmtDouble((checkbox['radius'] as num).toDouble())};');
+  b.writeln('  static const double checkboxUncheckedStrokeWidth = ${_fmtDouble((checkboxRing['width'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const double radioSize = ${_fmtDouble((radio['size'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const double radioDotSize = ${_fmtDouble((radio['dot'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const double radioStrokeWidth = ${_fmtDouble((radio['stroke'] as num).toDouble())};');
+  b.writeln('  static const double switchWidth = ${_fmtDouble((sw['width'] as num).toDouble())};');
+  b.writeln('  static const double switchHeight = ${_fmtDouble((sw['height'] as num).toDouble())};');
+  b.writeln('  static const double switchRadius = ${_fmtDouble((sw['radius'] as num).toDouble())};');
+  b.writeln('  static const double switchThumbSize = ${_fmtDouble((sw['thumb'] as num).toDouble())};');
+  b.writeln('  static const double switchThumbInset = ${_fmtDouble((sw['inset'] as num).toDouble())};');
+  b.writeln('  static const double switchPressedThumbWidth = ${_fmtDouble((sw['pressedThumbWidth'] as num).toDouble())};');
+  b.writeln('  static const double sliderHorizontalTrack = ${_fmtDouble((sliderH['track'] as num).toDouble())};');
+  b.writeln('  static const double sliderHorizontalTrackHover = ${_fmtDouble((sliderH['trackHover'] as num).toDouble())};');
+  b.writeln('  static const double sliderHorizontalThumbComponents = ${_fmtDouble((sliderH['thumbComponents'] as num).toDouble())};');
+  b.writeln('  static const double sliderHorizontalThumbVolume = ${_fmtDouble((sliderH['thumbVolume'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const double sliderVerticalTrack = ${_fmtDouble((sliderV['track'] as num).toDouble())};');
+  b.writeln('  /// derived');
+  b.writeln('  static const double sliderVerticalThumb = ${_fmtDouble((sliderV['thumb'] as num).toDouble())};');
   b.writeln('}');
   b.writeln('');
 }
@@ -835,11 +1240,16 @@ void _emitZ(StringBuffer b, _TokenResolver r) {
 
 class _TokenResolver {
   final Map<String, Object?> root;
-  const _TokenResolver(this.root);
+  final Set<String> accessedTopLevelKeys = <String>{};
+  _TokenResolver(this.root);
 
   Object? valueAt(String dotPath) {
+    final parts = dotPath.split('.');
+    if (parts.isNotEmpty) {
+      accessedTopLevelKeys.add(parts.first);
+    }
     Object? cur = root;
-    for (final part in dotPath.split('.')) {
+    for (final part in parts) {
       if (cur is Map && cur.containsKey(part)) {
         cur = cur[part];
       } else {

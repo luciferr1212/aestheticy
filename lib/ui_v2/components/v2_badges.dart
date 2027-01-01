@@ -40,7 +40,7 @@ class V2Badge extends StatelessWidget {
     super.key,
     required this.label,
     this.variant = V2BadgeVariant.neutral,
-    this.height = 20.0,
+    this.height = V2ComponentTokens.badgeNeutralHeight,
     this.forceLtr = false,
     this.semanticLabel,
   });
@@ -49,7 +49,7 @@ class V2Badge extends StatelessWidget {
   const V2Badge.neutral({
     super.key,
     required this.label,
-    this.height = 20.0,
+    this.height = V2ComponentTokens.badgeNeutralHeight,
     this.forceLtr = false,
     this.semanticLabel,
   }) : variant = V2BadgeVariant.neutral;
@@ -58,13 +58,10 @@ class V2Badge extends StatelessWidget {
   const V2Badge.stopAfter({
     super.key,
     required this.label,
-    this.height = 20.0,
+    this.height = V2ComponentTokens.badgeNeutralHeight,
     this.forceLtr = false,
     this.semanticLabel,
   }) : variant = V2BadgeVariant.stopAfter;
-
-  static const double _badgeRadius = 5.0;
-  static const double _trackingEm = 0.06;
 
   @override
   Widget build(BuildContext context) {
@@ -75,21 +72,23 @@ class V2Badge extends StatelessWidget {
 
     switch (variant) {
       case V2BadgeVariant.neutral:
-        fill = tokens.stateSelected;
-        border = tokens.borderDefault;
-        textColor = tokens.textPrimary;
+        fill = tokens.badgeNeutralFill;
+        border = tokens.badgeNeutralRing;
+        textColor = tokens.badgeNeutralText;
       case V2BadgeVariant.stopAfter:
-        fill = tokens.accentSubtle;
-        border = tokens.accent.withValues(alpha: 0.30);
+        fill = tokens.tintStopAfterFill;
+        border = tokens.tintStopAfterRing;
         textColor = tokens.accentText;
     }
 
     final baseStyle = tokens.typography.overline;
-    final fontSize = baseStyle.fontSize ?? V2TypeScale.overline.size;
+    final fontSize =
+        baseStyle.fontSize ?? V2ComponentTokens.badgeNeutralFontSize;
     final textStyle = baseStyle.copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing:
-          tokens.typography.uppercaseOverline ? fontSize * _trackingEm : 0.0,
+      fontWeight: V2ComponentTokens.badgeNeutralWeight,
+      letterSpacing: tokens.typography.uppercaseOverline
+          ? fontSize * V2ComponentTokens.badgeNeutralTrackingEm
+          : 0.0,
       color: textColor,
     );
 
@@ -113,10 +112,14 @@ class V2Badge extends StatelessWidget {
       excludeSemantics: semanticLabel != null,
       child: Container(
         height: height,
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s2),
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: V2ComponentTokens.badgeNeutralPaddingX,
+        ),
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(_badgeRadius),
+          borderRadius: BorderRadius.circular(
+            V2ComponentTokens.badgeNeutralRadius,
+          ),
           border: Border.all(color: border, width: 1.0),
         ),
         child: Row(

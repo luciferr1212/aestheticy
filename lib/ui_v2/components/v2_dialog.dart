@@ -226,7 +226,7 @@ class _V2ConfirmDialogState extends State<V2ConfirmDialog> {
                   kind: V2SurfaceKind.glass,
                   elevation: V2SurfaceElevation.e4,
                   borderRadius: V2SystemUi.dialogRadius,
-                  glassFillAlpha: 0.78,
+                  glassTier: V2GlassTier.floating,
                   padding: const EdgeInsets.all(V2Space.s6),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -319,7 +319,7 @@ Future<bool?> showV2ConfirmDialog(
     context: context,
     barrierDismissible: true,
     barrierLabel: cancelLabel ?? context.t('common.cancel'),
-    barrierColor: V2SystemUi.searchScrim,
+    barrierColor: V2SystemUi.dialogScrim,
     transitionDuration:
         reduceMotion ? V2Motion.reduced : V2Motion.micro,
     pageBuilder: (dialogContext, _, _) {
@@ -379,7 +379,7 @@ Future<String?> showV2PromptDialog(
     context: context,
     barrierDismissible: true,
     barrierLabel: cancelLabel ?? context.t('common.cancel'),
-    barrierColor: V2SystemUi.searchScrim,
+    barrierColor: V2SystemUi.dialogScrim,
     transitionDuration:
         reduceMotion ? V2Motion.reduced : V2Motion.micro,
     pageBuilder: (dialogContext, _, _) {
@@ -439,7 +439,7 @@ class V2ModalSheetChrome extends StatelessWidget {
   /// Optional close callback (defaults to `Navigator.maybePop`).
   final VoidCallback? onClose;
 
-  /// Maximum width of the modal sheet (defaults to `V2SystemUi.searchWidth`).
+  /// Maximum width of the modal sheet (defaults to `V2SystemUi.modalSheetWidth`).
   final double maxWidth;
 
   /// Maximum height constraint for the modal sheet.
@@ -456,7 +456,7 @@ class V2ModalSheetChrome extends StatelessWidget {
     required this.child,
     this.footer,
     this.onClose,
-    this.maxWidth = V2SystemUi.searchWidth,
+    this.maxWidth = V2SystemUi.modalSheetWidth,
     this.maxHeight,
     this.scrollable = true,
   });
@@ -517,9 +517,9 @@ class V2ModalSheetChrome extends StatelessWidget {
                 child: V2Surface(
                   kind: V2SurfaceKind.glass,
                   elevation: V2SurfaceElevation.e4,
-                  borderRadius: V2SystemUi.dialogRadius,
-                  glassFillAlpha: 0.82,
-                  padding: const EdgeInsets.all(V2Space.s6),
+                  borderRadius: V2SystemUi.modalSheetRadius,
+                  glassTier: V2GlassTier.sheet,
+                  padding: const EdgeInsets.all(V2SystemUi.modalSheetPadding),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -593,11 +593,12 @@ Future<T?> showV2ModalSheet<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: context.t('common.close'),
-    barrierColor: V2SystemUi.searchScrim,
+    barrierColor: V2SystemUi.dialogScrim,
     transitionDuration:
         reduceMotion ? V2Motion.reduced : V2Motion.micro,
     pageBuilder: (sheetContext, _, _) {
-      final maxH = MediaQuery.sizeOf(sheetContext).height * 0.85;
+      final maxH = MediaQuery.sizeOf(sheetContext).height *
+          V2SystemUi.modalSheetMaxHeightFraction;
       return Directionality(
         textDirection: textDirection,
         child: Center(

@@ -288,7 +288,7 @@ class _V2TitleBarNavButtonState extends State<_V2TitleBarNavButton> {
         ? tokens.textDisabled
         : (_hovered || _focused || _pressed)
             ? tokens.textPrimary
-            : tokens.textSecondary;
+            : tokens.iconInactive;
 
     return Semantics(
       container: true,

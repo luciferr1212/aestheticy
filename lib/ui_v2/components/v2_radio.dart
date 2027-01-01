@@ -44,9 +44,9 @@ class V2Radio<T> extends StatefulWidget with ShortcutSensitiveControl {
 }
 
 class _V2RadioState<T> extends State<V2Radio<T>> {
-  static const double _circleSize = 18.0;
-  static const double _innerDotSize = 6.0;
-  static const double _strokeWidth = 1.5;
+  static const double _circleSize = V2ComponentTokens.radioSize;
+  static const double _innerDotSize = V2ComponentTokens.radioDotSize;
+  static const double _strokeWidth = V2ComponentTokens.radioStrokeWidth;
 
   bool _hovered = false;
   bool _pressed = false;
@@ -89,7 +89,7 @@ class _V2RadioState<T> extends State<V2Radio<T>> {
       child: CustomPaint(
         foregroundPainter: V2ButtonChromePainter(
           radius: _circleSize * 0.5,
-          borderColor: selected ? null : tokens.borderStrong,
+          borderColor: selected ? null : tokens.checkboxUncheckedRing,
           borderWidth: selected ? 0.0 : _strokeWidth,
           showFocusInnerShadow: isEnabled && _focused,
           showKeyboardFocusRing: isEnabled && _focused && _showKeyboardRing,
@@ -208,7 +208,10 @@ class _V2RadioState<T> extends State<V2Radio<T>> {
     );
 
     if (!isEnabled) {
-      interactive = Opacity(opacity: 0.40, child: interactive);
+      interactive = Opacity(
+        opacity: V2ComponentTokens.disabledOpacity,
+        child: interactive,
+      );
     }
 
     return Semantics(

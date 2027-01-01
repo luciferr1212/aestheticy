@@ -11,7 +11,6 @@ import '../../tokens/generated/v2_tokens.g.dart';
 const double kV2CaptionIconBoxSize = 16.0;
 const double kV2CaptionIconStrokeWidth = 1.75;
 const double kV2CaptionFocusRingWidth = 2.0;
-const double kV2CaptionClosePressedAlpha = 0.85;
 
 /// Glyph kind for Windows 11 custom title-bar caption buttons.
 enum V2CaptionIconKind {
@@ -163,8 +162,7 @@ class _V2CaptionButtonState extends State<_V2CaptionButton> {
 
     if (widget.isClose) {
       if (_pressed) {
-        backgroundColor =
-            tokens.danger.withValues(alpha: kV2CaptionClosePressedAlpha);
+        backgroundColor = tokens.dangerClosePressed;
         iconColor = tokens.textOnAccent;
       } else if (_hovered || _hasKeyFocus) {
         backgroundColor = tokens.danger;
@@ -172,7 +170,7 @@ class _V2CaptionButtonState extends State<_V2CaptionButton> {
       } else {
         backgroundColor = null;
         iconColor =
-            widget.isFocused ? tokens.textPrimary : tokens.textDisabled;
+            widget.isFocused ? tokens.iconInactive : tokens.textDisabled;
       }
     } else {
       if (_pressed) {
@@ -184,7 +182,7 @@ class _V2CaptionButtonState extends State<_V2CaptionButton> {
       } else {
         backgroundColor = null;
         iconColor =
-            widget.isFocused ? tokens.textPrimary : tokens.textDisabled;
+            widget.isFocused ? tokens.iconInactive : tokens.textDisabled;
       }
     }
 

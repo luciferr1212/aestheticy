@@ -134,6 +134,7 @@ void main() {
 
       expect(windowService.calls, contains('setFrameless(true)'));
       expect(windowService.minimumSize, kV2DefaultWindowMinSize);
+      expect(windowService.minimumSize, const Size(1000.0, 600.0));
       expect(windowService.currentGeometry.position, const Offset(80, 60));
       expect(windowService.currentGeometry.size, const Size(1440, 900));
       expect(windowService.calls, contains('maximize'));

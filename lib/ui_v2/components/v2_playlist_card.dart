@@ -111,8 +111,10 @@ class V2PlaylistCard extends StatefulWidget with ShortcutSensitiveControl {
   static const double _mosaicPadding = 6.0;
   static const double _mosaicGap = 4.0;
   static const double _coverToTitleGap = 10.0;
-  static const double _smartBadgeHeight = 22.0;
-  static const double _smartBadgeRadius = 11.0;
+  static const double _smartBadgeHeight =
+      V2ComponentTokens.badgeCoverChipHeight;
+  static const double _smartBadgeRadius =
+      V2ComponentTokens.badgeCoverChipRadius;
   static const double _smartBadgeInsetSquare = 8.0;
   static const double _smartBadgeInsetWide = 14.0;
   static const double _playInset = 10.0;
@@ -425,9 +427,11 @@ class _V2PlaylistCardState extends State<V2PlaylistCard> {
   Widget _buildSmartBadge(V2ThemeTokens tokens, String label) {
     return Container(
       height: V2PlaylistCard._smartBadgeHeight,
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s2),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: V2ComponentTokens.badgeCoverChipPaddingX,
+      ),
       decoration: BoxDecoration(
-        color: tokens.stateScrim,
+        color: tokens.badgeCoverScrim,
         borderRadius: BorderRadius.circular(V2PlaylistCard._smartBadgeRadius),
       ),
       child: Row(

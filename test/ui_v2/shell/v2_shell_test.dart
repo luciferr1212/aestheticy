@@ -229,10 +229,12 @@ void main() {
       expect(panelFinder, findsNothing);
     });
 
-    testWidgets('no overflow at 1000x640, 1280x720, 1440x900, 1920x1080 in EN and AR', (
+    testWidgets('no overflow at 1000x600, 1000x640, 1280x720, 1440x900, 1920x1080 in EN and AR', (
       tester,
     ) async {
+      expect(kV2ShellWindowMinSize, const Size(1000.0, 600.0));
       const sizes = [
+        Size(1000, 600),
         Size(1000, 640),
         Size(1280, 720),
         Size(1440, 900),

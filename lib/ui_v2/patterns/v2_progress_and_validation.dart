@@ -51,8 +51,8 @@ class V2Progress extends StatefulWidget {
     super.key,
     this.state = V2ProgressState.determinate,
     this.value = 0.0,
-    this.height = 4.0,
-    this.borderRadius = 2.0,
+    this.height = V2ComponentTokens.progressHeight,
+    this.borderRadius = V2ComponentTokens.progressRadius,
   })  : label = null,
         valueLabel = null,
         detail = null,
@@ -84,8 +84,8 @@ class V2Progress extends StatefulWidget {
     this.detail,
     this.actionLabel,
     this.onAction,
-  })  : height = 4.0,
-        borderRadius = 2.0,
+  })  : height = V2ComponentTokens.progressHeight,
+        borderRadius = V2ComponentTokens.progressRadius,
         _isCard = true;
 
   @override
@@ -121,7 +121,7 @@ class _V2ProgressState extends State<V2Progress>
     } else {
       _indeterminateCtrl ??= AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 1400),
+        duration: V2ComponentTokens.skeletonShimmerDuration,
       )..repeat();
     }
   }
@@ -146,7 +146,7 @@ class _V2ProgressState extends State<V2Progress>
       height: widget.height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: tokens.textPrimary.withValues(alpha: 0.12),
+        color: tokens.progressTrack,
         borderRadius: radius,
       ),
       child: widget.state == V2ProgressState.indeterminate
@@ -340,7 +340,7 @@ class _V2SpinnerState extends State<V2Spinner>
       dimension: 18.0,
       child: CustomPaint(
         painter: _V2SpinnerPainter(
-          trackColor: tokens.textPrimary.withValues(alpha: 0.14),
+          trackColor: tokens.progressTrack,
           arcColor: tokens.accent,
           progress: _controller?.value ?? 0.0,
         ),
@@ -354,7 +354,7 @@ class _V2SpinnerState extends State<V2Spinner>
             builder: (context, _) => CustomPaint(
               size: const Size.square(18.0),
               painter: _V2SpinnerPainter(
-                trackColor: tokens.textPrimary.withValues(alpha: 0.14),
+                trackColor: tokens.progressTrack,
                 arcColor: tokens.accent,
                 progress: _controller!.value,
               ),

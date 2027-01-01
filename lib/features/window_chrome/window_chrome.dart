@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../platform/window_service.dart';
 
-/// Default minimum desktop window dimensions for UI v2 (`layout.windowMinWidth`
-/// × `layout.windowMinHeight` from `aestheticy-tokens.json`).
-const Size kV2DefaultWindowMinSize = Size(1100.0, 700.0);
+/// Default minimum desktop window dimensions for UI v2 (`1000 × 600` so
+/// `1366 × 768` laptops at 125% Windows scaling fit cleanly).
+const Size kV2DefaultWindowMinSize = Size(1000.0, 600.0);
 
 /// UI-agnostic abstraction over desktop window chrome operations and state.
 ///

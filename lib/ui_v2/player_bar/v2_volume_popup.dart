@@ -16,12 +16,11 @@ const double kV2VolumePopupHeight = 48.0;
 const double kV2VolumePopupRadius = 14.0;
 const double kV2VolumePopupSliderWidth = 120.0;
 const double kV2VolumePopupPercentWidth = 36.0;
-const double kV2VolumeGlassAlpha = 0.66;
 const double kV2VolumeHudWidth = 200.0;
 const double kV2VolumeHudHeight = 56.0;
 const double kV2VolumeHudRadius = 16.0;
 const double kV2VolumeHudBarWidth = 88.0;
-const double kV2VolumeHudBarHeight = 4.0;
+const double kV2VolumeHudBarHeight = V2ComponentTokens.sliderHorizontalTrack;
 
 /// Glass volume popup anchored above the player bar volume button
 /// (`Volume.dc.html`: `232 × 48`, radius `14`, mute button, `120 px` slider,
@@ -63,7 +62,7 @@ class V2VolumePopup extends StatelessWidget {
           width: kV2VolumePopupWidth,
           height: kV2VolumePopupHeight,
           borderRadius: kV2VolumePopupRadius,
-          glassFillAlpha: kV2VolumeGlassAlpha,
+          glassTier: V2GlassTier.soft,
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: V2Space.s3,
           ),
@@ -89,6 +88,8 @@ class V2VolumePopup extends StatelessWidget {
                   max: 1.0,
                   forceLtr: true,
                   alwaysShowThumb: true,
+                  thumbDiameter: V2ComponentTokens.sliderHorizontalThumbVolume,
+                  useVolumeTrackFill: true,
                   semanticLabel: context.t('common.volume'),
                   onChanged: controller.setVolume,
                 ),
@@ -157,7 +158,7 @@ class V2VolumeHud extends StatelessWidget {
             width: kV2VolumeHudWidth,
             height: kV2VolumeHudHeight,
             borderRadius: kV2VolumeHudRadius,
-            glassFillAlpha: kV2VolumeGlassAlpha,
+            glassTier: V2GlassTier.soft,
             padding: const EdgeInsetsDirectional.symmetric(
               horizontal: V2Space.s4,
             ),
@@ -167,7 +168,7 @@ class V2VolumeHud extends StatelessWidget {
                 Icon(
                   V2VolumePopup.iconForVolume(controller.volume),
                   size: 18.0,
-                  color: tokens.textPrimary,
+                  color: tokens.iconInactive,
                 ),
                 const SizedBox(width: V2Space.s3),
                 Expanded(
@@ -176,11 +177,13 @@ class V2VolumeHud extends StatelessWidget {
                     child: SizedBox(
                       height: kV2VolumeHudBarHeight,
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(2.0),
+                        borderRadius: BorderRadius.circular(
+                          V2ComponentTokens.progressRadius,
+                        ),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            ColoredBox(color: tokens.borderDefault),
+                            ColoredBox(color: tokens.sliderVolumeTrackFill),
                             FractionallySizedBox(
                               alignment: AlignmentDirectional.centerStart,
                               widthFactor: controller.volume.clamp(0.0, 1.0),

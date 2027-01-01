@@ -234,7 +234,9 @@ class _V2ArtworkState extends State<V2Artwork> {
   Widget _buildPlaceholder(V2ThemeTokens tokens) {
     final bgColor = V2PlaceholderPalette.colorForName(widget.name);
     final initials = V2PlaceholderPalette.extractInitials(widget.name);
-    final fontSize = (widget.size * 0.38).clamp(11.0, 96.0);
+    final fontSize = (widget.size *
+            V2ComponentTokens.placeholderArtInitialsSizeFraction)
+        .clamp(11.0, 96.0);
 
     return ColoredBox(
       color: bgColor,
@@ -247,9 +249,9 @@ class _V2ArtworkState extends State<V2Artwork> {
                 style: tokens.typography.display.copyWith(
                   fontSize: fontSize,
                   height: 1.0,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: V2ComponentTokens.placeholderArtWeight,
                   letterSpacing: tokens.typography.uppercaseOverline
-                      ? fontSize * 0.02
+                      ? fontSize * V2ComponentTokens.placeholderArtTrackingEm
                       : 0.0,
                   color: V2PlaceholderPalette.initialsInk,
                 ),

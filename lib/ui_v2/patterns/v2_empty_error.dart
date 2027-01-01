@@ -71,6 +71,12 @@ class V2Banner extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = V2ThemeTokens.of(context);
     final (iconData, toneColor) = _resolveToneVisual(tone, tokens);
+    final ringColor = switch (tone) {
+      V2Tone.info => tokens.borderStrong,
+      V2Tone.success => tokens.successRing,
+      V2Tone.warning => tokens.warningRing,
+      V2Tone.danger => tokens.dangerBorder,
+    };
 
     return Semantics(
       container: true,
@@ -78,10 +84,10 @@ class V2Banner extends StatelessWidget {
       child: V2Surface(
         kind: V2SurfaceKind.matte,
         elevation: V2SurfaceElevation.e2,
-        height: 48.0,
+        height: V2SystemUi.bannerHeight,
         borderRadius: V2Radius.coverGrid,
         backgroundColor: tokens.surface2,
-        borderColor: toneColor.withValues(alpha: 0.30),
+        borderColor: ringColor,
         borderWidth: 1.0,
         padding: EdgeInsetsDirectional.fromSTEB(
           V2Space.s4,
@@ -327,10 +333,10 @@ class V2ErrorState extends StatelessWidget {
             vertical: V2Space.s3,
           ),
           decoration: BoxDecoration(
-            color: tokens.danger.withValues(alpha: 0.10),
+            color: tokens.dangerInlineFill,
             borderRadius: BorderRadius.circular(V2Radius.coverGrid),
             border: Border.all(
-              color: tokens.danger.withValues(alpha: 0.30),
+              color: tokens.dangerBorder,
               width: 1.0,
             ),
           ),
@@ -389,10 +395,10 @@ class V2ErrorState extends StatelessWidget {
                 width: tileSize,
                 height: tileSize,
                 decoration: BoxDecoration(
-                  color: tokens.danger.withValues(alpha: 0.14),
+                  color: tokens.dangerTileFill,
                   borderRadius: BorderRadius.circular(tileRadius),
                   border: Border.all(
-                    color: tokens.danger.withValues(alpha: 0.30),
+                    color: tokens.dangerBorder,
                     width: 1.0,
                   ),
                 ),
@@ -511,7 +517,7 @@ class _V2SkeletonBlockState extends State<V2SkeletonBlock>
     } else {
       _controller ??= AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 1400),
+        duration: V2ComponentTokens.skeletonShimmerDuration,
       )..repeat();
     }
   }
@@ -525,7 +531,6 @@ class _V2SkeletonBlockState extends State<V2SkeletonBlock>
   @override
   Widget build(BuildContext context) {
     final tokens = V2ThemeTokens.of(context);
-    final baseTint = tokens.textPrimary;
     final radius = BorderRadius.circular(widget.borderRadius);
 
     if (_reduceMotion || _controller == null) {
@@ -533,7 +538,7 @@ class _V2SkeletonBlockState extends State<V2SkeletonBlock>
         width: widget.width,
         height: widget.height,
         decoration: BoxDecoration(
-          color: baseTint.withValues(alpha: 0.07),
+          color: tokens.skeletonReducedStatic,
           borderRadius: radius,
         ),
       );
@@ -554,11 +559,11 @@ class _V2SkeletonBlockState extends State<V2SkeletonBlock>
               begin: Alignment(shift - 0.6, -0.15),
               end: Alignment(shift + 0.6, 0.15),
               colors: [
-                baseTint.withValues(alpha: 0.05),
-                baseTint.withValues(alpha: 0.10),
-                baseTint.withValues(alpha: 0.05),
+                tokens.skeletonBase,
+                tokens.skeletonHighlight,
+                tokens.skeletonBase,
               ],
-              stops: const [0.2, 0.4, 0.6],
+              stops: V2ComponentTokens.skeletonStops,
             ),
           ),
         );

@@ -339,6 +339,7 @@ void main() {
     test('source files stay under 1000 lines with no raw Color literals or LogicalKeyboardKey', () {
       for (final path in const [
         'lib/ui_v2/components/v2_inputs.dart',
+        'lib/ui_v2/components/v2_toggles.dart',
         'lib/ui_v2/components/v2_inputs_range_and_select.dart',
       ]) {
         final src = File(path).readAsStringSync();

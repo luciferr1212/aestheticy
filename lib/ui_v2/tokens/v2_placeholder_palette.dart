@@ -1,22 +1,15 @@
 import 'dart:ui' show Color;
 
-/// Fixed 8-colour flat muted placeholder palette from
-/// `docs/design/specs/stage6-03-library-spec.md` §2 and `Artist.dc.html`.
+import 'generated/v2_tokens.g.dart';
+
+/// Fixed 8-colour flat muted placeholder palette sourced from
+/// `component.placeholderArt` in `aestheticy-tokens.json`.
 abstract final class V2PlaceholderPalette {
   /// Eight calm muted tile colours indexed deterministically by name hash.
-  static const List<Color> tiles = <Color>[
-    Color(0xFF5C6B7A),
-    Color(0xFF6B7F6A),
-    Color(0xFF8A6A5C),
-    Color(0xFF735F78),
-    Color(0xFF8A7650),
-    Color(0xFF4F7473),
-    Color(0xFF85646B),
-    Color(0xFF78726A),
-  ];
+  static const List<Color> tiles = V2ComponentTokens.placeholderArtColors;
 
   /// Initials foreground colour (`rgba(255, 255, 255, 0.82)` from `Artist.dc.html`).
-  static const Color initialsInk = Color(0xD1FFFFFF);
+  static const Color initialsInk = V2ComponentTokens.placeholderArtInitialsInk;
 
   /// Computes the deterministic palette index for [name]:
   /// `h = 0; for each UTF-16 unit c: h = (h * 31 + c) mod 2^32; index = h mod 8`.

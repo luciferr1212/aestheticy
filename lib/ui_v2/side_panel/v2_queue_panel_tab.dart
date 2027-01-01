@@ -312,7 +312,7 @@ class _V2NowPlayingQueueRow extends StatelessWidget {
       height: V2QueuePanelTab._nowPlayingRowHeight,
       padding: const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s2),
       decoration: BoxDecoration(
-        color: tokens.accentSubtle,
+        color: tokens.tintNowPlayingRow,
         borderRadius: BorderRadius.circular(V2Radius.control),
       ),
       child: Row(
@@ -425,7 +425,9 @@ class _V2CompactQueueRowState extends State<_V2CompactQueueRow> {
                           size: 16.0,
                           color: _hovered
                               ? tokens.textSecondary
-                              : tokens.textTertiary.withValues(alpha: 0.45),
+                              : tokens.textTertiary.withValues(
+                                  alpha: V2ComponentTokens.unavailableOpacity,
+                                ),
                         ),
                       ),
                     ),

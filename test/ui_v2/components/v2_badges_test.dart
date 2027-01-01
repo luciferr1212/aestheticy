@@ -55,8 +55,10 @@ void main() {
       );
       expect(container.constraints?.maxHeight, equals(20.0));
       final dec = container.decoration! as BoxDecoration;
-      expect(dec.color, equals(tokens.stateSelected));
+      expect(dec.color, equals(tokens.badgeNeutralFill));
       expect(dec.borderRadius, equals(BorderRadius.circular(5.0)));
+      final text = tester.widget<Text>(find.text('FLAC'));
+      expect(text.style!.color, equals(tokens.badgeNeutralText));
     });
 
     testWidgets('stopAfter badge renders sand text on sand 14% fill and 30% sand ring', (
@@ -78,11 +80,11 @@ void main() {
 
       final container = tester.widget<Container>(find.byType(Container));
       final dec = container.decoration! as BoxDecoration;
-      expect(dec.color, equals(tokens.accentSubtle));
+      expect(dec.color, equals(tokens.tintStopAfterFill));
       expect(dec.color!.a, closeTo(0.14, 0.01));
       expect(dec.borderRadius, equals(BorderRadius.circular(5.0)));
       final border = dec.border! as Border;
-      expect(border.top.color, equals(tokens.accent.withValues(alpha: 0.30)));
+      expect(border.top.color, equals(tokens.tintStopAfterRing));
 
       final text = tester.widget<Text>(find.text('STOP AFTER'));
       expect(text.style!.color, equals(tokens.accentText));

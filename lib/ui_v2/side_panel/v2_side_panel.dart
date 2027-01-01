@@ -88,7 +88,7 @@ class V2SidePanel extends StatelessWidget {
     final tokens = V2ThemeTokens.of(context);
     final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
     final openDuration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 320);
+        reduceMotion ? Duration.zero : V2ComponentTokens.panelSlideDuration;
 
     return ListenableBuilder(
       listenable: shellController,

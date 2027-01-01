@@ -28,7 +28,7 @@ const double kV2SidebarCompactDividerMarginV = 10.0;
 const double kV2SidebarSectionTopPadding = V2Space.s4;
 const double kV2SidebarSectionBottomPadding = 6.0;
 const double kV2SidebarFocusRingWidth = 2.0;
-const double kV2SidebarDisabledOpacity = 0.45;
+const double kV2SidebarDisabledOpacity = V2ComponentTokens.unavailableOpacity;
 const double kV2SidebarCountHorizontalPadding = 6.0;
 const double kV2SidebarCountVerticalPadding = 2.0;
 
@@ -501,7 +501,7 @@ class _V2SidebarItemState extends State<_V2SidebarItem> {
     } else if (_pressed) {
       fillColor = tokens.statePressed;
     } else if (widget.isSelected) {
-      fillColor = tokens.accentSubtle;
+      fillColor = tokens.tintNavItemActive;
     } else if (_hovered || _focused) {
       fillColor = tokens.stateHover;
     } else {
@@ -520,8 +520,8 @@ class _V2SidebarItemState extends State<_V2SidebarItem> {
       iconColor = tokens.textPrimary;
       textColor = tokens.textPrimary;
     } else {
-      iconColor = tokens.textSecondary;
-      textColor = tokens.textSecondary;
+      iconColor = tokens.iconInactive;
+      textColor = tokens.iconInactive;
     }
 
     final double targetScale;

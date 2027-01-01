@@ -187,7 +187,7 @@ void main() {
     expect(find.text('Rule row'), findsOneWidget);
     expect(
       tester.getSize(find.byType(V2ModalSheetChrome)).width,
-      closeTo(V2SystemUi.searchWidth, 0.5),
+      closeTo(V2SystemUi.modalSheetWidth, 0.5),
     );
 
     await tester.tap(find.byType(V2Button));

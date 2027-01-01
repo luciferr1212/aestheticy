@@ -51,15 +51,6 @@ class V2SearchOverlay extends StatefulWidget {
     this.shortcutRegistry,
   });
 
-  static const double _panelRadius = V2Layout.sidebarCollapsedPanelRadius;
-  static const double _panelGlassAlpha = 0.78;
-  static const double _fieldRowHeight = 60.0;
-  static const double _footerHeight = 44.0;
-  static const double _resultRowHeight = 48.0;
-  static const double _coverSize = 36.0;
-  static const double _topOffset = 96.0;
-  static const double _maxPanelHeight = 540.0;
-
   @override
   State<V2SearchOverlay> createState() => _V2SearchOverlayState();
 }
@@ -207,7 +198,7 @@ class _V2SearchOverlayState extends State<V2SearchOverlay> {
   Widget build(BuildContext context) {
     final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
     final animDuration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 160);
+        reduceMotion ? Duration.zero : V2ComponentTokens.overlayDuration;
 
     return ListenableBuilder(
       listenable: widget.shellController,
@@ -249,9 +240,9 @@ class _V2SearchOverlayState extends State<V2SearchOverlay> {
           );
           final topOffset = maxH < 680.0
               ? math.max(V2Space.s4, maxH * 0.08)
-              : V2SearchOverlay._topOffset;
+              : V2SystemUi.searchTop;
           final maxPanelH = math.min(
-            V2SearchOverlay._maxPanelHeight,
+            V2SystemUi.searchMaxHeight,
             math.max(240.0, maxH - topOffset - V2Space.s6),
           );
 
@@ -289,8 +280,8 @@ class _V2SearchOverlayState extends State<V2SearchOverlay> {
                         key: const Key('v2_search_panel_surface'),
                         kind: V2SurfaceKind.glass,
                         elevation: V2SurfaceElevation.e4,
-                        borderRadius: V2SearchOverlay._panelRadius,
-                        glassFillAlpha: V2SearchOverlay._panelGlassAlpha,
+                        borderRadius: V2SystemUi.searchRadius,
+                        glassTier: V2GlassTier.floating,
                         child: ListenableBuilder(
                           listenable: widget.controller,
                           builder: (context, _) {
@@ -325,7 +316,7 @@ class _V2SearchOverlayState extends State<V2SearchOverlay> {
     final total = widget.controller.totalCount;
 
     return Container(
-      height: V2SearchOverlay._fieldRowHeight,
+      height: V2SystemUi.searchInputHeight,
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 18.0),
       decoration: BoxDecoration(
         border: Border(
@@ -620,7 +611,7 @@ class _V2SearchOverlayState extends State<V2SearchOverlay> {
 
   Widget _buildFooter(BuildContext context, V2ThemeTokens tokens) {
     return Container(
-      height: V2SearchOverlay._footerHeight,
+      height: V2SystemUi.searchFooterHeight,
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 18.0),
       decoration: BoxDecoration(
         border: Border(
@@ -696,7 +687,7 @@ class _V2SearchResultRow extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Container(
-            height: V2SearchOverlay._resultRowHeight,
+            height: V2SystemUi.searchRowHeight,
             padding: const EdgeInsetsDirectional.symmetric(horizontal: 10.0),
             decoration: BoxDecoration(
               color: isSelected ? tokens.stateSelected : null,
@@ -710,8 +701,9 @@ class _V2SearchResultRow extends StatelessWidget {
                 V2Artwork(
                   coverKey: coverKey,
                   name: title,
-                  size: V2SearchOverlay._coverSize,
+                  size: V2SystemUi.searchCoverSize,
                   radiusPreset: V2ArtworkRadius.row,
+                  customRadius: V2SystemUi.searchCoverRadius,
                 ),
                 const SizedBox(width: 14.0),
                 Expanded(
@@ -823,7 +815,7 @@ class _V2SearchSkeleton extends StatelessWidget {
           for (var i = 0; i < 4; i++) ...[
             if (i > 0) const SizedBox(height: V2Space.s2),
             Container(
-              height: V2SearchOverlay._resultRowHeight,
+              height: V2SystemUi.searchRowHeight,
               decoration: BoxDecoration(
                 color: tokens.surface2,
                 borderRadius: BorderRadius.circular(V2Radius.controlLarge),

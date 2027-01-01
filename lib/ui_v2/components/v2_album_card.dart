@@ -179,7 +179,10 @@ class _V2AlbumCardState extends State<V2AlbumCard> {
           );
 
           if (widget.unavailable) {
-            art = Opacity(opacity: 0.45, child: art);
+            art = Opacity(
+              opacity: V2ComponentTokens.unavailableOpacity,
+              child: art,
+            );
           }
 
           return Container(
@@ -213,7 +216,7 @@ class _V2AlbumCardState extends State<V2AlbumCard> {
                               end: Alignment.topCenter,
                               stops: const [0.0, 0.55],
                               colors: [
-                                tokens.stateScrim,
+                                tokens.badgeCoverScrim,
                                 tokens.ground.withValues(alpha: 0.0),
                               ],
                             ),
@@ -496,11 +499,11 @@ class _V2AlbumListRowState extends State<V2AlbumListRow> {
     Color? borderColor;
     double borderWidth = 0.0;
     if (widget.selected) {
-      bg = tokens.accentSubtle;
-      borderColor = tokens.accent.withValues(alpha: 0.28);
+      bg = tokens.tintSelectedRow;
+      borderColor = tokens.tintSelectedRowRing;
       borderWidth = 1.0;
     } else if (widget.isNowPlaying) {
-      bg = tokens.accentSubtle;
+      bg = tokens.tintNowPlayingRow;
     } else if (_hovered || _focused) {
       bg = tokens.stateHover;
     } else {

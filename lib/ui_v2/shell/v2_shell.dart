@@ -31,11 +31,8 @@ const double kV2ShellFloorFadeHeight = 56.0;
 /// Top padding inside the main content region (`Home.dc.html`: `padding-top: 20px`).
 const double kV2ShellContentTopPadding = V2Space.s5;
 
-/// Minimum recommended desktop window dimensions from design tokens.
-const Size kV2ShellWindowMinSize = Size(
-  V2Layout.windowMinWidth,
-  V2Layout.windowMinHeight,
-);
+/// Minimum desktop window dimensions for the UI v2 shell (`1000 × 600`).
+const Size kV2ShellWindowMinSize = Size(1000.0, 600.0);
 
 /// Controller-driven UI v2 desktop application shell.
 ///

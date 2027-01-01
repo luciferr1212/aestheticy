@@ -178,7 +178,7 @@ void main() {
         ),
       );
       final seventhColor = (seventhFill.decoration as BoxDecoration).color!;
-      expect(seventhColor.a, closeTo(tokens.glassLight.fill.a, 0.01));
+      expect(seventhColor.a, closeTo(tokens.glassQualityLight.fill.a, 0.01));
 
       // Every glass surface keeps a 1 px top specular edge painter and static shadows.
       expect(

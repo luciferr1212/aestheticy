@@ -40,6 +40,14 @@ class V2Slider extends StatefulWidget {
   /// Keeps the thumb visible and uses accent fill even at rest (e.g. Audio Lab).
   final bool alwaysShowThumb;
 
+  /// Optional circular thumb diameter (defaults to
+  /// `V2ComponentTokens.sliderHorizontalThumbComponents`).
+  final double thumbDiameter;
+
+  /// Whether to use the higher-contrast volume slider track fill
+  /// (`tokens.sliderVolumeTrackFill`) instead of `tokens.sliderTrackFill`.
+  final bool useVolumeTrackFill;
+
   /// Optional external focus node.
   final FocusNode? focusNode;
 
@@ -58,6 +66,8 @@ class V2Slider extends StatefulWidget {
     this.onChangeEnd,
     this.forceLtr = false,
     this.alwaysShowThumb = false,
+    this.thumbDiameter = V2ComponentTokens.sliderHorizontalThumbComponents,
+    this.useVolumeTrackFill = false,
     this.focusNode,
     this.semanticLabel,
   }) : assert(max > min);
@@ -145,7 +155,9 @@ class _V2SliderState extends State<V2Slider> {
         !widget.forceLtr && Directionality.of(context) == TextDirection.rtl;
     final active = isEnabled && (_hovered || _dragging || _focused);
     final showThumb = active || widget.alwaysShowThumb;
-    final trackHeight = active ? 6.0 : 4.0;
+    final trackHeight = active
+        ? V2ComponentTokens.sliderHorizontalTrackHover
+        : V2ComponentTokens.sliderHorizontalTrack;
     final activeColor =
         (active || widget.alwaysShowThumb) ? tokens.accent : tokens.textPrimary;
 
@@ -226,9 +238,12 @@ class _V2SliderState extends State<V2Slider> {
                       fraction: _normalized,
                       mirrorRtl: mirrorRtl,
                       trackHeight: trackHeight,
-                      trackColor: tokens.borderDefault,
+                      trackColor: widget.useVolumeTrackFill
+                          ? tokens.sliderVolumeTrackFill
+                          : tokens.sliderTrackFill,
                       activeColor: activeColor,
                       showThumb: showThumb,
+                      thumbRadius: widget.thumbDiameter * 0.5,
                       thumbColor: tokens.textPrimary,
                       thumbShadowColor: tokens.elevation1.shadows.isNotEmpty
                           ? tokens.elevation1.shadows.first.color
@@ -248,7 +263,10 @@ class _V2SliderState extends State<V2Slider> {
     );
 
     if (!isEnabled) {
-      slider = Opacity(opacity: 0.40, child: slider);
+      slider = Opacity(
+        opacity: V2ComponentTokens.disabledOpacity,
+        child: slider,
+      );
     }
 
     final pct = (_normalized * 100).round();
@@ -290,6 +308,9 @@ class V2SliderPainter extends CustomPainter {
   /// Whether the circular thumb is painted.
   final bool showThumb;
 
+  /// Circular thumb radius in logical pixels.
+  final double thumbRadius;
+
   /// Thumb fill colour.
   final Color thumbColor;
 
@@ -313,6 +334,7 @@ class V2SliderPainter extends CustomPainter {
     required this.trackColor,
     required this.activeColor,
     required this.showThumb,
+    this.thumbRadius = V2ComponentTokens.sliderHorizontalThumbComponents * 0.5,
     required this.thumbColor,
     required this.thumbShadowColor,
     required this.showKeyboardFocusRing,
@@ -353,12 +375,11 @@ class V2SliderPainter extends CustomPainter {
     }
 
     final thumbX = (mirrorRtl ? size.width - fillWidth : fillWidth)
-        .clamp(6.0, math.max(6.0, size.width - 6.0))
+        .clamp(thumbRadius, math.max(thumbRadius, size.width - thumbRadius))
         .toDouble();
     final thumbCenter = Offset(thumbX, centerY);
 
     if (showThumb) {
-      const thumbRadius = 6.0;
       canvas.drawCircle(
         thumbCenter.translate(0.0, 1.0),
         thumbRadius,
@@ -399,6 +420,7 @@ class V2SliderPainter extends CustomPainter {
         trackColor != oldDelegate.trackColor ||
         activeColor != oldDelegate.activeColor ||
         showThumb != oldDelegate.showThumb ||
+        thumbRadius != oldDelegate.thumbRadius ||
         thumbColor != oldDelegate.thumbColor ||
         showKeyboardFocusRing != oldDelegate.showKeyboardFocusRing;
   }
@@ -662,7 +684,10 @@ class _V2DropdownState<T> extends State<V2Dropdown<T>> {
     );
 
     if (!isEnabled) {
-      interactive = Opacity(opacity: 0.40, child: interactive);
+      interactive = Opacity(
+        opacity: V2ComponentTokens.disabledOpacity,
+        child: interactive,
+      );
     }
 
     return Semantics(
@@ -708,7 +733,7 @@ class _V2DropdownState<T> extends State<V2Dropdown<T>> {
               kind: V2SurfaceKind.glass,
               elevation: V2SurfaceElevation.e4,
               borderRadius: V2SystemUi.contextMenuRadius,
-              glassFillAlpha: 0.66,
+              glassTier: V2GlassTier.soft,
               width: _triggerWidth,
               padding: const EdgeInsets.all(6.0),
               child: Column(

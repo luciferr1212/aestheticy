@@ -83,12 +83,35 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
   final Color textDisabled;
   final Color textOnAccent;
 
+  // Icons & badges
+  final Color iconInactive;
+  final Color badgeNeutralText;
+  final Color badgeNeutralFill;
+  final Color badgeNeutralRing;
+  final Color badgeCoverScrim;
+
   // Accent
   final Color accent;
   final Color accentHover;
   final Color accentPressed;
   final Color accentSubtle;
   final Color accentText;
+
+  // Accent tints & rings
+  final Color tintNowPlayingRow;
+  final Color tintSelectedRow;
+  final Color tintSelectedRowRing;
+  final Color tintSelectedRowMulti;
+  final Color tintNavItemActive;
+  final Color tintSettingsTabActive;
+  final Color tintStopAfterFill;
+  final Color tintStopAfterRing;
+  final Color tintChipSelectedFill;
+  final Color tintChipSelectedRing;
+  final Color tintChipSelectedFilterFill;
+  final Color tintChipSelectedFilterRing;
+  final Color tintChipPressedFill;
+  final Color tintChipPressedRing;
 
   // State overlays
   final Color stateHover;
@@ -97,10 +120,34 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
   final Color stateFocusRing;
   final Color stateScrim;
 
-  // Status
+  // Status & danger roles
   final Color danger;
+  final Color dangerSubtleFill;
+  final Color dangerTileFill;
+  final Color dangerInlineFill;
+  final Color dangerBorder;
+
+  /// derived
+  final Color dangerClosePressed;
   final Color success;
+  final Color successFill;
+  final Color successRing;
   final Color warning;
+  final Color warningFill;
+  final Color warningRing;
+
+  // Skeleton, progress & form control tints
+  final Color skeletonBase;
+  final Color skeletonHighlight;
+
+  /// derived
+  final Color skeletonReducedStatic;
+  final Color progressTrack;
+  final Color sliderTrackFill;
+  final Color sliderVolumeTrackFill;
+  final Color checkboxUncheckedRing;
+  final Color switchOffRing;
+  final Color switchOffThumb;
 
   // Elevation
   final V2ElevationLevel elevation0;
@@ -112,8 +159,13 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
 
   // Glass
   final V2GlassSpec glassFull;
-  final V2GlassSpec glassLight;
+
+  /// derived
+  final V2GlassSpec glassQualityLight;
   final V2GlassSpec glassOff;
+  final V2GlassTierSpec glassTierSoft;
+  final V2GlassTierSpec glassTierFloating;
+  final V2GlassTierSpec glassTierSheet;
 
   // Motion
   final Duration durationMicro;
@@ -155,19 +207,56 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
     required this.textTertiary,
     required this.textDisabled,
     required this.textOnAccent,
+    required this.iconInactive,
+    required this.badgeNeutralText,
+    required this.badgeNeutralFill,
+    required this.badgeNeutralRing,
+    required this.badgeCoverScrim,
     required this.accent,
     required this.accentHover,
     required this.accentPressed,
     required this.accentSubtle,
     required this.accentText,
+    required this.tintNowPlayingRow,
+    required this.tintSelectedRow,
+    required this.tintSelectedRowRing,
+    required this.tintSelectedRowMulti,
+    required this.tintNavItemActive,
+    required this.tintSettingsTabActive,
+    required this.tintStopAfterFill,
+    required this.tintStopAfterRing,
+    required this.tintChipSelectedFill,
+    required this.tintChipSelectedRing,
+    required this.tintChipSelectedFilterFill,
+    required this.tintChipSelectedFilterRing,
+    required this.tintChipPressedFill,
+    required this.tintChipPressedRing,
     required this.stateHover,
     required this.statePressed,
     required this.stateSelected,
     required this.stateFocusRing,
     required this.stateScrim,
     required this.danger,
+    required this.dangerSubtleFill,
+    required this.dangerTileFill,
+    required this.dangerInlineFill,
+    required this.dangerBorder,
+    required this.dangerClosePressed,
     required this.success,
+    required this.successFill,
+    required this.successRing,
     required this.warning,
+    required this.warningFill,
+    required this.warningRing,
+    required this.skeletonBase,
+    required this.skeletonHighlight,
+    required this.skeletonReducedStatic,
+    required this.progressTrack,
+    required this.sliderTrackFill,
+    required this.sliderVolumeTrackFill,
+    required this.checkboxUncheckedRing,
+    required this.switchOffRing,
+    required this.switchOffThumb,
     required this.elevation0,
     required this.elevation1,
     required this.elevation2,
@@ -175,8 +264,11 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
     required this.elevation4,
     required this.wellElevation,
     required this.glassFull,
-    required this.glassLight,
+    required this.glassQualityLight,
     required this.glassOff,
+    required this.glassTierSoft,
+    required this.glassTierFloating,
+    required this.glassTierSheet,
     required this.durationMicro,
     required this.durationStructural,
     required this.durationAtmospheric,
@@ -226,19 +318,56 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
     Color? textTertiary,
     Color? textDisabled,
     Color? textOnAccent,
+    Color? iconInactive,
+    Color? badgeNeutralText,
+    Color? badgeNeutralFill,
+    Color? badgeNeutralRing,
+    Color? badgeCoverScrim,
     Color? accent,
     Color? accentHover,
     Color? accentPressed,
     Color? accentSubtle,
     Color? accentText,
+    Color? tintNowPlayingRow,
+    Color? tintSelectedRow,
+    Color? tintSelectedRowRing,
+    Color? tintSelectedRowMulti,
+    Color? tintNavItemActive,
+    Color? tintSettingsTabActive,
+    Color? tintStopAfterFill,
+    Color? tintStopAfterRing,
+    Color? tintChipSelectedFill,
+    Color? tintChipSelectedRing,
+    Color? tintChipSelectedFilterFill,
+    Color? tintChipSelectedFilterRing,
+    Color? tintChipPressedFill,
+    Color? tintChipPressedRing,
     Color? stateHover,
     Color? statePressed,
     Color? stateSelected,
     Color? stateFocusRing,
     Color? stateScrim,
     Color? danger,
+    Color? dangerSubtleFill,
+    Color? dangerTileFill,
+    Color? dangerInlineFill,
+    Color? dangerBorder,
+    Color? dangerClosePressed,
     Color? success,
+    Color? successFill,
+    Color? successRing,
     Color? warning,
+    Color? warningFill,
+    Color? warningRing,
+    Color? skeletonBase,
+    Color? skeletonHighlight,
+    Color? skeletonReducedStatic,
+    Color? progressTrack,
+    Color? sliderTrackFill,
+    Color? sliderVolumeTrackFill,
+    Color? checkboxUncheckedRing,
+    Color? switchOffRing,
+    Color? switchOffThumb,
     V2ElevationLevel? elevation0,
     V2ElevationLevel? elevation1,
     V2ElevationLevel? elevation2,
@@ -246,8 +375,11 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
     V2ElevationLevel? elevation4,
     V2WellSpec? wellElevation,
     V2GlassSpec? glassFull,
-    V2GlassSpec? glassLight,
+    V2GlassSpec? glassQualityLight,
     V2GlassSpec? glassOff,
+    V2GlassTierSpec? glassTierSoft,
+    V2GlassTierSpec? glassTierFloating,
+    V2GlassTierSpec? glassTierSheet,
     Duration? durationMicro,
     Duration? durationStructural,
     Duration? durationAtmospheric,
@@ -284,19 +416,62 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
       textTertiary: textTertiary ?? this.textTertiary,
       textDisabled: textDisabled ?? this.textDisabled,
       textOnAccent: textOnAccent ?? this.textOnAccent,
+      iconInactive: iconInactive ?? this.iconInactive,
+      badgeNeutralText: badgeNeutralText ?? this.badgeNeutralText,
+      badgeNeutralFill: badgeNeutralFill ?? this.badgeNeutralFill,
+      badgeNeutralRing: badgeNeutralRing ?? this.badgeNeutralRing,
+      badgeCoverScrim: badgeCoverScrim ?? this.badgeCoverScrim,
       accent: accent ?? this.accent,
       accentHover: accentHover ?? this.accentHover,
       accentPressed: accentPressed ?? this.accentPressed,
       accentSubtle: accentSubtle ?? this.accentSubtle,
       accentText: accentText ?? this.accentText,
+      tintNowPlayingRow: tintNowPlayingRow ?? this.tintNowPlayingRow,
+      tintSelectedRow: tintSelectedRow ?? this.tintSelectedRow,
+      tintSelectedRowRing: tintSelectedRowRing ?? this.tintSelectedRowRing,
+      tintSelectedRowMulti: tintSelectedRowMulti ?? this.tintSelectedRowMulti,
+      tintNavItemActive: tintNavItemActive ?? this.tintNavItemActive,
+      tintSettingsTabActive:
+          tintSettingsTabActive ?? this.tintSettingsTabActive,
+      tintStopAfterFill: tintStopAfterFill ?? this.tintStopAfterFill,
+      tintStopAfterRing: tintStopAfterRing ?? this.tintStopAfterRing,
+      tintChipSelectedFill: tintChipSelectedFill ?? this.tintChipSelectedFill,
+      tintChipSelectedRing: tintChipSelectedRing ?? this.tintChipSelectedRing,
+      tintChipSelectedFilterFill:
+          tintChipSelectedFilterFill ?? this.tintChipSelectedFilterFill,
+      tintChipSelectedFilterRing:
+          tintChipSelectedFilterRing ?? this.tintChipSelectedFilterRing,
+      tintChipPressedFill: tintChipPressedFill ?? this.tintChipPressedFill,
+      tintChipPressedRing: tintChipPressedRing ?? this.tintChipPressedRing,
       stateHover: stateHover ?? this.stateHover,
       statePressed: statePressed ?? this.statePressed,
       stateSelected: stateSelected ?? this.stateSelected,
       stateFocusRing: stateFocusRing ?? this.stateFocusRing,
       stateScrim: stateScrim ?? this.stateScrim,
       danger: danger ?? this.danger,
+      dangerSubtleFill: dangerSubtleFill ?? this.dangerSubtleFill,
+      dangerTileFill: dangerTileFill ?? this.dangerTileFill,
+      dangerInlineFill: dangerInlineFill ?? this.dangerInlineFill,
+      dangerBorder: dangerBorder ?? this.dangerBorder,
+      dangerClosePressed: dangerClosePressed ?? this.dangerClosePressed,
       success: success ?? this.success,
+      successFill: successFill ?? this.successFill,
+      successRing: successRing ?? this.successRing,
       warning: warning ?? this.warning,
+      warningFill: warningFill ?? this.warningFill,
+      warningRing: warningRing ?? this.warningRing,
+      skeletonBase: skeletonBase ?? this.skeletonBase,
+      skeletonHighlight: skeletonHighlight ?? this.skeletonHighlight,
+      skeletonReducedStatic:
+          skeletonReducedStatic ?? this.skeletonReducedStatic,
+      progressTrack: progressTrack ?? this.progressTrack,
+      sliderTrackFill: sliderTrackFill ?? this.sliderTrackFill,
+      sliderVolumeTrackFill:
+          sliderVolumeTrackFill ?? this.sliderVolumeTrackFill,
+      checkboxUncheckedRing:
+          checkboxUncheckedRing ?? this.checkboxUncheckedRing,
+      switchOffRing: switchOffRing ?? this.switchOffRing,
+      switchOffThumb: switchOffThumb ?? this.switchOffThumb,
       elevation0: elevation0 ?? this.elevation0,
       elevation1: elevation1 ?? this.elevation1,
       elevation2: elevation2 ?? this.elevation2,
@@ -304,8 +479,11 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
       elevation4: elevation4 ?? this.elevation4,
       wellElevation: wellElevation ?? this.wellElevation,
       glassFull: glassFull ?? this.glassFull,
-      glassLight: glassLight ?? this.glassLight,
+      glassQualityLight: glassQualityLight ?? this.glassQualityLight,
       glassOff: glassOff ?? this.glassOff,
+      glassTierSoft: glassTierSoft ?? this.glassTierSoft,
+      glassTierFloating: glassTierFloating ?? this.glassTierFloating,
+      glassTierSheet: glassTierSheet ?? this.glassTierSheet,
       durationMicro: durationMicro ?? this.durationMicro,
       durationStructural: durationStructural ?? this.durationStructural,
       durationAtmospheric: durationAtmospheric ?? this.durationAtmospheric,
@@ -350,19 +528,62 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
       textTertiary: c(textTertiary, other.textTertiary),
       textDisabled: c(textDisabled, other.textDisabled),
       textOnAccent: c(textOnAccent, other.textOnAccent),
+      iconInactive: c(iconInactive, other.iconInactive),
+      badgeNeutralText: c(badgeNeutralText, other.badgeNeutralText),
+      badgeNeutralFill: c(badgeNeutralFill, other.badgeNeutralFill),
+      badgeNeutralRing: c(badgeNeutralRing, other.badgeNeutralRing),
+      badgeCoverScrim: c(badgeCoverScrim, other.badgeCoverScrim),
       accent: c(accent, other.accent),
       accentHover: c(accentHover, other.accentHover),
       accentPressed: c(accentPressed, other.accentPressed),
       accentSubtle: c(accentSubtle, other.accentSubtle),
       accentText: c(accentText, other.accentText),
+      tintNowPlayingRow: c(tintNowPlayingRow, other.tintNowPlayingRow),
+      tintSelectedRow: c(tintSelectedRow, other.tintSelectedRow),
+      tintSelectedRowRing: c(tintSelectedRowRing, other.tintSelectedRowRing),
+      tintSelectedRowMulti: c(tintSelectedRowMulti, other.tintSelectedRowMulti),
+      tintNavItemActive: c(tintNavItemActive, other.tintNavItemActive),
+      tintSettingsTabActive:
+          c(tintSettingsTabActive, other.tintSettingsTabActive),
+      tintStopAfterFill: c(tintStopAfterFill, other.tintStopAfterFill),
+      tintStopAfterRing: c(tintStopAfterRing, other.tintStopAfterRing),
+      tintChipSelectedFill: c(tintChipSelectedFill, other.tintChipSelectedFill),
+      tintChipSelectedRing: c(tintChipSelectedRing, other.tintChipSelectedRing),
+      tintChipSelectedFilterFill:
+          c(tintChipSelectedFilterFill, other.tintChipSelectedFilterFill),
+      tintChipSelectedFilterRing:
+          c(tintChipSelectedFilterRing, other.tintChipSelectedFilterRing),
+      tintChipPressedFill: c(tintChipPressedFill, other.tintChipPressedFill),
+      tintChipPressedRing: c(tintChipPressedRing, other.tintChipPressedRing),
       stateHover: c(stateHover, other.stateHover),
       statePressed: c(statePressed, other.statePressed),
       stateSelected: c(stateSelected, other.stateSelected),
       stateFocusRing: c(stateFocusRing, other.stateFocusRing),
       stateScrim: c(stateScrim, other.stateScrim),
       danger: c(danger, other.danger),
+      dangerSubtleFill: c(dangerSubtleFill, other.dangerSubtleFill),
+      dangerTileFill: c(dangerTileFill, other.dangerTileFill),
+      dangerInlineFill: c(dangerInlineFill, other.dangerInlineFill),
+      dangerBorder: c(dangerBorder, other.dangerBorder),
+      dangerClosePressed: c(dangerClosePressed, other.dangerClosePressed),
       success: c(success, other.success),
+      successFill: c(successFill, other.successFill),
+      successRing: c(successRing, other.successRing),
       warning: c(warning, other.warning),
+      warningFill: c(warningFill, other.warningFill),
+      warningRing: c(warningRing, other.warningRing),
+      skeletonBase: c(skeletonBase, other.skeletonBase),
+      skeletonHighlight: c(skeletonHighlight, other.skeletonHighlight),
+      skeletonReducedStatic:
+          c(skeletonReducedStatic, other.skeletonReducedStatic),
+      progressTrack: c(progressTrack, other.progressTrack),
+      sliderTrackFill: c(sliderTrackFill, other.sliderTrackFill),
+      sliderVolumeTrackFill:
+          c(sliderVolumeTrackFill, other.sliderVolumeTrackFill),
+      checkboxUncheckedRing:
+          c(checkboxUncheckedRing, other.checkboxUncheckedRing),
+      switchOffRing: c(switchOffRing, other.switchOffRing),
+      switchOffThumb: c(switchOffThumb, other.switchOffThumb),
       elevation0: _lerpElevation(elevation0, other.elevation0, t),
       elevation1: _lerpElevation(elevation1, other.elevation1, t),
       elevation2: _lerpElevation(elevation2, other.elevation2, t),
@@ -370,8 +591,13 @@ class V2ThemeTokens extends ThemeExtension<V2ThemeTokens> {
       elevation4: _lerpElevation(elevation4, other.elevation4, t),
       wellElevation: _lerpWell(wellElevation, other.wellElevation, t),
       glassFull: _lerpGlass(glassFull, other.glassFull, t),
-      glassLight: _lerpGlass(glassLight, other.glassLight, t),
+      glassQualityLight:
+          _lerpGlass(glassQualityLight, other.glassQualityLight, t),
       glassOff: _lerpGlass(glassOff, other.glassOff, t),
+      glassTierSoft: _lerpGlassTier(glassTierSoft, other.glassTierSoft, t),
+      glassTierFloating:
+          _lerpGlassTier(glassTierFloating, other.glassTierFloating, t),
+      glassTierSheet: _lerpGlassTier(glassTierSheet, other.glassTierSheet, t),
       durationMicro: t < 0.5 ? durationMicro : other.durationMicro,
       durationStructural:
           t < 0.5 ? durationStructural : other.durationStructural,
@@ -430,6 +656,18 @@ V2GlassSpec _lerpGlass(V2GlassSpec a, V2GlassSpec b, double t) {
     specularTop: Color.lerp(a.specularTop, b.specularTop, t),
     insetBottom: Color.lerp(a.insetBottom, b.insetBottom, t),
     adaptive: t < 0.5 ? a.adaptive : b.adaptive,
+  );
+}
+
+V2GlassTierSpec _lerpGlassTier(
+  V2GlassTierSpec a,
+  V2GlassTierSpec b,
+  double t,
+) {
+  return V2GlassTierSpec(
+    alpha: lerpDouble(a.alpha, b.alpha, t)!,
+    border: Color.lerp(a.border, b.border, t)!,
+    specularTop: Color.lerp(a.specularTop, b.specularTop, t)!,
   );
 }
 
