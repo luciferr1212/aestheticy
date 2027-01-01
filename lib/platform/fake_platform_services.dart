@@ -197,6 +197,7 @@ class FakeWindowService implements WindowService {
   bool isAlwaysOnTopState = false;
   bool isResizableState = true;
   bool isMinimizedState = false;
+  Size? minimumSize;
   DisplaySizeProvider displaySizeProvider;
 
   /// Creates a [FakeWindowService] with optional geometry and display size provider.
@@ -295,6 +296,12 @@ class FakeWindowService implements WindowService {
   Future<void> setResizable(bool isResizable) async {
     calls.add('setResizable($isResizable)');
     isResizableState = isResizable;
+  }
+
+  @override
+  Future<void> setMinimumSize(Size size) async {
+    calls.add('setMinimumSize($size)');
+    minimumSize = size;
   }
 
   @override

@@ -367,7 +367,9 @@ AppSettings _appSettingsFromJson(Map<String, Object?>? json) {
   final sidePanelOpen = rawSidePanelOpen is bool ? rawSidePanelOpen : false;
 
   final rawSidePanelTab = json['sidePanelTab'];
-  final sidePanelTab = rawSidePanelTab == 'lyrics' ? 'lyrics' : 'queue';
+  final sidePanelTab = (rawSidePanelTab == 'lyrics' || rawSidePanelTab == 'eq')
+      ? rawSidePanelTab as String
+      : 'queue';
   final rawOpenFiles = json['openFilesBehavior'];
   final openFilesBehavior = rawOpenFiles == 'addToQueue'
       ? 'addToQueue'

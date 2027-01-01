@@ -11,6 +11,7 @@ import 'v2_button.dart';
 import 'v2_surface.dart';
 
 export 'v2_inputs_range_and_select.dart';
+export 'v2_vertical_slider.dart';
 
 /// Inline validation state for [V2TextField] (`PatternValidation.dc.html`).
 enum V2FieldValidationState {

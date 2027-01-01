@@ -1,0 +1,522 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../audio/audio_models.dart';
+import '../../audio/fake_audio_engine.dart';
+import '../../audio/playback_controller.dart';
+import '../../audio/playback_queue.dart';
+import '../../features/lyrics/lyrics_controller.dart';
+import '../../features/lyrics/lyrics_models.dart';
+import '../../features/lyrics/lyrics_offset_store.dart';
+import '../../features/lyrics/lyrics_repository.dart';
+import '../../features/player_bar/player_bar_controller.dart';
+import '../../features/search/quick_search_controller.dart';
+import '../../features/shell/shell_controller.dart';
+import '../../features/shell/shell_destination.dart';
+import '../../features/side_panel/eq_panel_controller.dart';
+import '../../features/side_panel/lyrics_panel_controller.dart';
+import '../../features/side_panel/queue_panel_controller.dart';
+import '../../features/window_chrome/fake_window_chrome.dart';
+import '../../library/library_repository.dart';
+import '../../library/models.dart';
+import '../../library/text_normalizer.dart';
+import '../../ui/audio_panels/eq_controller.dart';
+import '../../ui/audio_panels/eq_store.dart';
+import '../../ui/glass/glass_quality.dart';
+import '../../ui/glass/glass_scope.dart';
+import '../../ui/l10n/app_strings.dart';
+import '../../ui/settings/settings_store.dart';
+import '../components/v2_button.dart';
+import '../components/v2_inputs.dart';
+import '../components/v2_surface.dart';
+import '../player_bar/v2_player_bar.dart';
+import '../search/v2_search_overlay.dart';
+import '../shell/title_bar/v2_title_bar.dart';
+import '../shell/v2_shell.dart';
+import '../side_panel/v2_side_panel.dart';
+import '../theme/v2_theme_builder.dart';
+import '../theme/v2_theme_extension.dart';
+import '../theme/v2_theme_id.dart';
+import '../tokens/generated/v2_tokens.g.dart';
+
+/// Debug-only gallery page hosting [V2Shell] with [V2TitleBar] driven by
+/// [FakeWindowChrome], plus interactive controls for destination switching,
+/// compact sidebar toggle, docked side-panel toggle, fullscreen/focus toggles,
+/// RTL switching, and theme switching.
+///
+/// Strictly guarded by [kDebugMode] and never referenced from production
+/// application entry points.
+class V2ShellGallery extends StatefulWidget {
+  /// Initial theme displayed in the gallery.
+  final V2ThemeId initialTheme;
+
+  /// Initial language (`'en'` or `'ar'`).
+  final String initialLanguage;
+
+  /// Optional external [ShellController] for testing.
+  final ShellController? controller;
+
+  /// Optional external [FakeWindowChrome] for testing.
+  final FakeWindowChrome? chrome;
+
+  /// Creates a [V2ShellGallery].
+  const V2ShellGallery({
+    super.key,
+    this.initialTheme = V2ThemeId.defaultTheme,
+    this.initialLanguage = 'en',
+    this.controller,
+    this.chrome,
+  });
+
+  @override
+  State<V2ShellGallery> createState() => _V2ShellGalleryState();
+}
+
+class _V2ShellGalleryState extends State<V2ShellGallery> {
+  late V2ThemeId _themeId;
+  late String _language;
+  late ShellController _controller;
+  late FakeWindowChrome _chrome;
+  late FakeAudioEngine _engine;
+  late PlaybackController _playback;
+  late PlayerBarController _playerBarController;
+  late SettingsStore _gallerySettings;
+  late LyricsController _lyricsController;
+  late EqStore _eqStore;
+  late EqController _eqController;
+  late QueuePanelController _queuePanelController;
+  late LyricsPanelController _lyricsPanelController;
+  late EqPanelController _eqPanelController;
+  late QuickSearchController _searchController;
+  bool _ownsController = false;
+  bool _ownsChrome = false;
+
+  static const List<ShellDestination> _quickDestinations = [
+    ShellDestination.home,
+    ShellDestination.albums,
+    ShellDestination.artists,
+    ShellDestination.tracks,
+    ShellDestination.playlists,
+    ShellDestination.favorites,
+    ShellDestination.stats,
+    ShellDestination.settings,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _themeId = widget.initialTheme;
+    _language = widget.initialLanguage;
+    if (widget.controller != null) {
+      _controller = widget.controller!;
+    } else {
+      _controller = ShellController();
+      _ownsController = true;
+    }
+    if (widget.chrome != null) {
+      _chrome = widget.chrome!;
+    } else {
+      _chrome = FakeWindowChrome();
+      _ownsChrome = true;
+    }
+    _engine = FakeAudioEngine();
+    _playback = PlaybackController(engine: _engine, queue: PlaybackQueue());
+    _playerBarController = PlayerBarController(
+      playbackController: _playback,
+      onOpenFullScreen: _chrome.toggleFullScreen,
+    );
+    _gallerySettings = SettingsStore();
+    _lyricsController = LyricsController(
+      playbackController: _playback,
+      repository: _GalleryLyricsRepository(),
+      settingsStore: _gallerySettings,
+      offsetStore: _GalleryLyricsOffsetStore(),
+    );
+    _eqStore = EqStore();
+    _eqController = EqController(engine: _engine, store: _eqStore);
+    _queuePanelController = QueuePanelController(playbackController: _playback);
+    _lyricsPanelController = LyricsPanelController(
+      lyricsController: _lyricsController,
+      playbackController: _playback,
+      settingsStore: _gallerySettings,
+    );
+    _eqPanelController = EqPanelController(
+      eqController: _eqController,
+      settingsStore: _gallerySettings,
+    );
+    _searchController = QuickSearchController(
+      repository: _GallerySearchRepository(),
+      playbackController: _playback,
+      shellController: _controller,
+    );
+    unawaited(_initDemoPlayback());
+  }
+
+  Future<void> _initDemoPlayback() async {
+    await _engine.init();
+    await _playback.init();
+    _engine.fakeDuration = const Duration(minutes: 4, seconds: 12);
+    await _playback.playQueue(const [
+      AudioSource(
+        'gallery://slow_tide.flac',
+        extras: {
+          'title': 'Slow Tide',
+          'artist': 'Lena Marwan',
+          'album': 'Salt & Cedar',
+        },
+      ),
+    ]);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _queuePanelController.dispose();
+    _lyricsPanelController.dispose();
+    _eqPanelController.dispose();
+    _eqController.dispose();
+    _eqStore.dispose();
+    _lyricsController.dispose();
+    _gallerySettings.dispose();
+    _playerBarController.dispose();
+    unawaited(_playback.dispose());
+    unawaited(_engine.dispose());
+    if (_ownsController) {
+      _controller.dispose();
+    }
+    if (_ownsChrome) {
+      _chrome.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!kDebugMode) {
+      return const SizedBox.shrink();
+    }
+
+    final isArabic = _language == 'ar';
+    final theme = buildV2Theme(
+      themeId: _themeId,
+      language: _language,
+      hue: _themeId.isDynamic ? V2DynamicThemeTokens.songSampleTealHue : null,
+    );
+
+    return Theme(
+      data: theme,
+      child: Directionality(
+        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+        child: GlassScope(
+          controller: GlassController(quality: GlassQuality.light),
+          child: Builder(
+            builder: (context) {
+              return ListenableBuilder(
+                listenable: Listenable.merge([
+                  _controller,
+                  _chrome.isFullScreen,
+                  _chrome.isFocused,
+                  _chrome.isMaximized,
+                ]),
+                builder: (context, _) {
+                  return Stack(
+                    children: [
+                      V2Shell(
+                        controller: _controller,
+                        isFullScreen: _chrome.isFullScreen,
+                        titleBar: V2TitleBar(
+                          chrome: _chrome,
+                          canGoBack: _controller.canGoBack,
+                          canGoForward: _controller.canGoForward,
+                          onBack: _controller.goBack,
+                          onForward: _controller.goForward,
+                          onSearchTap: _controller.toggleSearch,
+                        ),
+                        playerBar: V2PlayerBar(
+                          controller: _playerBarController,
+                          shellController: _controller,
+                        ),
+                        sidePanel: V2SidePanel(
+                          shellController: _controller,
+                          queueController: _queuePanelController,
+                          lyricsController: _lyricsPanelController,
+                          eqController: _eqPanelController,
+                        ),
+                        destinationBuilders: {
+                          for (final dest in ShellDestination.values)
+                            dest: (ctx) => _buildDestinationPreview(ctx, dest),
+                        },
+                      ),
+                      V2SearchOverlay(
+                        shellController: _controller,
+                        controller: _searchController,
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDebugControls(BuildContext context) {
+    final tokens = V2ThemeTokens.of(context);
+    final langEn = context.t('shell.langEn');
+    final langAr = context.t('shell.langAr');
+
+    return V2Surface(
+      kind: V2SurfaceKind.matte,
+      elevation: V2SurfaceElevation.e1,
+      borderRadius: V2Radius.md,
+      backgroundColor: tokens.surface1,
+      borderColor: tokens.borderSubtle,
+      borderWidth: 1.0,
+      padding: const EdgeInsetsDirectional.all(V2Space.s4),
+      child: Wrap(
+        spacing: V2Space.s2,
+        runSpacing: V2Space.s2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          V2Dropdown<ShellDestination>(
+            key: const Key('v2_shell_gallery_destination'),
+            width: 150.0,
+            value: _quickDestinations.contains(_controller.current)
+                ? _controller.current
+                : ShellDestination.home,
+            semanticLabel: context.t('nav.library'),
+            items: [
+              for (final dest in _quickDestinations)
+                V2DropdownItem(
+                  value: dest,
+                  label: V2Shell.labelForDestination(context, dest),
+                ),
+            ],
+            onChanged: _controller.navigateTo,
+          ),
+          V2Button(
+            key: const Key('v2_shell_gallery_compact_toggle'),
+            label: context.t('sidebar.toggleTooltip'),
+            variant: _controller.sidebarCompact
+                ? V2ButtonVariant.primary
+                : V2ButtonVariant.secondary,
+            size: V2ButtonSize.sm,
+            onPressed: _controller.toggleSidebarCompact,
+          ),
+          V2Button(
+            key: const Key('v2_shell_gallery_panel_toggle'),
+            label: context.t('sidePanel.panelLabel'),
+            variant: _controller.sidePanelOpen
+                ? V2ButtonVariant.primary
+                : V2ButtonVariant.secondary,
+            size: V2ButtonSize.sm,
+            onPressed: () => _controller.toggleSidePanelTab(
+              _controller.sidePanelTab,
+            ),
+          ),
+          V2Button(
+            key: const Key('v2_shell_gallery_fullscreen_toggle'),
+            label: context.t('titleBar.fullScreenToggle'),
+            variant: _chrome.isFullScreen.value
+                ? V2ButtonVariant.primary
+                : V2ButtonVariant.secondary,
+            size: V2ButtonSize.sm,
+            onPressed: _chrome.toggleFullScreen,
+          ),
+          V2Button(
+            key: const Key('v2_shell_gallery_focus_toggle'),
+            label: context.t('titleBar.focusToggle'),
+            variant: _chrome.isFocused.value
+                ? V2ButtonVariant.primary
+                : V2ButtonVariant.secondary,
+            size: V2ButtonSize.sm,
+            onPressed: () => _chrome.setFocused(!_chrome.isFocused.value),
+          ),
+          V2SegmentedControl<String>(
+            key: const Key('v2_shell_gallery_rtl_toggle'),
+            value: _language,
+            semanticLabel: context.t('settings.interfaceLanguage'),
+            options: [
+              V2SegmentedOption(value: 'en', label: langEn),
+              V2SegmentedOption(value: 'ar', label: langAr),
+            ],
+            onChanged: (next) => setState(() => _language = next),
+          ),
+          V2SegmentedControl<V2ThemeId>(
+            key: const Key('v2_shell_gallery_theme_switcher'),
+            value: _themeId,
+            semanticLabel: context.t('settings.appearance.theme'),
+            options: [
+              for (final id in V2ThemeId.values)
+                V2SegmentedOption(
+                  value: id,
+                  label: context.t(id.nameKey),
+                ),
+            ],
+            onChanged: (next) => setState(() => _themeId = next),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDestinationPreview(
+    BuildContext context,
+    ShellDestination destination,
+  ) {
+    final tokens = V2ThemeTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildDebugControls(context),
+        const SizedBox(height: V2Space.s4),
+        Expanded(
+          child: V2Surface(
+            kind: V2SurfaceKind.matte,
+            elevation: V2SurfaceElevation.e1,
+            borderRadius: V2Radius.md,
+            backgroundColor: tokens.surface1,
+            borderColor: tokens.borderSubtle,
+            borderWidth: 1.0,
+            padding: const EdgeInsetsDirectional.all(V2Space.s6),
+            child: Center(
+              child: Text(
+                V2Shell.labelForDestination(context, destination),
+                style: tokens.typography.headline.copyWith(
+                  color: tokens.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GalleryLyricsRepository extends LyricsRepository {
+  @override
+  Future<LyricsResult> resolve({
+    required String filePath,
+    required String title,
+    required String artist,
+    String? album,
+    required int durationMs,
+    required String mode,
+  }) async {
+    return const LyricsResultFound(
+      LyricsDocument(
+        kind: LyricsKind.synced,
+        source: LyricsSourceOrigin.local,
+        hasWordTiming: false,
+        lines: [
+          LyricsLine(startMs: 0, text: 'Salt on the window glass'),
+          LyricsLine(startMs: 4000, text: 'The harbour lights go slow'),
+          LyricsLine(startMs: 8000, text: 'Somewhere the tide keeps time'),
+        ],
+      ),
+    );
+  }
+}
+
+class _GalleryLyricsOffsetStore extends LyricsOffsetStore {
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> setOffset(String trackUri, int offsetMs) async {}
+}
+
+class _GallerySearchRepository implements LibraryRepository {
+  static final List<Track> _tracks = [
+    Track(
+      path: 'gallery://slow_tide.flac',
+      folderId: 1,
+      sizeBytes: 1024,
+      mtimeMs: 1000,
+      addedAt: DateTime.utc(2026, 1, 1),
+      title: 'Slow Tide',
+      artist: 'Lena Marwan',
+      album: 'Salt & Cedar',
+      albumArtist: 'Lena Marwan',
+      durationMs: 252000,
+    ),
+    Track(
+      path: 'gallery://cairo_nights.flac',
+      folderId: 1,
+      sizeBytes: 1024,
+      mtimeMs: 1000,
+      addedAt: DateTime.utc(2026, 1, 2),
+      title: 'ليالي القاهرة',
+      artist: 'أم كلثوم',
+      album: 'كلاسيكيات',
+      albumArtist: 'أم كلثوم',
+      durationMs: 310000,
+    ),
+  ];
+
+  @override
+  Future<List<ArtistSummary>> searchArtists(
+    String query, {
+    int? limit,
+  }) async {
+    final q = TextNormalizer.normalizeForSearch(query);
+    if (q.isEmpty) return const [];
+    final artists = [
+      const ArtistSummary(name: 'Lena Marwan', albumCount: 2, trackCount: 8),
+      const ArtistSummary(name: 'أم كلثوم', albumCount: 3, trackCount: 12),
+    ];
+    final matches = artists.where(
+      (a) => TextNormalizer.normalizeForSearch(a.name).contains(q),
+    );
+    return (limit != null ? matches.take(limit) : matches).toList();
+  }
+
+  @override
+  Future<List<AlbumSummary>> searchAlbums(
+    String query, {
+    int? limit,
+  }) async {
+    final q = TextNormalizer.normalizeForSearch(query);
+    if (q.isEmpty) return const [];
+    final albums = [
+      const AlbumSummary(
+        album: 'Salt & Cedar',
+        albumArtist: 'Lena Marwan',
+        trackCount: 8,
+      ),
+      const AlbumSummary(
+        album: 'كلاسيكيات',
+        albumArtist: 'أم كلثوم',
+        trackCount: 12,
+      ),
+    ];
+    final matches = albums.where(
+      (al) =>
+          TextNormalizer.normalizeForSearch(al.album).contains(q) ||
+          TextNormalizer.normalizeForSearch(al.albumArtist).contains(q),
+    );
+    return (limit != null ? matches.take(limit) : matches).toList();
+  }
+
+  @override
+  Future<List<Track>> search(String query) async {
+    final q = TextNormalizer.normalizeForSearch(query);
+    if (q.isEmpty) return const [];
+    return _tracks
+        .where(
+          (t) =>
+              TextNormalizer.normalizeForSearch(t.title ?? '').contains(q) ||
+              TextNormalizer.normalizeForSearch(t.artist ?? '').contains(q) ||
+              TextNormalizer.normalizeForSearch(t.album ?? '').contains(q),
+        )
+        .toList();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

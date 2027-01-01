@@ -361,7 +361,9 @@ class AppSettings {
                 ? 'off'
                 : transitionSmoothness)
             : 'smooth',
-        sidePanelTab = sidePanelTab == 'lyrics' ? 'lyrics' : 'queue',
+        sidePanelTab = (sidePanelTab == 'lyrics' || sidePanelTab == 'eq')
+            ? sidePanelTab
+            : 'queue',
         openFilesBehavior = openFilesBehavior == 'addToQueue'
             ? 'addToQueue'
             : 'replaceQueueAndPlay',
@@ -537,7 +539,9 @@ class AppSettings {
       sidePanelOpen: sidePanelOpen ?? this.sidePanelOpen,
       sidePanelTab: sidePanelTab == null
           ? this.sidePanelTab
-          : (sidePanelTab == 'lyrics' ? 'lyrics' : 'queue'),
+          : ((sidePanelTab == 'lyrics' || sidePanelTab == 'eq')
+              ? sidePanelTab
+              : 'queue'),
       openFilesBehavior: openFilesBehavior == null
           ? this.openFilesBehavior
           : (openFilesBehavior == 'addToQueue'

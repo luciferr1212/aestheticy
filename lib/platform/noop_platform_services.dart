@@ -128,6 +128,9 @@ class NoopWindowService implements WindowService {
   Future<void> setResizable(bool isResizable) async {}
 
   @override
+  Future<void> setMinimumSize(Size size) async {}
+
+  @override
   Future<void> setFullScreen(bool isFullScreen) async {}
 
   @override

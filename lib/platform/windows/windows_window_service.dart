@@ -209,6 +209,21 @@ class WindowsWindowService with wm.WindowListener implements WindowService {
   }
 
   @override
+  Future<void> setMinimumSize(Size size) async {
+    if (!Platform.isWindows) return;
+    try {
+      await wm.windowManager.setMinimumSize(size);
+    } catch (e, st) {
+      AppLogger.instance.warning(
+        'Window',
+        'Failed to setMinimumSize($size): ${e.runtimeType}',
+        e,
+        st,
+      );
+    }
+  }
+
+  @override
   Future<void> setFullScreen(bool isFullScreen) async {
     if (!Platform.isWindows) return;
     try {

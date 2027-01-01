@@ -91,6 +91,9 @@ abstract interface class WindowService {
   /// Sets whether the window can be manually resized by the user.
   Future<void> setResizable(bool isResizable);
 
+  /// Sets the minimum allowed window size in logical pixels.
+  Future<void> setMinimumSize(Size size);
+
   /// Sets whether the window is in fullscreen mode.
   Future<void> setFullScreen(bool isFullScreen);
 
