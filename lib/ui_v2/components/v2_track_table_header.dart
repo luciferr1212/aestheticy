@@ -121,7 +121,7 @@ class V2TrackTableHeader extends StatelessWidget {
     this.showAdded = true,
     this.showQuality = false,
     this.showRating = false,
-    this.showActions = false,
+    this.showActions = true,
     this.sortColumn,
     this.sortAscending = true,
     this.onSort,

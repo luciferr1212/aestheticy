@@ -56,15 +56,55 @@ enum V2ButtonSize {
   );
 }
 
+/// Non-token shadow numbers sourced verbatim from `Components.dc.html` &
+/// `Home.dc.html` for primary and Play 44 buttons.
+const double _kPrimaryInsetHighlightAlpha = 0.35;
+const double _kPrimaryDropShadowAlpha = 0.40;
+const double _kPrimaryDropShadowBlur = 2.0;
+const double _kPrimaryDropShadowOffsetY = 1.0;
+const double _kPlayAmbientShadowAlpha = 0.30;
+const double _kPlayAmbientShadowBlur = 16.0;
+const double _kPlayAmbientShadowOffsetY = 6.0;
+
+/// Resolves theme-appropriate soft inner-shadow colours for keyboard focus
+/// (`Components.dc.html` rules: hover fill + 1.5% sink + soft inner shadow,
+/// no halo or ring).
+///
+/// Dark themes use `V2MotionTokens.focusInnerShadow` verbatim. Because
+/// `aestheticy-tokens.json` does not define a light-theme `motion.focus`
+/// inner shadow (`NOT FOUND`), the light theme derives the inner drop shadow
+/// from `tokens.elevation1.shadows.first.color` scaled by
+/// `V2StaticThemes.lightTheme.shadowAlphaMultiplier` and uses
+/// `tokens.borderDefault` (warm ink 12%) for the 1 px inner hairline so no
+/// white glow appears on light surfaces.
+(Color shadowColor, Color rimColor) resolveV2FocusInnerColors(
+  V2ThemeTokens tokens,
+) {
+  if (tokens.brightness != Brightness.light) {
+    return (
+      V2MotionTokens.focusInnerShadow[0].color,
+      V2MotionTokens.focusInnerShadow[1].color,
+    );
+  }
+  final shadowBase = tokens.elevation1.shadows.isNotEmpty
+      ? tokens.elevation1.shadows.first.color
+      : tokens.borderInsetDark;
+  final shadowAlpha = V2MotionTokens.focusInnerShadow[0].color.a *
+      V2StaticThemes.lightTheme.shadowAlphaMultiplier;
+  return (
+    shadowBase.withValues(alpha: shadowAlpha),
+    tokens.borderDefault,
+  );
+}
+
 /// Core UI v2 desktop button supporting `primary`, `secondary`, `ghost`,
-/// `danger`, and icon-only layouts.
+/// `danger`, active-toggle ghost, and icon-only layouts.
 ///
 /// * Enforces arrow cursor (`SystemMouseCursors.basic`) everywhere.
 /// * Animates press scale (`0.98`, `140 ms`, standard curve) via transform
 ///   only and honours `GlassScope.reduceMotion`.
-/// * Applies `motion.focus` (hover fill + `0.985` scale + inner shadow, no
-///   outer halo) on pointer focus, adding the 2 px accent ring + 2 px ground
-///   gap on Tab / keyboard focus.
+/// * Keyboard focus has no halo or ring: the control takes its hover fill,
+///   sinks 1.5% (`0.985`), and gains a soft inner shadow (`Components.dc.html`).
 /// * Mixes in [ShortcutSensitiveControl] so bare Space/Enter does not
 ///   double-fire global playback shortcuts while focused.
 class V2Button extends StatefulWidget with ShortcutSensitiveControl {
@@ -107,6 +147,22 @@ class V2Button extends StatefulWidget with ShortcutSensitiveControl {
   /// Whether an icon-only button renders circular (e.g. Play transport button).
   final bool circular;
 
+  /// Whether a toggle control (e.g. shuffle, repeat, lyrics, queue, EQ) is
+  /// active: uses `tokens.accentSubtle` fill with `tokens.accent` foreground
+  /// and no raised shadow in both dark and light themes.
+  final bool active;
+
+  /// Optional explicit square/circle diameter for icon-only buttons (e.g.
+  /// `44.0` for the transport Play circle).
+  final double? customSize;
+
+  /// Optional explicit icon size override (e.g. `22.0` for Play 44).
+  final double? customIconSize;
+
+  /// Whether to apply the Play 44 two-layer drop shadow from `Home.dc.html` /
+  /// `Components.dc.html` (`0 1px 2px .4`, `0 6px 16px .3`, inset `.35`).
+  final bool usePlayShadow;
+
   /// Creates a labelled [V2Button].
   const V2Button({
     super.key,
@@ -121,8 +177,12 @@ class V2Button extends StatefulWidget with ShortcutSensitiveControl {
     this.focusNode,
     this.autofocus = false,
     this.matchTextDirection = false,
+    this.active = false,
   })  : isIconOnly = false,
-        circular = false;
+        circular = false,
+        customSize = null,
+        customIconSize = null,
+        usePlayShadow = false;
 
   /// Creates an icon-only [V2Button] enforcing a minimum 32×32 hit target.
   const V2Button.icon({
@@ -137,6 +197,10 @@ class V2Button extends StatefulWidget with ShortcutSensitiveControl {
     this.autofocus = false,
     this.matchTextDirection = false,
     this.circular = false,
+    this.active = false,
+    this.customSize,
+    this.customIconSize,
+    this.usePlayShadow = false,
   })  : label = null,
         trailing = null,
         isIconOnly = true;
@@ -149,42 +213,14 @@ class _V2ButtonState extends State<V2Button> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDownInProgress = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onPressed != null;
 
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance
-        .removeHighlightModeListener(_handleHighlightModeChange);
-    super.dispose();
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (!_focused) return;
-    final nextRing =
-        mode == FocusHighlightMode.traditional && !_pointerDownInProgress;
-    if (nextRing != _showKeyboardRing) {
-      setState(() => _showKeyboardRing = nextRing);
-    }
-  }
-
   void _handleFocusChange(bool hasFocus) {
     if (!_isEnabled && hasFocus) return;
-    final isTraditional =
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final nextRing = hasFocus && isTraditional && !_pointerDownInProgress;
-    if (_focused != hasFocus || _showKeyboardRing != nextRing) {
+    if (_focused != hasFocus) {
       setState(() {
         _focused = hasFocus;
-        _showKeyboardRing = nextRing;
         if (!hasFocus) {
           _pressed = false;
         }
@@ -199,6 +235,16 @@ class _V2ButtonState extends State<V2Button> {
 
   Color _resolveFill(V2ThemeTokens tokens) {
     final activeFocusHover = _hovered || _focused;
+    if (widget.variant == V2ButtonVariant.ghost && widget.active) {
+      if (!_isEnabled) return tokens.accentSubtle;
+      if (_pressed) {
+        return Color.alphaBlend(tokens.statePressed, tokens.accentSubtle);
+      }
+      if (activeFocusHover) {
+        return Color.alphaBlend(tokens.stateHover, tokens.accentSubtle);
+      }
+      return tokens.accentSubtle;
+    }
     return switch (widget.variant) {
       V2ButtonVariant.primary => !_isEnabled
           ? tokens.accent
@@ -232,6 +278,9 @@ class _V2ButtonState extends State<V2Button> {
   }
 
   Color _resolveForeground(V2ThemeTokens tokens) {
+    if (widget.variant == V2ButtonVariant.ghost && widget.active) {
+      return tokens.accent;
+    }
     return switch (widget.variant) {
       V2ButtonVariant.primary => tokens.textOnAccent,
       V2ButtonVariant.secondary => tokens.textPrimary,
@@ -244,19 +293,48 @@ class _V2ButtonState extends State<V2Button> {
   }
 
   List<BoxShadow> _resolveStaticShadows(V2ThemeTokens tokens) {
+    final isLight = tokens.brightness == Brightness.light;
+    final alphaScale =
+        isLight ? V2StaticThemes.lightTheme.shadowAlphaMultiplier : 1.0;
+    final shadowBase = tokens.elevation1.shadows.isNotEmpty
+        ? tokens.elevation1.shadows.first.color
+        : tokens.borderInsetDark;
+
+    if (widget.variant == V2ButtonVariant.primary) {
+      return [
+        BoxShadow(
+          offset: const Offset(0.0, _kPrimaryDropShadowOffsetY),
+          blurRadius: _kPrimaryDropShadowBlur,
+          spreadRadius: 0.0,
+          color: shadowBase.withValues(
+            alpha: _kPrimaryDropShadowAlpha * alphaScale,
+          ),
+        ),
+        if (widget.usePlayShadow)
+          BoxShadow(
+            offset: const Offset(0.0, _kPlayAmbientShadowOffsetY),
+            blurRadius: _kPlayAmbientShadowBlur,
+            spreadRadius: 0.0,
+            color: shadowBase.withValues(
+              alpha: _kPlayAmbientShadowAlpha * alphaScale,
+            ),
+          ),
+      ];
+    }
+
     return switch (widget.variant) {
-      V2ButtonVariant.primary => tokens.elevation1.shadows.isNotEmpty
-          ? [tokens.elevation1.shadows.first]
-          : const [],
       V2ButtonVariant.secondary => tokens.elevation1.shadows,
-      V2ButtonVariant.ghost => const [],
-      V2ButtonVariant.danger => const [],
+      V2ButtonVariant.primary ||
+      V2ButtonVariant.ghost ||
+      V2ButtonVariant.danger =>
+        const [],
     };
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = V2ThemeTokens.of(context);
+    final isLight = tokens.brightness == Brightness.light;
     final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
     final motion = V2Motion.resolve(
       reduceMotion: reduceMotion,
@@ -268,7 +346,7 @@ class _V2ButtonState extends State<V2Button> {
     final fill = _resolveFill(tokens);
     final fg = _resolveForeground(tokens);
     final shadows = _resolveStaticShadows(tokens);
-    final visualHeight = widget.size.height;
+    final visualHeight = widget.customSize ?? widget.size.height;
     final radius = widget.circular ? visualHeight * 0.5 : widget.size.radius;
     final borderRadius = BorderRadius.circular(radius);
 
@@ -288,9 +366,10 @@ class _V2ButtonState extends State<V2Button> {
 
     Widget? iconWidget;
     if (widget.icon != null) {
-      final double iconSize = widget.isIconOnly
-          ? (widget.size == V2ButtonSize.sm ? 16.0 : 20.0)
-          : widget.size.leadingIconSize;
+      final double iconSize = widget.customIconSize ??
+          (widget.isIconOnly
+              ? (widget.size == V2ButtonSize.sm ? 16.0 : 20.0)
+              : widget.size.leadingIconSize);
       iconWidget = Icon(widget.icon, size: iconSize, color: fg);
       if (shouldFlipIcon) {
         iconWidget = Transform.flip(flipX: true, child: iconWidget);
@@ -340,8 +419,11 @@ class _V2ButtonState extends State<V2Button> {
     }
 
     final Color? topEdge = switch (widget.variant) {
-      V2ButtonVariant.primary => tokens.borderInsetLight,
-      V2ButtonVariant.secondary => tokens.elevation1.insetTop,
+      V2ButtonVariant.primary => tokens.borderInsetLight.withValues(
+          alpha: _kPrimaryInsetHighlightAlpha,
+        ),
+      V2ButtonVariant.secondary =>
+        isLight ? null : tokens.elevation1.insetTop,
       V2ButtonVariant.ghost || V2ButtonVariant.danger => null,
     };
     final Color? bottomEdge = switch (widget.variant) {
@@ -350,7 +432,12 @@ class _V2ButtonState extends State<V2Button> {
     };
     final Color? perimeterBorder = widget.variant == V2ButtonVariant.danger
         ? tokens.dangerBorder
-        : null;
+        : (widget.variant == V2ButtonVariant.secondary && isLight
+            ? tokens.borderSubtle
+            : null);
+
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
 
     Widget visualBox = Container(
       width: widget.isIconOnly ? visualHeight : null,
@@ -368,9 +455,8 @@ class _V2ButtonState extends State<V2Button> {
           borderColor: perimeterBorder,
           borderWidth: perimeterBorder != null ? 1.0 : 0.0,
           showFocusInnerShadow: isEnabled && _focused,
-          showKeyboardFocusRing: isEnabled && _focused && _showKeyboardRing,
-          focusRingColor: tokens.stateFocusRing,
-          focusGapColor: tokens.ground,
+          focusShadowColor: focusShadowColor,
+          focusInnerBorderColor: focusRimColor,
         ),
         child: innerContent,
       ),
@@ -396,59 +482,46 @@ class _V2ButtonState extends State<V2Button> {
       );
     }
 
-    Widget interactive = Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: isEnabled
+    Widget interactive = MouseRegion(
+      cursor: SystemMouseCursors.basic,
+      onEnter: isEnabled
           ? (_) {
-              _pointerDownInProgress = true;
-              if (_showKeyboardRing) {
-                setState(() => _showKeyboardRing = false);
-              }
+              if (!_hovered) setState(() => _hovered = true);
             }
           : null,
-      onPointerUp: (_) => _pointerDownInProgress = false,
-      onPointerCancel: (_) => _pointerDownInProgress = false,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.basic,
-        onEnter: isEnabled
-            ? (_) {
-                if (!_hovered) setState(() => _hovered = true);
-              }
-            : null,
-        onExit: isEnabled
-            ? (_) {
-                if (_hovered) setState(() => _hovered = false);
-              }
-            : null,
-        child: FocusableActionDetector(
-          enabled: isEnabled,
-          focusNode: widget.focusNode,
-          autofocus: widget.autofocus,
-          mouseCursor: SystemMouseCursors.basic,
-          onFocusChange: _handleFocusChange,
-          actions: <Type, Action<Intent>>{
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                _handleActivate();
-                return null;
-              },
-            ),
-            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-              onInvoke: (_) {
-                _handleActivate();
-                return null;
-              },
-            ),
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: isEnabled ? (_) => setState(() => _pressed = true) : null,
-            onTapUp: isEnabled ? (_) => setState(() => _pressed = false) : null,
-            onTapCancel:
-                isEnabled ? () => setState(() => _pressed = false) : null,
-            onTap: isEnabled ? _handleActivate : null,
-            child: visualBox,
+      onExit: isEnabled
+          ? (_) {
+              if (_hovered) setState(() => _hovered = false);
+            }
+          : null,
+      child: FocusableActionDetector(
+        enabled: isEnabled,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        mouseCursor: SystemMouseCursors.basic,
+        onFocusChange: _handleFocusChange,
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _handleActivate();
+              return null;
+            },
           ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              _handleActivate();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: isEnabled ? (_) => setState(() => _pressed = true) : null,
+          onTapUp: isEnabled ? (_) => setState(() => _pressed = false) : null,
+          onTapCancel:
+              isEnabled ? () => setState(() => _pressed = false) : null,
+          onTap: isEnabled ? _handleActivate : null,
+          child: visualBox,
         ),
       ),
     );
@@ -464,6 +537,7 @@ class _V2ButtonState extends State<V2Button> {
     interactive = Semantics(
       button: true,
       enabled: isEnabled,
+      selected: widget.active,
       label: effectiveLabel,
       excludeSemantics: widget.semanticLabel != null,
       child: interactive,
@@ -480,35 +554,33 @@ class _V2ButtonState extends State<V2Button> {
   }
 }
 
-/// Static painter for [V2Button] edge highlights, pointer-focus inner shadow
-/// (`motion.focus`), and Tab keyboard focus ring (`2 px` gap + `2 px` accent).
+/// Static painter for [V2Button] (and shared UI v2 controls) edge highlights
+/// and keyboard/pointer focus soft inner shadow (`Components.dc.html`: no
+/// focus ring or halo).
 class V2ButtonChromePainter extends CustomPainter {
-  /// Corner radius of the button.
+  /// Corner radius of the control.
   final double radius;
 
-  /// Optional 1 px top specular highlight.
+  /// Optional 1 px top inset highlight.
   final Color? topHighlight;
 
   /// Optional 1 px bottom inset shade.
   final Color? bottomShade;
 
-  /// Optional 1 px border colour (e.g. danger 30% ring).
+  /// Optional 1 px perimeter border colour (e.g. danger 30% ring, selected row).
   final Color? borderColor;
 
   /// Border width.
   final double borderWidth;
 
-  /// Whether to paint `motion.focus` inner shadow.
+  /// Whether to paint the soft focus inner shadow (`Components.dc.html`).
   final bool showFocusInnerShadow;
 
-  /// Whether to paint the 2 px ground gap + 2 px accent Tab focus ring.
-  final bool showKeyboardFocusRing;
+  /// Theme-resolved inner drop-shadow colour for focus state.
+  final Color? focusShadowColor;
 
-  /// Accent ring colour (`state.focusRing`).
-  final Color focusRingColor;
-
-  /// Gap colour between control and accent ring (`bg.ground`).
-  final Color focusGapColor;
+  /// Theme-resolved 1 px inner rim colour for focus state.
+  final Color? focusInnerBorderColor;
 
   /// Creates a [V2ButtonChromePainter].
   const V2ButtonChromePainter({
@@ -518,9 +590,8 @@ class V2ButtonChromePainter extends CustomPainter {
     this.borderColor,
     this.borderWidth = 0.0,
     required this.showFocusInnerShadow,
-    required this.showKeyboardFocusRing,
-    required this.focusRingColor,
-    required this.focusGapColor,
+    this.focusShadowColor,
+    this.focusInnerBorderColor,
   });
 
   @override
@@ -539,58 +610,44 @@ class V2ButtonChromePainter extends CustomPainter {
     final rect = Offset.zero & size;
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
 
-    // 2. Focus inner shadow from `motion.focus`.
+    // 2. Soft focus inner shadow (`Components.dc.html`, strictly clipped inside bounds).
     if (showFocusInnerShadow) {
+      final dropSpec = V2MotionTokens.focusInnerShadow[0];
+      final rimSpec = V2MotionTokens.focusInnerShadow[1];
+      final resolvedDropColor = focusShadowColor ?? dropSpec.color;
+      final resolvedRimColor = focusInnerBorderColor ?? rimSpec.color;
+
       canvas.save();
       canvas.clipRRect(rrect);
-      for (final spec in V2MotionTokens.focusInnerShadow) {
-        if (spec.inset && spec.blur == 0.0 && spec.spread > 0.0) {
-          canvas.drawRRect(
-            rrect.deflate(spec.spread * 0.5),
-            Paint()
-              ..color = spec.color
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = spec.spread,
-          );
-        } else {
-          final pad = spec.blur * 2.0 + spec.y.abs() + 8.0;
-          final hole = rrect.shift(Offset(spec.x, spec.y));
-          final path = Path()
-            ..fillType = PathFillType.evenOdd
-            ..addRect(rect.inflate(pad))
-            ..addRRect(hole);
-          canvas.drawPath(
-            path,
-            Paint()
-              ..color = spec.color
-              ..maskFilter = spec.blur > 0
-                  ? MaskFilter.blur(
-                      BlurStyle.normal,
-                      Shadow.convertRadiusToSigma(spec.blur),
-                    )
-                  : null,
-          );
-        }
+
+      final pad = dropSpec.blur * 2.0 + dropSpec.y.abs() + 8.0;
+      final hole = rrect.shift(Offset(dropSpec.x, dropSpec.y));
+      final path = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(rect.inflate(pad))
+        ..addRRect(hole);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = resolvedDropColor
+          ..maskFilter = dropSpec.blur > 0
+              ? MaskFilter.blur(
+                  BlurStyle.normal,
+                  Shadow.convertRadiusToSigma(dropSpec.blur),
+                )
+              : null,
+      );
+
+      if (rimSpec.spread > 0.0 && resolvedRimColor.a > 0) {
+        canvas.drawRRect(
+          rrect.deflate(rimSpec.spread * 0.5),
+          Paint()
+            ..color = resolvedRimColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = rimSpec.spread,
+        );
       }
       canvas.restore();
-    }
-
-    // 3. Keyboard Tab focus ring: 2 px ground gap + 2 px accent ring outside.
-    if (showKeyboardFocusRing) {
-      canvas.drawRRect(
-        rrect.inflate(1.0),
-        Paint()
-          ..color = focusGapColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
-      );
-      canvas.drawRRect(
-        rrect.inflate(3.0),
-        Paint()
-          ..color = focusRingColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
-      );
     }
   }
 
@@ -602,8 +659,7 @@ class V2ButtonChromePainter extends CustomPainter {
         borderColor != oldDelegate.borderColor ||
         borderWidth != oldDelegate.borderWidth ||
         showFocusInnerShadow != oldDelegate.showFocusInnerShadow ||
-        showKeyboardFocusRing != oldDelegate.showKeyboardFocusRing ||
-        focusRingColor != oldDelegate.focusRingColor ||
-        focusGapColor != oldDelegate.focusGapColor;
+        focusShadowColor != oldDelegate.focusShadowColor ||
+        focusInnerBorderColor != oldDelegate.focusInnerBorderColor;
   }
 }

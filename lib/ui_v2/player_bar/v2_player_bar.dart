@@ -26,6 +26,7 @@ const double kV2PlayerBarCenterMinWidth = 300.0;
 const double kV2PlayerBarSideReserveWidth = 460.0;
 const double kV2PlayerBarArtworkSize = 52.0;
 const double kV2PlayerBarPlayButtonSize = 44.0;
+const double kV2PlayerBarPlayIconSize = 22.0;
 const double kV2PlayerBarStopAfterMinWidth = 1120.0;
 const double kV2PlayerBarTimingBadgeMinWidth = 1180.0;
 const double kV2PlayerBarMiniPlayerMinWidth = 1080.0;
@@ -341,9 +342,8 @@ class _V2PlayerBarTrackZone extends StatelessWidget {
               : Icons.favorite_border_rounded,
           semanticLabel: favTooltip,
           tooltip: favTooltip,
-          variant: state.isFavorite
-              ? V2ButtonVariant.secondary
-              : V2ButtonVariant.ghost,
+          variant: V2ButtonVariant.ghost,
+          active: state.isFavorite,
           size: V2ButtonSize.md,
           onPressed: state.canFavorite ? onToggleFavorite : null,
         ),
@@ -398,9 +398,8 @@ class _V2PlayerBarCenterZone extends StatelessWidget {
                 icon: Icons.shuffle_rounded,
                 semanticLabel: context.t('player.shuffle'),
                 tooltip: context.t('player.shuffle'),
-                variant: state.isShuffled
-                    ? V2ButtonVariant.secondary
-                    : V2ButtonVariant.ghost,
+                variant: V2ButtonVariant.ghost,
+                active: state.isShuffled,
                 size: V2ButtonSize.md,
                 onPressed: controller.toggleShuffle,
               ),
@@ -415,23 +414,22 @@ class _V2PlayerBarCenterZone extends StatelessWidget {
                 onPressed: state.hasTrack ? controller.skipPrevious : null,
               ),
               const SizedBox(width: V2Space.s2),
-              SizedBox(
-                width: kV2PlayerBarPlayButtonSize,
-                height: kV2PlayerBarPlayButtonSize,
-                child: V2Button.icon(
-                  key: const Key('v2_player_play_pause_button'),
-                  icon: state.isPlaying
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  semanticLabel: playTooltip,
-                  tooltip: playTooltip,
-                  variant: V2ButtonVariant.primary,
-                  size: V2ButtonSize.lg,
-                  circular: true,
-                  onPressed: state.canControlPlayback
-                      ? controller.togglePlayPause
-                      : null,
-                ),
+              V2Button.icon(
+                key: const Key('v2_player_play_pause_button'),
+                icon: state.isPlaying
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+                semanticLabel: playTooltip,
+                tooltip: playTooltip,
+                variant: V2ButtonVariant.primary,
+                size: V2ButtonSize.lg,
+                customSize: kV2PlayerBarPlayButtonSize,
+                customIconSize: kV2PlayerBarPlayIconSize,
+                circular: true,
+                usePlayShadow: true,
+                onPressed: state.canControlPlayback
+                    ? controller.togglePlayPause
+                    : null,
               ),
               const SizedBox(width: V2Space.s2),
               V2Button.icon(
@@ -449,9 +447,8 @@ class _V2PlayerBarCenterZone extends StatelessWidget {
                 icon: repeatIcon,
                 semanticLabel: repeatTooltip,
                 tooltip: repeatTooltip,
-                variant: state.repeatMode != RepeatMode.off
-                    ? V2ButtonVariant.secondary
-                    : V2ButtonVariant.ghost,
+                variant: V2ButtonVariant.ghost,
+                active: state.repeatMode != RepeatMode.off,
                 size: V2ButtonSize.md,
                 onPressed: controller.cycleRepeatMode,
               ),
@@ -555,9 +552,8 @@ class _V2PlayerBarEndZone extends StatelessWidget {
           icon: Icons.lyrics_outlined,
           semanticLabel: lyricsLabel,
           tooltip: lyricsLabel,
-          variant: isLyricsOpen
-              ? V2ButtonVariant.secondary
-              : V2ButtonVariant.ghost,
+          variant: V2ButtonVariant.ghost,
+          active: isLyricsOpen,
           size: V2ButtonSize.md,
           onPressed: panel != null
               ? () => panel.toggleSidePanelTab(ShellSidePanelTab.lyrics)
@@ -569,9 +565,8 @@ class _V2PlayerBarEndZone extends StatelessWidget {
           icon: Icons.queue_music_rounded,
           semanticLabel: queueLabel,
           tooltip: queueLabel,
-          variant: isQueueOpen
-              ? V2ButtonVariant.secondary
-              : V2ButtonVariant.ghost,
+          variant: V2ButtonVariant.ghost,
+          active: isQueueOpen,
           size: V2ButtonSize.md,
           onPressed: panel != null
               ? () => panel.toggleSidePanelTab(ShellSidePanelTab.queue)
@@ -584,9 +579,8 @@ class _V2PlayerBarEndZone extends StatelessWidget {
             icon: Icons.equalizer_rounded,
             semanticLabel: eqLabel,
             tooltip: eqLabel,
-            variant: isEqOpen
-                ? V2ButtonVariant.secondary
-                : V2ButtonVariant.ghost,
+            variant: V2ButtonVariant.ghost,
+            active: isEqOpen,
             size: V2ButtonSize.md,
             onPressed: panel != null
                 ? () => panel.toggleSidePanelTab(ShellSidePanelTab.eq)

@@ -133,4 +133,9 @@ const Map<String, String> stringsV2En = {
   'v2Gallery.entry.shell': 'Shell & screens',
   'v2Gallery.entry.shellDesc':
       'Title bar, matte sidebar, glass player bar, docked side panel, quick search, track info, Welcome, and Home.',
+  'v2Gallery.framePreset': 'Frame size',
+  'v2Gallery.frame.1440': '1440×900',
+  'v2Gallery.frame.1280': '1280×720',
+  'v2Gallery.frame.1000': '1000×600',
+  'v2Gallery.frame.fill': 'Fill window',
 };

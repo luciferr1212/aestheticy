@@ -35,10 +35,9 @@ class V2Switch extends StatefulWidget with ShortcutSensitiveControl {
 }
 
 class _V2SwitchState extends State<V2Switch> {
+  bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onChanged != null;
 
@@ -58,14 +57,21 @@ class _V2SwitchState extends State<V2Switch> {
     );
 
     final isEnabled = _isEnabled;
-    final trackColor = widget.value ? tokens.accent : tokens.surface3;
+    final activeFocusHover = isEnabled && (_hovered || _focused);
+    final trackColor = widget.value
+        ? (activeFocusHover ? tokens.accentHover : tokens.accent)
+        : (activeFocusHover
+            ? Color.alphaBlend(tokens.stateHover, tokens.surface3)
+            : tokens.surface3);
     final thumbColor =
         widget.value ? tokens.textOnAccent : tokens.switchOffThumb;
     final thumbWidth = (_pressed && isEnabled && !motion.opacityOnly)
         ? V2ComponentTokens.switchPressedThumbWidth
         : V2ComponentTokens.switchThumbSize;
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
 
-    final Widget track = SizedBox(
+    Widget track = SizedBox(
       width: V2ComponentTokens.switchWidth,
       height: V2ComponentTokens.switchHeight,
       child: CustomPaint(
@@ -74,9 +80,8 @@ class _V2SwitchState extends State<V2Switch> {
           borderColor: tokens.switchOffRing,
           borderWidth: 1.0,
           showFocusInnerShadow: isEnabled && _focused,
-          showKeyboardFocusRing: isEnabled && _focused && _showKeyboardRing,
-          focusRingColor: tokens.stateFocusRing,
-          focusGapColor: tokens.ground,
+          focusShadowColor: focusShadowColor,
+          focusInnerBorderColor: focusRimColor,
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -108,29 +113,33 @@ class _V2SwitchState extends State<V2Switch> {
       ),
     );
 
+    if (isEnabled && !motion.opacityOnly) {
+      track = AnimatedScale(
+        scale: _pressed
+            ? tokens.pressScale
+            : (_focused ? tokens.focusScale : 1.0),
+        duration: motion.duration,
+        curve: motion.curve,
+        child: track,
+      );
+    }
+
     final Widget hitTarget = SizedBox(
       height: V2Layout.minHitTarget,
       child: Center(widthFactor: 1.0, child: track),
     );
 
-    Widget interactive = Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) {
-        _pointerDown = true;
-        if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
-      },
-      onPointerUp: (_) => _pointerDown = false,
-      onPointerCancel: (_) => _pointerDown = false,
+    Widget interactive = MouseRegion(
+      cursor: SystemMouseCursors.basic,
+      onEnter: isEnabled ? (_) => setState(() => _hovered = true) : null,
+      onExit: isEnabled ? (_) => setState(() => _hovered = false) : null,
       child: FocusableActionDetector(
         enabled: isEnabled,
         focusNode: widget.focusNode,
         mouseCursor: SystemMouseCursors.basic,
         onFocusChange: (hasFocus) {
-          final isTrad = FocusManager.instance.highlightMode ==
-              FocusHighlightMode.traditional;
           setState(() {
             _focused = hasFocus;
-            _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
             if (!hasFocus) _pressed = false;
           });
         },
@@ -214,8 +223,6 @@ class _V2CheckboxState extends State<V2Checkbox> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onChanged != null;
 
@@ -235,9 +242,12 @@ class _V2CheckboxState extends State<V2Checkbox> {
     );
 
     final isEnabled = _isEnabled;
+    final activeFocusHover = isEnabled && (_hovered || _focused);
     final Color fill = widget.value
-        ? (_hovered && isEnabled ? tokens.accentHover : tokens.accent)
-        : (_hovered && isEnabled ? tokens.stateHover : Colors.transparent);
+        ? (isEnabled && _hovered ? tokens.accentHover : tokens.accent)
+        : (activeFocusHover ? tokens.stateHover : Colors.transparent);
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
 
     Widget box = Container(
       width: _boxSize,
@@ -254,9 +264,8 @@ class _V2CheckboxState extends State<V2Checkbox> {
               ? 0.0
               : V2ComponentTokens.checkboxUncheckedStrokeWidth,
           showFocusInnerShadow: isEnabled && _focused,
-          showKeyboardFocusRing: isEnabled && _focused && _showKeyboardRing,
-          focusRingColor: tokens.stateFocusRing,
-          focusGapColor: tokens.ground,
+          focusShadowColor: focusShadowColor,
+          focusInnerBorderColor: focusRimColor,
         ),
         child: widget.value
             ? Center(
@@ -271,9 +280,11 @@ class _V2CheckboxState extends State<V2Checkbox> {
     );
 
     box = AnimatedScale(
-      scale: (_pressed && isEnabled && !motion.opacityOnly)
-          ? tokens.pressScale
-          : 1.0,
+      scale: (!isEnabled || motion.opacityOnly)
+          ? 1.0
+          : _pressed
+              ? tokens.pressScale
+              : (_focused ? tokens.focusScale : 1.0),
       duration: motion.duration,
       curve: motion.curve,
       child: box,
@@ -305,62 +316,50 @@ class _V2CheckboxState extends State<V2Checkbox> {
       );
     }
 
-    Widget interactive = Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) {
-        _pointerDown = true;
-        if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
-      },
-      onPointerUp: (_) => _pointerDown = false,
-      onPointerCancel: (_) => _pointerDown = false,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.basic,
-        onEnter: isEnabled
-            ? (_) {
-                if (!_hovered) setState(() => _hovered = true);
-              }
-            : null,
-        onExit: isEnabled
-            ? (_) {
-                if (_hovered) setState(() => _hovered = false);
-              }
-            : null,
-        child: FocusableActionDetector(
-          enabled: isEnabled,
-          focusNode: widget.focusNode,
-          mouseCursor: SystemMouseCursors.basic,
-          onFocusChange: (hasFocus) {
-            final isTrad = FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional;
-            setState(() {
-              _focused = hasFocus;
-              _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-              if (!hasFocus) _pressed = false;
-            });
-          },
-          actions: <Type, Action<Intent>>{
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                _toggle();
-                return null;
-              },
-            ),
-            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-              onInvoke: (_) {
-                _toggle();
-                return null;
-              },
-            ),
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: isEnabled ? (_) => setState(() => _pressed = true) : null,
-            onTapUp: isEnabled ? (_) => setState(() => _pressed = false) : null,
-            onTapCancel:
-                isEnabled ? () => setState(() => _pressed = false) : null,
-            onTap: isEnabled ? _toggle : null,
-            child: content,
+    Widget interactive = MouseRegion(
+      cursor: SystemMouseCursors.basic,
+      onEnter: isEnabled
+          ? (_) {
+              if (!_hovered) setState(() => _hovered = true);
+            }
+          : null,
+      onExit: isEnabled
+          ? (_) {
+              if (_hovered) setState(() => _hovered = false);
+            }
+          : null,
+      child: FocusableActionDetector(
+        enabled: isEnabled,
+        focusNode: widget.focusNode,
+        mouseCursor: SystemMouseCursors.basic,
+        onFocusChange: (hasFocus) {
+          setState(() {
+            _focused = hasFocus;
+            if (!hasFocus) _pressed = false;
+          });
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _toggle();
+              return null;
+            },
           ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              _toggle();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: isEnabled ? (_) => setState(() => _pressed = true) : null,
+          onTapUp: isEnabled ? (_) => setState(() => _pressed = false) : null,
+          onTapCancel:
+              isEnabled ? () => setState(() => _pressed = false) : null,
+          onTap: isEnabled ? _toggle : null,
+          child: content,
         ),
       ),
     );

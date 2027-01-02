@@ -4,9 +4,12 @@ import '../../audio/audio_models.dart';
 import '../../audio/audio_quality_classifier.dart';
 import '../../features/track_info/track_info_state.dart';
 import '../../ui/common/shortcut_sensitive_control.dart';
+import '../../ui/glass/glass_scope.dart';
 import '../../ui/l10n/app_strings.dart';
 import '../../ui/l10n/number_format.dart';
+import '../components/v2_button.dart';
 import '../theme/v2_theme_extension.dart';
+import '../tokens/v2_motion.dart';
 
 /// Non-token player bar quality chip measurements from `TrackInfo.dc.html`.
 const double kV2QualityChipRadius = 4.0;
@@ -50,42 +53,14 @@ class _V2PlayerQualityChipState extends State<V2PlayerQualityChip> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDownInProgress = false;
-  bool _showKeyboardRing = false;
 
   bool get _isInteractive => widget.onTap != null;
 
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance
-        .removeHighlightModeListener(_handleHighlightModeChange);
-    super.dispose();
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (!_focused) return;
-    final nextRing =
-        mode == FocusHighlightMode.traditional && !_pointerDownInProgress;
-    if (nextRing != _showKeyboardRing) {
-      setState(() => _showKeyboardRing = nextRing);
-    }
-  }
-
   void _handleFocusChange(bool hasFocus) {
     if (!_isInteractive && hasFocus) return;
-    final isTraditional =
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final nextRing = hasFocus && isTraditional && !_pointerDownInProgress;
-    if (_focused != hasFocus || _showKeyboardRing != nextRing) {
+    if (_focused != hasFocus) {
       setState(() {
         _focused = hasFocus;
-        _showKeyboardRing = nextRing;
         if (!hasFocus) _pressed = false;
       });
     }
@@ -154,88 +129,112 @@ class _V2PlayerQualityChipState extends State<V2PlayerQualityChip> {
       bgColor = tokens.tintChipSelectedFilterFill;
     }
 
-    final borderColor = (_isInteractive && _showKeyboardRing)
-        ? tokens.stateFocusRing
-        : tokens.tintChipSelectedRing;
-    final borderWidth = (_isInteractive && _showKeyboardRing) ? 2.0 : 1.0;
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
 
-    final chipVisual = Container(
-      padding: const EdgeInsetsDirectional.symmetric(
-        horizontal: kV2QualityChipPaddingH,
-        vertical: kV2QualityChipPaddingV,
-      ),
+    final double targetScale;
+    if (!_isInteractive || motion.opacityOnly) {
+      targetScale = 1.0;
+    } else if (_pressed) {
+      targetScale = tokens.pressScale;
+    } else if (_focused) {
+      targetScale = tokens.focusScale;
+    } else {
+      targetScale = 1.0;
+    }
+
+    Widget chipVisual = Container(
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(kV2QualityChipRadius),
-        border: Border.all(color: borderColor, width: borderWidth),
       ),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: tokens.typography.caption.copyWith(
-            fontSize: kV2QualityChipFontSize,
-            height: 1.3,
-            fontWeight: FontWeight.w700,
-            letterSpacing: tokens.typography.uppercaseOverline
-                ? kV2QualityChipFontSize * kV2QualityChipTrackingEm
-                : 0.0,
-            color: tokens.accentText,
-            fontFeatures: const [FontFeature.tabularFigures()],
+      child: CustomPaint(
+        foregroundPainter: V2ButtonChromePainter(
+          radius: kV2QualityChipRadius,
+          borderColor: tokens.tintChipSelectedRing,
+          borderWidth: 1.0,
+          showFocusInnerShadow: _isInteractive && _focused,
+          focusShadowColor: focusShadowColor,
+          focusInnerBorderColor: focusRimColor,
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: kV2QualityChipPaddingH,
+            vertical: kV2QualityChipPaddingV,
+          ),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.typography.caption.copyWith(
+                fontSize: kV2QualityChipFontSize,
+                height: 1.3,
+                fontWeight: FontWeight.w700,
+                letterSpacing: tokens.typography.uppercaseOverline
+                    ? kV2QualityChipFontSize * kV2QualityChipTrackingEm
+                    : 0.0,
+                color: tokens.accentText,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ),
       ),
     );
 
+    if (_isInteractive) {
+      chipVisual = AnimatedScale(
+        scale: targetScale,
+        duration: motion.duration,
+        curve: motion.curve,
+        child: chipVisual,
+      );
+    }
+
     Widget result = chipVisual;
     if (_isInteractive) {
-      result = Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) {
-          _pointerDownInProgress = true;
-          if (_showKeyboardRing) {
-            setState(() => _showKeyboardRing = false);
-          }
+      result = MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: (_) {
+          if (!_hovered) setState(() => _hovered = true);
         },
-        onPointerUp: (_) => _pointerDownInProgress = false,
-        onPointerCancel: (_) => _pointerDownInProgress = false,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          onEnter: (_) {
-            if (!_hovered) setState(() => _hovered = true);
-          },
-          onExit: (_) {
-            if (_hovered) setState(() => _hovered = false);
-          },
-          child: FocusableActionDetector(
-            focusNode: widget.focusNode,
-            mouseCursor: SystemMouseCursors.basic,
-            onFocusChange: _handleFocusChange,
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  widget.onTap?.call();
-                  return null;
-                },
-              ),
-              ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-                onInvoke: (_) {
-                  widget.onTap?.call();
-                  return null;
-                },
-              ),
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (_) => setState(() => _pressed = true),
-              onTapUp: (_) => setState(() => _pressed = false),
-              onTapCancel: () => setState(() => _pressed = false),
-              onTap: widget.onTap,
-              child: chipVisual,
+        onExit: (_) {
+          if (_hovered) setState(() => _hovered = false);
+        },
+        child: FocusableActionDetector(
+          focusNode: widget.focusNode,
+          mouseCursor: SystemMouseCursors.basic,
+          onFocusChange: _handleFocusChange,
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onTap?.call();
+                return null;
+              },
             ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                widget.onTap?.call();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
+            onTap: widget.onTap,
+            child: chipVisual,
           ),
         ),
       );

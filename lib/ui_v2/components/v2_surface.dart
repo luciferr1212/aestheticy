@@ -107,6 +107,12 @@ class V2Surface extends StatefulWidget {
   /// Whether to clip [child] to [borderRadius].
   final bool clipContent;
 
+  /// Whether a [V2SurfaceKind.well] paints the 1 px outer bottom edge light.
+  ///
+  /// Set to `false` for inset control wells without a specular bottom edge
+  /// (e.g. `RightPanel.dc.html` panel-tab well).
+  final bool showWellEdgeLight;
+
   /// Creates a [V2Surface].
   const V2Surface({
     super.key,
@@ -124,6 +130,7 @@ class V2Surface extends StatefulWidget {
     this.borderColor,
     this.borderWidth = 0.0,
     this.clipContent = true,
+    this.showWellEdgeLight = true,
   });
 
   @override
@@ -291,7 +298,9 @@ class _V2SurfaceState extends State<V2Surface> {
           innerShadows: wellSpec.innerShadows,
           insetBorderColor: tokens.borderInsetDark,
           edgeLightOffset: wellSpec.edgeLightOffset,
-          edgeLightColor: wellSpec.edgeLightColor,
+          edgeLightColor: widget.showWellEdgeLight
+              ? wellSpec.edgeLightColor
+              : wellSpec.edgeLightColor.withValues(alpha: 0.0),
           ringColor: widget.borderColor,
           ringWidth: widget.borderWidth,
         ),
@@ -607,36 +616,22 @@ class V2EdgeLightPainter extends CustomPainter {
     canvas.save();
     canvas.clipRRect(rrect);
 
-    final effectiveRadius = math.min(radius, math.min(size.width, size.height) * 0.5);
-
     if (topHighlight != null && topHighlight!.a > 0) {
-      final topClipHeight = math.max(effectiveRadius, 2.0);
-      canvas.save();
-      canvas.clipRect(Rect.fromLTRB(0, 0, size.width, topClipHeight));
-      canvas.drawRRect(
-        rrect.deflate(0.5),
-        Paint()
-          ..color = topHighlight!
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0,
+      final topCrescent = Path.combine(
+        PathOperation.difference,
+        Path()..addRRect(rrect),
+        Path()..addRRect(rrect.shift(const Offset(0.0, 1.0))),
       );
-      canvas.restore();
+      canvas.drawPath(topCrescent, Paint()..color = topHighlight!);
     }
 
     if (bottomShade != null && bottomShade!.a > 0) {
-      final bottomClipHeight = math.max(effectiveRadius, 2.0);
-      canvas.save();
-      canvas.clipRect(
-        Rect.fromLTRB(0, size.height - bottomClipHeight, size.width, size.height),
+      final bottomCrescent = Path.combine(
+        PathOperation.difference,
+        Path()..addRRect(rrect),
+        Path()..addRRect(rrect.shift(const Offset(0.0, -1.0))),
       );
-      canvas.drawRRect(
-        rrect.deflate(0.5),
-        Paint()
-          ..color = bottomShade!
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0,
-      );
-      canvas.restore();
+      canvas.drawPath(bottomCrescent, Paint()..color = bottomShade!);
     }
 
     canvas.restore();

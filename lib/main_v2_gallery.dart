@@ -64,6 +64,30 @@ void main() {
   unawaited(runV2GalleryEntry());
 }
 
+/// Viewport frame presets applied to [V2ShellGallery] in `main_v2_gallery.dart`
+/// so the shell can be judged at exact board dimensions.
+enum V2GalleryFramePreset {
+  /// Full board desktop size (`1440×900`), scaled to fit the gallery viewport.
+  board1440(Size(1440.0, 900.0), 'v2Gallery.frame.1440'),
+
+  /// Standard HD desktop size (`1280×720`).
+  hd1280(Size(1280.0, 720.0), 'v2Gallery.frame.1280'),
+
+  /// Minimum desktop window size (`1000×600`, exact when room allows).
+  min1000(Size(1000.0, 600.0), 'v2Gallery.frame.1000'),
+
+  /// Fill the remaining gallery window area without fixed framing.
+  fill(null, 'v2Gallery.frame.fill');
+
+  /// Fixed logical size for this preset, or `null` for [fill].
+  final Size? frameSize;
+
+  /// `AppStrings` key for the preset chip label.
+  final String labelKey;
+
+  const V2GalleryFramePreset(this.frameSize, this.labelKey);
+}
+
 /// Standalone Material application hosting the UI v2 galleries registered in
 /// [kV2GalleryEntries], with global theme (5 themes) and EN/AR directionality
 /// switchers and zero real app services.
@@ -78,6 +102,9 @@ class V2GalleryApp extends StatefulWidget {
   /// starts on the gallery chooser home page.
   final String? initialGalleryId;
 
+  /// Initial frame preset applied when viewing the `shell` gallery.
+  final V2GalleryFramePreset initialFramePreset;
+
   /// Optional override list of gallery entries (defaults to [kV2GalleryEntries]).
   final List<V2GalleryEntry>? entries;
 
@@ -87,6 +114,7 @@ class V2GalleryApp extends StatefulWidget {
     this.initialTheme = V2ThemeId.defaultTheme,
     this.initialLanguage = 'en',
     this.initialGalleryId,
+    this.initialFramePreset = V2GalleryFramePreset.board1440,
     this.entries,
   });
 
@@ -101,6 +129,7 @@ class _V2GalleryAppState extends State<V2GalleryApp> {
   late V2ThemeId _themeId;
   late String _language;
   String? _selectedGalleryId;
+  late V2GalleryFramePreset _framePreset;
   late GallerySettingsStore _settingsStore;
   late GlassController _glassController;
   final ScrollController _homeScrollController = ScrollController();
@@ -113,6 +142,7 @@ class _V2GalleryAppState extends State<V2GalleryApp> {
     _themeId = widget.initialTheme;
     _language = widget.initialLanguage;
     _selectedGalleryId = widget.initialGalleryId;
+    _framePreset = widget.initialFramePreset;
     _settingsStore = GallerySettingsStore(
       initialSettings: AppSettings(
         language: _language,
@@ -187,26 +217,84 @@ class _V2GalleryAppState extends State<V2GalleryApp> {
     final tokens = V2ThemeTokens.of(context);
     final active = _activeEntry;
 
+    Widget body;
+    if (active == null) {
+      body = _buildChooserHome(context, tokens);
+    } else {
+      final galleryChild = KeyedSubtree(
+        key: ValueKey<String>('v2_gallery_view_${active.id}'),
+        child: active.builder(context, _themeId, _language),
+      );
+      body = active.id == 'shell'
+          ? _buildFramedShell(context, tokens, galleryChild)
+          : galleryChild;
+    }
+
     return Scaffold(
       backgroundColor: tokens.ground,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildTopBar(context, tokens),
-          Expanded(
-            child: active == null
-                ? _buildChooserHome(context, tokens)
-                : KeyedSubtree(
-                    key: ValueKey<String>('v2_gallery_view_${active.id}'),
-                    child: active.builder(context, _themeId, _language),
-                  ),
-          ),
+          _buildTopBar(context, tokens, showFramePresets: active?.id == 'shell'),
+          Expanded(child: body),
         ],
       ),
     );
   }
 
-  Widget _buildTopBar(BuildContext context, V2ThemeTokens tokens) {
+  Widget _buildFramedShell(
+    BuildContext context,
+    V2ThemeTokens tokens,
+    Widget child,
+  ) {
+    final frameSize = _framePreset.frameSize;
+    if (frameSize == null) {
+      return KeyedSubtree(
+        key: const Key('v2_gallery_shell_frame_fill'),
+        child: child,
+      );
+    }
+
+    final media = MediaQuery.of(context);
+    final fit = _framePreset == V2GalleryFramePreset.board1440
+        ? BoxFit.contain
+        : BoxFit.scaleDown;
+
+    return ColoredBox(
+      color: tokens.ground,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(V2Space.s3),
+          child: FittedBox(
+            fit: fit,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: tokens.borderDefault,
+                  width: _kCardBorderWidth,
+                ),
+              ),
+              child: MediaQuery(
+                data: media.copyWith(size: frameSize),
+                child: SizedBox(
+                  key: const Key('v2_gallery_shell_frame'),
+                  width: frameSize.width,
+                  height: frameSize.height,
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(
+    BuildContext context,
+    V2ThemeTokens tokens, {
+    required bool showFramePresets,
+  }) {
     return V2Surface(
       key: const Key('v2_gallery_top_bar'),
       kind: V2SurfaceKind.matte,
@@ -272,6 +360,20 @@ class _V2GalleryAppState extends State<V2GalleryApp> {
             ],
             onChanged: _setLanguage,
           ),
+          if (showFramePresets)
+            V2SegmentedControl<V2GalleryFramePreset>(
+              key: const Key('v2_gallery_frame_switcher'),
+              value: _framePreset,
+              semanticLabel: context.t('v2Gallery.framePreset'),
+              options: [
+                for (final preset in V2GalleryFramePreset.values)
+                  V2SegmentedOption(
+                    value: preset,
+                    label: context.t(preset.labelKey),
+                  ),
+              ],
+              onChanged: (next) => setState(() => _framePreset = next),
+            ),
         ],
       ),
     );

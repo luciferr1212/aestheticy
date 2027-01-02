@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../../features/window_chrome/window_chrome.dart';
 import '../../../ui/common/shortcut_sensitive_control.dart';
+import '../../../ui/glass/glass_scope.dart';
 import '../../../ui/l10n/app_strings.dart';
+import '../../components/v2_button.dart';
 import '../../components/v2_surface.dart';
 import '../../components/v2_tooltip.dart';
 import '../../theme/v2_theme_extension.dart';
 import '../../tokens/generated/v2_tokens.g.dart';
+import '../../tokens/v2_motion.dart';
 import 'v2_caption_buttons.dart';
 
 /// Non-token title-bar dimensions from `Home.dc.html`, `RTL.dc.html`, and
@@ -22,7 +25,6 @@ const double kV2TitleBarSearchChipRadius = 5.0;
 const double kV2TitleBarSearchChipMinWidth = 220.0;
 const double kV2TitleBarSideReserveWidth = 300.0;
 const double kV2TitleBarSearchMinWidth = 120.0;
-const double kV2TitleBarFocusRingWidth = 2.0;
 
 /// Custom `44 px` desktop title bar for UI v2 (`Home.dc.html` / `RTL.dc.html`).
 ///
@@ -232,39 +234,12 @@ class _V2TitleBarNavButtonState extends State<_V2TitleBarNavButton> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance
-        .removeHighlightModeListener(_handleHighlightModeChange);
-    super.dispose();
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (!_focused) return;
-    final next = mode == FocusHighlightMode.traditional && !_pointerDown;
-    if (next != _showKeyboardRing) {
-      setState(() => _showKeyboardRing = next);
-    }
-  }
 
   void _handleFocusChange(bool hasFocus) {
     if (!widget.enabled && hasFocus) return;
-    final isTraditional =
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final nextRing = hasFocus && isTraditional && !_pointerDown;
-    if (_focused != hasFocus || _showKeyboardRing != nextRing) {
+    if (_focused != hasFocus) {
       setState(() {
         _focused = hasFocus;
-        _showKeyboardRing = nextRing;
         if (!hasFocus) _pressed = false;
       });
     }
@@ -289,6 +264,54 @@ class _V2TitleBarNavButtonState extends State<_V2TitleBarNavButton> {
         : (_hovered || _focused || _pressed)
             ? tokens.textPrimary
             : tokens.iconInactive;
+
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
+
+    Widget buttonBox = Container(
+      width: kV2TitleBarNavButtonSize,
+      height: kV2TitleBarNavButtonSize,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(V2Radius.control),
+      ),
+      child: CustomPaint(
+        foregroundPainter: widget.enabled && _focused
+            ? V2ButtonChromePainter(
+                radius: V2Radius.control,
+                showFocusInnerShadow: true,
+                focusShadowColor: focusShadowColor,
+                focusInnerBorderColor: focusRimColor,
+              )
+            : null,
+        child: Center(
+          child: CustomPaint(
+            size: const Size.square(kV2TitleBarNavIconSize),
+            painter: _V2NavChevronPainter(
+              pointRight: effectiveForward,
+              color: iconColor,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (widget.enabled && !motion.opacityOnly) {
+      buttonBox = AnimatedScale(
+        scale: _pressed
+            ? tokens.pressScale
+            : (_focused ? tokens.focusScale : 1.0),
+        duration: motion.duration,
+        curve: motion.curve,
+        child: buttonBox,
+      );
+    }
 
     return Semantics(
       container: true,
@@ -330,47 +353,16 @@ class _V2TitleBarNavButtonState extends State<_V2TitleBarNavButton> {
               onPanStart: (_) {
                 // Absorb pan so nav buttons never trigger window drag.
               },
-              onTapDown: widget.enabled
-                  ? (_) => setState(() {
-                        _pointerDown = true;
-                        _pressed = true;
-                      })
-                  : null,
+              onTapDown:
+                  widget.enabled ? (_) => setState(() => _pressed = true) : null,
               onTapUp: widget.enabled
-                  ? (_) => setState(() {
-                        _pointerDown = false;
-                        _pressed = false;
-                      })
+                  ? (_) => setState(() => _pressed = false)
                   : null,
               onTapCancel: widget.enabled
-                  ? () => setState(() {
-                        _pointerDown = false;
-                        _pressed = false;
-                      })
+                  ? () => setState(() => _pressed = false)
                   : null,
               onTap: widget.enabled ? widget.onPressed : null,
-              child: Container(
-                width: kV2TitleBarNavButtonSize,
-                height: kV2TitleBarNavButtonSize,
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: BorderRadius.circular(V2Radius.control),
-                  border: _showKeyboardRing
-                      ? Border.all(
-                          color: tokens.stateFocusRing,
-                          width: kV2TitleBarFocusRingWidth,
-                        )
-                      : null,
-                ),
-                alignment: AlignmentDirectional.center,
-                child: CustomPaint(
-                  size: const Size.square(kV2TitleBarNavIconSize),
-                  painter: _V2NavChevronPainter(
-                    pointRight: effectiveForward,
-                    color: iconColor,
-                  ),
-                ),
-              ),
+              child: buttonBox,
             ),
           ),
         ),
@@ -439,40 +431,12 @@ class _V2TitleBarSearchWell extends StatefulWidget
 }
 
 class _V2TitleBarSearchWellState extends State<_V2TitleBarSearchWell> {
+  bool _hovered = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance
-        .removeHighlightModeListener(_handleHighlightModeChange);
-    super.dispose();
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (!_focused) return;
-    final next = mode == FocusHighlightMode.traditional && !_pointerDown;
-    if (next != _showKeyboardRing) {
-      setState(() => _showKeyboardRing = next);
-    }
-  }
 
   void _handleFocusChange(bool hasFocus) {
-    final isTraditional =
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final nextRing = hasFocus && isTraditional && !_pointerDown;
-    if (_focused != hasFocus || _showKeyboardRing != nextRing) {
-      setState(() {
-        _focused = hasFocus;
-        _showKeyboardRing = nextRing;
-      });
+    if (_focused != hasFocus) {
+      setState(() => _focused = hasFocus);
     }
   }
 
@@ -481,6 +445,14 @@ class _V2TitleBarSearchWellState extends State<_V2TitleBarSearchWell> {
     final tokens = V2ThemeTokens.of(context);
     final textColor =
         widget.isWindowFocused ? tokens.textSecondary : tokens.textDisabled;
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
 
     return Semantics(
       container: true,
@@ -488,6 +460,8 @@ class _V2TitleBarSearchWellState extends State<_V2TitleBarSearchWell> {
       label: widget.hint,
       child: MouseRegion(
         cursor: SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
         child: FocusableActionDetector(
           onFocusChange: _handleFocusChange,
           actions: <Type, Action<Intent>>{
@@ -509,9 +483,6 @@ class _V2TitleBarSearchWellState extends State<_V2TitleBarSearchWell> {
             onPanStart: (_) {
               // Absorb pan so the search well never starts window dragging.
             },
-            onTapDown: (_) => _pointerDown = true,
-            onTapUp: (_) => _pointerDown = false,
-            onTapCancel: () => _pointerDown = false,
             onTap: widget.onTap,
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -519,65 +490,87 @@ class _V2TitleBarSearchWellState extends State<_V2TitleBarSearchWell> {
                     widget.shortcutHint!.isNotEmpty &&
                     constraints.maxWidth >= kV2TitleBarSearchChipMinWidth;
 
-                return V2Surface(
+                Widget well = V2Surface(
                   kind: V2SurfaceKind.well,
                   height: kV2TitleBarSearchHeight,
                   borderRadius: V2Radius.controlLarge,
-                  borderColor:
-                      _showKeyboardRing ? tokens.stateFocusRing : null,
-                  borderWidth:
-                      _showKeyboardRing ? kV2TitleBarFocusRingWidth : 0.0,
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: V2Space.s3,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.search_rounded,
-                        size: kV2TitleBarSearchIconSize,
-                        color: textColor,
+                  backgroundColor: (_hovered || _focused)
+                      ? Color.alphaBlend(tokens.stateHover, tokens.well)
+                      : null,
+                  padding: EdgeInsets.zero,
+                  child: CustomPaint(
+                    foregroundPainter: _focused
+                        ? V2ButtonChromePainter(
+                            radius: V2Radius.controlLarge,
+                            showFocusInnerShadow: true,
+                            focusShadowColor: focusShadowColor,
+                            focusInnerBorderColor: focusRimColor,
+                          )
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: V2Space.s3,
                       ),
-                      const SizedBox(width: V2Space.s2),
-                      Expanded(
-                        child: Text(
-                          widget.hint,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.typography.body.copyWith(
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.search_rounded,
+                            size: kV2TitleBarSearchIconSize,
                             color: textColor,
                           ),
-                        ),
-                      ),
-                      if (showChip) ...[
-                        const SizedBox(width: V2Space.s2),
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Container(
-                            padding: const EdgeInsetsDirectional.symmetric(
-                              horizontal: 6.0,
-                              vertical: 1.0,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                kV2TitleBarSearchChipRadius,
-                              ),
-                              border: Border.all(
-                                color: tokens.borderDefault,
-                                width: 1.0,
-                              ),
-                            ),
+                          const SizedBox(width: V2Space.s2),
+                          Expanded(
                             child: Text(
-                              widget.shortcutHint!,
-                              style: tokens.typography.caption.copyWith(
-                                color: tokens.textTertiary,
+                              widget.hint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tokens.typography.body.copyWith(
+                                color: textColor,
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ],
+                          if (showChip) ...[
+                            const SizedBox(width: V2Space.s2),
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Container(
+                                padding: const EdgeInsetsDirectional.symmetric(
+                                  horizontal: 6.0,
+                                  vertical: 1.0,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    kV2TitleBarSearchChipRadius,
+                                  ),
+                                  border: Border.all(
+                                    color: tokens.borderDefault,
+                                    width: 1.0,
+                                  ),
+                                ),
+                                child: Text(
+                                  widget.shortcutHint!,
+                                  style: tokens.typography.caption.copyWith(
+                                    color: tokens.textTertiary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 );
+
+                if (!motion.opacityOnly) {
+                  well = AnimatedScale(
+                    scale: _focused ? tokens.focusScale : 1.0,
+                    duration: motion.duration,
+                    curve: motion.curve,
+                    child: well,
+                  );
+                }
+                return well;
               },
             ),
           ),

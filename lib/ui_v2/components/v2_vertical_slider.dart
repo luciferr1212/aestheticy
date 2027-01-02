@@ -78,8 +78,6 @@ class _V2VerticalSliderState extends State<V2VerticalSlider> {
   bool _hovered = false;
   bool _dragging = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onChanged != null;
 
@@ -210,79 +208,76 @@ class _V2VerticalSliderState extends State<V2VerticalSlider> {
     );
 
     if (enabled && (_focused || _hovered)) {
-      slider = CustomPaint(
-        foregroundPainter: V2ButtonChromePainter(
-          radius: V2Radius.xs,
-          showFocusInnerShadow: false,
-          showKeyboardFocusRing: _focused && _showKeyboardRing,
-          focusRingColor: tokens.stateFocusRing,
-          focusGapColor: tokens.ground,
+      final (focusShadowColor, focusRimColor) =
+          resolveV2FocusInnerColors(tokens);
+      slider = DecoratedBox(
+        decoration: BoxDecoration(
+          color: tokens.stateHover,
+          borderRadius: BorderRadius.circular(V2Radius.xs),
         ),
-        child: slider,
+        child: CustomPaint(
+          foregroundPainter: _focused
+              ? V2ButtonChromePainter(
+                  radius: V2Radius.xs,
+                  showFocusInnerShadow: true,
+                  focusShadowColor: focusShadowColor,
+                  focusInnerBorderColor: focusRimColor,
+                )
+              : null,
+          child: slider,
+        ),
       );
     }
 
-    Widget interactive = Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) {
-        _pointerDown = true;
-        if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
+    Widget interactive = Focus(
+      focusNode: widget.focusNode,
+      canRequestFocus: enabled,
+      onKeyEvent: _handleKeyEvent,
+      onFocusChange: (hasFocus) {
+        if (_focused != hasFocus) {
+          setState(() => _focused = hasFocus);
+        }
       },
-      onPointerUp: (_) => _pointerDown = false,
-      onPointerCancel: (_) => _pointerDown = false,
-      child: Focus(
-        focusNode: widget.focusNode,
-        canRequestFocus: enabled,
-        onKeyEvent: _handleKeyEvent,
-        onFocusChange: (hasFocus) {
-          final isTrad = FocusManager.instance.highlightMode ==
-              FocusHighlightMode.traditional;
-          setState(() {
-            _focused = hasFocus;
-            _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-          });
-        },
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          onEnter: enabled ? (_) => setState(() => _hovered = true) : null,
-          onExit: enabled ? (_) => setState(() => _hovered = false) : null,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onDoubleTap: enabled ? widget.onReset : null,
-            onTapDown: enabled
-                ? (details) {
-                    widget.onChanged?.call(
-                      _valueFromLocalDy(details.localPosition.dy),
-                    );
-                  }
-                : null,
-            onVerticalDragStart: enabled
-                ? (details) {
-                    setState(() => _dragging = true);
-                    widget.onChanged?.call(
-                      _valueFromLocalDy(details.localPosition.dy),
-                    );
-                  }
-                : null,
-            onVerticalDragUpdate: enabled
-                ? (details) {
-                    widget.onChanged?.call(
-                      _valueFromLocalDy(details.localPosition.dy),
-                    );
-                  }
-                : null,
-            onVerticalDragEnd: enabled
-                ? (_) {
-                    if (_dragging) setState(() => _dragging = false);
-                  }
-                : null,
-            onVerticalDragCancel: enabled
-                ? () {
-                    if (_dragging) setState(() => _dragging = false);
-                  }
-                : null,
-            child: slider,
-          ),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: enabled ? (_) => setState(() => _hovered = true) : null,
+        onExit: enabled ? (_) => setState(() => _hovered = false) : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: enabled ? widget.onReset : null,
+          onTapDown: enabled
+              ? (details) {
+                  widget.onChanged?.call(
+                    _valueFromLocalDy(details.localPosition.dy),
+                  );
+                }
+              : null,
+          onVerticalDragStart: enabled
+              ? (details) {
+                  setState(() => _dragging = true);
+                  widget.onChanged?.call(
+                    _valueFromLocalDy(details.localPosition.dy),
+                  );
+                }
+              : null,
+          onVerticalDragUpdate: enabled
+              ? (details) {
+                  widget.onChanged?.call(
+                    _valueFromLocalDy(details.localPosition.dy),
+                  );
+                }
+              : null,
+          onVerticalDragEnd: enabled
+              ? (_) {
+                  if (_dragging) setState(() => _dragging = false);
+                }
+              : null,
+          onVerticalDragCancel: enabled
+              ? () {
+                  if (_dragging) setState(() => _dragging = false);
+                }
+              : null,
+          child: slider,
         ),
       ),
     );

@@ -161,8 +161,6 @@ class V2TrackRow extends StatefulWidget with ShortcutSensitiveControl {
 class _V2TrackRowState extends State<V2TrackRow> {
   bool _hovered = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isInteractive =>
       !widget.isUnavailable &&
@@ -217,119 +215,111 @@ class _V2TrackRowState extends State<V2TrackRow> {
       enabled: !unavailable,
       label: widget.semanticLabel ?? widget.title,
       excludeSemantics: widget.semanticLabel != null,
-      child: Listener(
-        onPointerDown: (_) {
-          _pointerDown = true;
-          if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
-        },
-        onPointerUp: (_) => _pointerDown = false,
-        onPointerCancel: (_) => _pointerDown = false,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          onEnter: !unavailable
-              ? (_) {
-                  if (!_hovered) setState(() => _hovered = true);
-                }
-              : null,
-          onExit: !unavailable
-              ? (_) {
-                  if (_hovered) setState(() => _hovered = false);
-                }
-              : null,
-          child: FocusableActionDetector(
-            enabled: _isInteractive,
-            focusNode: widget.focusNode,
-            mouseCursor: SystemMouseCursors.basic,
-            onFocusChange: (hasFocus) {
-              final isTrad = FocusManager.instance.highlightMode ==
-                  FocusHighlightMode.traditional;
-              setState(() {
-                _focused = hasFocus;
-                _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-              });
-            },
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  (widget.onDoubleTap ?? widget.onPlayPressed ?? widget.onTap)
-                      ?.call();
-                  return null;
-                },
-              ),
-              ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-                onInvoke: (_) {
-                  (widget.onDoubleTap ?? widget.onPlayPressed ?? widget.onTap)
-                      ?.call();
-                  return null;
-                },
-              ),
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: !unavailable ? widget.onTap : null,
-              onDoubleTap: !unavailable ? widget.onDoubleTap : null,
-              onSecondaryTap: widget.onSecondaryTap,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final w = constraints.maxWidth;
-                  final isCompact = w < 520;
-                  final gap = isCompact
-                      ? V2TrackTableMetrics.compactGap
-                      : V2TrackTableMetrics.columnGap;
-                  final idxW = isCompact
-                      ? V2TrackTableMetrics.compactIndexWidth
-                      : V2TrackTableMetrics.indexWidth;
-                  final showSeparateArtist = w >= 560;
-                  final effectiveAlbum =
-                      widget.showAlbum && w >= 780 && widget.album != null;
-                  final effectiveAdded =
-                      widget.showAdded && w >= 920 && widget.addedLabel != null;
-                  final effectiveQuality = widget.showQuality &&
-                      w >= 1040 &&
-                      widget.qualityLabel != null;
-                  final effectiveRating = widget.showRating && w >= 1140;
-                  final effectiveActions = widget.actions != null && w >= 660;
-                  final showTime = w >= 360;
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: !unavailable
+            ? (_) {
+                if (!_hovered) setState(() => _hovered = true);
+              }
+            : null,
+        onExit: !unavailable
+            ? (_) {
+                if (_hovered) setState(() => _hovered = false);
+              }
+            : null,
+        child: FocusableActionDetector(
+          enabled: _isInteractive,
+          focusNode: widget.focusNode,
+          mouseCursor: SystemMouseCursors.basic,
+          onFocusChange: (hasFocus) {
+            if (_focused != hasFocus) {
+              setState(() => _focused = hasFocus);
+            }
+          },
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                (widget.onDoubleTap ?? widget.onPlayPressed ?? widget.onTap)
+                    ?.call();
+                return null;
+              },
+            ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                (widget.onDoubleTap ?? widget.onPlayPressed ?? widget.onTap)
+                    ?.call();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: !unavailable ? widget.onTap : null,
+            onDoubleTap: !unavailable ? widget.onDoubleTap : null,
+            onSecondaryTap: widget.onSecondaryTap,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final w = constraints.maxWidth;
+                final isCompact = w < 520;
+                final gap = isCompact
+                    ? V2TrackTableMetrics.compactGap
+                    : V2TrackTableMetrics.columnGap;
+                final idxW = isCompact
+                    ? V2TrackTableMetrics.compactIndexWidth
+                    : V2TrackTableMetrics.indexWidth;
+                final showSeparateArtist = w >= 560;
+                final effectiveAlbum =
+                    widget.showAlbum && w >= 780 && widget.album != null;
+                final effectiveAdded =
+                    widget.showAdded && w >= 920 && widget.addedLabel != null;
+                final effectiveQuality = widget.showQuality &&
+                    w >= 1040 &&
+                    widget.qualityLabel != null;
+                final effectiveRating = widget.showRating && w >= 1140;
+                final reserveActionsSlot = w >= 660;
+                final showActionsVisual = !unavailable && (_hovered || _focused);
+                final showTime = w >= 360;
+                final (focusShadowColor, focusRimColor) =
+                    resolveV2FocusInnerColors(tokens);
 
-                  Widget cover = V2Artwork(
-                    name: widget.title,
-                    size: V2TrackTableMetrics.coverSize,
-                    coverKey: widget.coverKey,
-                    imageProvider: widget.imageProvider,
-                    coversDirectory: widget.coversDirectory,
-                    radiusPreset: V2ArtworkRadius.row,
-                    showShadow: false,
+                Widget cover = V2Artwork(
+                  name: widget.title,
+                  size: V2TrackTableMetrics.coverSize,
+                  coverKey: widget.coverKey,
+                  imageProvider: widget.imageProvider,
+                  coversDirectory: widget.coversDirectory,
+                  radiusPreset: V2ArtworkRadius.row,
+                  showShadow: false,
+                );
+                if (unavailable) {
+                  cover = Opacity(
+                    opacity: V2ComponentTokens.unavailableOpacity,
+                    child: cover,
                   );
-                  if (unavailable) {
-                    cover = Opacity(
-                      opacity: V2ComponentTokens.unavailableOpacity,
-                      child: cover,
-                    );
-                  }
+                }
 
-                  return Container(
-                    height: V2TrackTableMetrics.rowHeight,
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: V2TrackTableMetrics.horizontalPadding,
-                    ),
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(V2Radius.control),
-                    ),
-                    child: CustomPaint(
-                      foregroundPainter:
-                          (borderWidth > 0 || (_focused && _showKeyboardRing))
-                              ? V2ButtonChromePainter(
-                                  radius: V2Radius.control,
-                                  borderColor: borderColor,
-                                  borderWidth: borderWidth,
-                                  showFocusInnerShadow: false,
-                                  showKeyboardFocusRing:
-                                      _focused && _showKeyboardRing,
-                                  focusRingColor: tokens.stateFocusRing,
-                                  focusGapColor: tokens.ground,
-                                )
-                              : null,
+                return Container(
+                  height: V2TrackTableMetrics.rowHeight,
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(V2Radius.control),
+                  ),
+                  child: CustomPaint(
+                    foregroundPainter: (borderWidth > 0 ||
+                            (!unavailable && _focused))
+                        ? V2ButtonChromePainter(
+                            radius: V2Radius.control,
+                            borderColor: borderColor,
+                            borderWidth: borderWidth,
+                            showFocusInnerShadow: !unavailable && _focused,
+                            focusShadowColor: focusShadowColor,
+                            focusInnerBorderColor: focusRimColor,
+                          )
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: V2TrackTableMetrics.horizontalPadding,
+                      ),
                       child: Row(
                         children: [
                           SizedBox(
@@ -443,22 +433,32 @@ class _V2TrackRowState extends State<V2TrackRow> {
                               ),
                             ),
                           ],
-                          if (effectiveActions) ...[
+                          if (reserveActionsSlot) ...[
                             SizedBox(width: gap),
                             SizedBox(
                               width: V2TrackTableMetrics.actionsWidth,
-                              child: Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: widget.actions!,
-                              ),
+                              child: widget.actions != null
+                                  ? IgnorePointer(
+                                      ignoring: !showActionsVisual,
+                                      child: Opacity(
+                                        opacity:
+                                            showActionsVisual ? 1.0 : 0.0,
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.centerEnd,
+                                          child: widget.actions!,
+                                        ),
+                                      ),
+                                    )
+                                  : null,
                             ),
                           ],
                         ],
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ),

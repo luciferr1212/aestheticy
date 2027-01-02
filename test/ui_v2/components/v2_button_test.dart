@@ -234,19 +234,27 @@ void main() {
         return paint.foregroundPainter! as V2ButtonChromePainter;
       }
 
-      // Tab into first button -> keyboard focus ring visible + inner focus look
+      // Tab into first button -> no focus ring/halo; hover fill + 0.985 sink +
+      // soft inner shadow per Components.dc.html.
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       expect(focusA.hasFocus, isTrue);
       final tabPainter = readPainter(const Key('btn_a'));
-      expect(tabPainter.showKeyboardFocusRing, isTrue);
       expect(tabPainter.showFocusInnerShadow, isTrue);
+      expect(tabPainter.borderColor, isNull);
+      final scaleWidget = tester.widget<AnimatedScale>(
+        find.descendant(
+          of: find.byKey(const Key('btn_a')),
+          matching: find.byType(AnimatedScale),
+        ),
+      );
+      expect(scaleWidget.scale, V2MotionTokens.focusScale);
 
-      // Pointer tap on second button -> no outer keyboard halo
+      // Pointer tap on second button -> remains unfocused / no focus halo.
       await tester.tap(find.byKey(const Key('btn_b')));
       await tester.pumpAndSettle();
       final pointerPainter = readPainter(const Key('btn_b'));
-      expect(pointerPainter.showKeyboardFocusRing, isFalse);
+      expect(pointerPainter.borderColor, isNull);
     });
 
     testWidgets('Space triggers button ONLY when focused and widget implements ShortcutSensitiveControl', (

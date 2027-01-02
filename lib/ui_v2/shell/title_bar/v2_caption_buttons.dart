@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../../features/window_chrome/window_chrome.dart';
 import '../../../ui/common/shortcut_sensitive_control.dart';
+import '../../../ui/glass/glass_scope.dart';
 import '../../../ui/l10n/app_strings.dart';
+import '../../components/v2_button.dart';
 import '../../components/v2_tooltip.dart';
 import '../../theme/v2_theme_extension.dart';
 import '../../tokens/generated/v2_tokens.g.dart';
+import '../../tokens/v2_motion.dart';
 
 /// Non-token caption button geometry from `Home.dc.html` / `RTL.dc.html`.
 const double kV2CaptionIconBoxSize = 16.0;
 const double kV2CaptionIconStrokeWidth = 1.75;
-const double kV2CaptionFocusRingWidth = 2.0;
 
 /// Glyph kind for Windows 11 custom title-bar caption buttons.
 enum V2CaptionIconKind {
@@ -116,38 +118,11 @@ class _V2CaptionButtonState extends State<_V2CaptionButton> {
   bool _hovered = false;
   bool _pressed = false;
   bool _hasKeyFocus = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance
-        .removeHighlightModeListener(_handleHighlightModeChange);
-    super.dispose();
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (!_hasKeyFocus) return;
-    final next = mode == FocusHighlightMode.traditional && !_pointerDown;
-    if (next != _showKeyboardRing) {
-      setState(() => _showKeyboardRing = next);
-    }
-  }
 
   void _handleFocusChange(bool focused) {
-    final isTraditional =
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final nextRing = focused && isTraditional && !_pointerDown;
-    if (_hasKeyFocus != focused || _showKeyboardRing != nextRing) {
+    if (_hasKeyFocus != focused) {
       setState(() {
         _hasKeyFocus = focused;
-        _showKeyboardRing = nextRing;
         if (!focused) _pressed = false;
       });
     }
@@ -186,6 +161,53 @@ class _V2CaptionButtonState extends State<_V2CaptionButton> {
       }
     }
 
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
+
+    Widget captionBox = Container(
+      width: V2Layout.captionButtonWidth,
+      height: V2Layout.titleBarHeight,
+      decoration: BoxDecoration(
+        color: backgroundColor,
+      ),
+      child: CustomPaint(
+        foregroundPainter: _hasKeyFocus
+            ? V2ButtonChromePainter(
+                radius: 0.0,
+                showFocusInnerShadow: true,
+                focusShadowColor: focusShadowColor,
+                focusInnerBorderColor: focusRimColor,
+              )
+            : null,
+        child: Center(
+          child: CustomPaint(
+            size: const Size.square(kV2CaptionIconBoxSize),
+            painter: _V2CaptionIconPainter(
+              kind: widget.kind,
+              color: iconColor,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (!motion.opacityOnly) {
+      captionBox = AnimatedScale(
+        scale: _pressed
+            ? tokens.pressScale
+            : (_hasKeyFocus ? tokens.focusScale : 1.0),
+        duration: motion.duration,
+        curve: motion.curve,
+        child: captionBox,
+      );
+    }
+
     return Semantics(
       container: true,
       button: true,
@@ -221,40 +243,11 @@ class _V2CaptionButtonState extends State<_V2CaptionButton> {
               onPanStart: (_) {
                 // Absorb pan so caption buttons never initiate window dragging.
               },
-              onTapDown: (_) => setState(() {
-                _pointerDown = true;
-                _pressed = true;
-              }),
-              onTapUp: (_) => setState(() {
-                _pointerDown = false;
-                _pressed = false;
-              }),
-              onTapCancel: () => setState(() {
-                _pointerDown = false;
-                _pressed = false;
-              }),
+              onTapDown: (_) => setState(() => _pressed = true),
+              onTapUp: (_) => setState(() => _pressed = false),
+              onTapCancel: () => setState(() => _pressed = false),
               onTap: widget.onPressed,
-              child: Container(
-                width: V2Layout.captionButtonWidth,
-                height: V2Layout.titleBarHeight,
-                decoration: BoxDecoration(
-                  color: backgroundColor,
-                  border: _showKeyboardRing
-                      ? Border.all(
-                          color: tokens.stateFocusRing,
-                          width: kV2CaptionFocusRingWidth,
-                        )
-                      : null,
-                ),
-                alignment: AlignmentDirectional.center,
-                child: CustomPaint(
-                  size: const Size.square(kV2CaptionIconBoxSize),
-                  painter: _V2CaptionIconPainter(
-                    kind: widget.kind,
-                    color: iconColor,
-                  ),
-                ),
-              ),
+              child: captionBox,
             ),
           ),
         ),

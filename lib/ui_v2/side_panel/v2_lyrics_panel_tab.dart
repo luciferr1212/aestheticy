@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../features/lyrics/lyrics_models.dart';
 import '../../features/side_panel/lyrics_panel_controller.dart';
+import '../../ui/glass/glass_scope.dart';
 import '../../ui/l10n/app_strings.dart';
 import '../../ui/l10n/number_format.dart';
 import '../components/v2_badges.dart';
@@ -12,6 +14,51 @@ import '../components/v2_chip_and_tabs.dart';
 import '../patterns/v2_empty_error.dart';
 import '../theme/v2_theme_extension.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+
+/// Non-token synced lyrics geometry and signed-distance opacity/blur values
+/// sourced verbatim from `RightPanel.dc.html` (`.lyr`, `.lyr-line`).
+const double _kLyricsPaddingTop = 28.0;
+const double _kLyricsPaddingH = V2Space.s3;
+const double _kLyricsPaddingBottom = 120.0;
+const double _kLyricsLineFontSize = 22.0;
+const double _kLyricsLineHeight = 28.0;
+const double _kLyricsLineLetterSpacing = -0.33; // -0.015em * 22px
+const double _kLyricsLineGap = 22.0;
+const double _kLyricsActiveScrollAlignment = 0.34;
+const double _kLyricsOpacityPastFar = 0.40;
+const double _kLyricsOpacityPastNear = 0.55;
+const double _kLyricsOpacityNow = 1.0;
+const double _kLyricsOpacityFutureNear = 0.50;
+const double _kLyricsOpacityFutureMid = 0.30;
+const double _kLyricsOpacityFutureFar = 0.20;
+const double _kLyricsBlurPastFar = 1.2;
+const double _kLyricsBlurPastNear = 0.8;
+const double _kLyricsBlurFutureNear = 0.8;
+const double _kLyricsBlurFutureMid = 1.6;
+const double _kLyricsBlurFutureFar = 2.2;
+
+/// Resolves `(opacity, blurSigma)` by signed distance (`lineIndex - activeLine`)
+/// verbatim from `RightPanel.dc.html` (`.p2`, `.p1`, `.now`, `.f1`, `.f2`, `.f3`).
+(double opacity, double blurSigma) resolveV2LyricsDistanceStyle(
+  int signedDistance,
+) {
+  if (signedDistance == 0) {
+    return (_kLyricsOpacityNow, 0.0);
+  }
+  if (signedDistance == -1) {
+    return (_kLyricsOpacityPastNear, _kLyricsBlurPastNear);
+  }
+  if (signedDistance <= -2) {
+    return (_kLyricsOpacityPastFar, _kLyricsBlurPastFar);
+  }
+  if (signedDistance == 1) {
+    return (_kLyricsOpacityFutureNear, _kLyricsBlurFutureNear);
+  }
+  if (signedDistance == 2) {
+    return (_kLyricsOpacityFutureMid, _kLyricsBlurFutureMid);
+  }
+  return (_kLyricsOpacityFutureFar, _kLyricsBlurFutureFar);
+}
 
 /// Compact Lyrics tab body for [V2SidePanel] (`PanelStates.dc.html`,
 /// `stage6-04` §4b, `stage6-11` §2).
@@ -39,6 +86,7 @@ class V2LyricsPanelTab extends StatefulWidget {
 class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _lineKeys = {};
+  LyricsDocument? _lastSyncedDoc;
 
   @override
   void initState() {
@@ -46,6 +94,7 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
     widget.controller.activeLineListenable.addListener(_onActiveLineChanged);
     widget.controller.scrollToActiveLineSignal
         .addListener(_onScrollToActiveLine);
+    _scheduleInitialScroll();
   }
 
   @override
@@ -59,6 +108,8 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
       widget.controller.activeLineListenable.addListener(_onActiveLineChanged);
       widget.controller.scrollToActiveLineSignal
           .addListener(_onScrollToActiveLine);
+      _lastSyncedDoc = null;
+      _scheduleInitialScroll();
     }
   }
 
@@ -71,6 +122,16 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
     super.dispose();
   }
 
+  void _scheduleInitialScroll() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.controller.isActivelyFollowing) return;
+      final index = widget.controller.activeLineListenable.value;
+      if (index > 0) {
+        _scrollToLine(index, animate: false);
+      }
+    });
+  }
+
   void _onActiveLineChanged() {
     if (!mounted || !widget.controller.isActivelyFollowing) return;
     _scrollToLine(widget.controller.activeLineListenable.value);
@@ -81,17 +142,17 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
     _scrollToLine(widget.controller.activeLineListenable.value);
   }
 
-  void _scrollToLine(int index) {
+  void _scrollToLine(int index, {bool animate = true}) {
     if (index < 0 || !_scrollController.hasClients) return;
     final ctx = _lineKeys[index]?.currentContext;
     if (ctx == null) return;
-    final duration = widget.controller.reduceMotion
+    final duration = (!animate || widget.controller.reduceMotion)
         ? Duration.zero
         : const Duration(milliseconds: 420);
     unawaited(
       Scrollable.ensureVisible(
         ctx,
-        alignment: 0.38,
+        alignment: _kLyricsActiveScrollAlignment,
         duration: duration,
         curve: Curves.easeInOut,
       ),
@@ -146,7 +207,7 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
               child: V2EmptyState.compact(
                 icon: Icons.mic_none_rounded,
                 title: context.t('lyrics.state.notFound'),
-                description: context.t('lyrics.notSynced'),
+                description: '',
                 actionLabel: context.t('lyrics.retry'),
                 actionIcon: Icons.refresh_rounded,
                 onAction: widget.controller.retry,
@@ -158,7 +219,7 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
               child: V2EmptyState.compact(
                 icon: Icons.music_note_rounded,
                 title: context.t('lyrics.state.instrumental'),
-                description: context.t('lyrics.title'),
+                description: '',
               ),
             );
           case LyricsPanelStatus.error:
@@ -166,7 +227,7 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
               key: const Key('v2_lyrics_state_error'),
               child: V2ErrorState.compact(
                 title: context.t('lyrics.state.error'),
-                message: context.t('lyrics.state.notFound'),
+                message: '',
                 retryLabel: context.t('lyrics.retry'),
                 onRetry: widget.controller.retry,
               ),
@@ -186,10 +247,11 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
     if (source == null && !showOffset) return const SizedBox.shrink();
 
     return Padding(
+      key: const Key('v2_lyrics_meta_strip'),
       padding: const EdgeInsetsDirectional.fromSTEB(
-        V2Space.s3,
-        0.0,
-        V2Space.s3,
+        _kLyricsPaddingH,
+        V2Space.s1,
+        _kLyricsPaddingH,
         V2Space.s2,
       ),
       child: Wrap(
@@ -281,6 +343,12 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
   Widget _buildSynced(BuildContext context, V2ThemeTokens tokens) {
     final doc = widget.controller.document;
     final lines = doc?.lines ?? const <LyricsLine>[];
+    final reduceMotion = widget.controller.reduceMotion ||
+        (GlassScope.maybeOf(context)?.reduceMotion ?? false);
+    if (!identical(_lastSyncedDoc, doc)) {
+      _lastSyncedDoc = doc;
+      _scheduleInitialScroll();
+    }
 
     return Column(
       key: const Key('v2_lyrics_state_synced'),
@@ -296,6 +364,7 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
                   return false;
                 },
                 child: ShaderMask(
+                  key: const Key('v2_lyrics_fade_mask'),
                   shaderCallback: (bounds) => LinearGradient(
                     begin: AlignmentDirectional.topCenter,
                     end: AlignmentDirectional.bottomCenter,
@@ -318,14 +387,14 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
                         key: const Key('v2_lyrics_synced_list'),
                         controller: _scrollController,
                         padding: const EdgeInsetsDirectional.fromSTEB(
-                          V2Space.s3,
-                          28.0,
-                          V2Space.s3,
-                          48.0,
+                          _kLyricsPaddingH,
+                          _kLyricsPaddingTop,
+                          _kLyricsPaddingH,
+                          _kLyricsPaddingBottom,
                         ),
                         itemCount: lines.length,
                         separatorBuilder: (_, _) =>
-                            const SizedBox(height: 22.0),
+                            const SizedBox(height: _kLyricsLineGap),
                         itemBuilder: (context, index) {
                           final line = lines[index];
                           final lineKey = _lineKeys.putIfAbsent(
@@ -333,21 +402,17 @@ class _V2LyricsPanelTabState extends State<V2LyricsPanelTab> {
                             GlobalKey.new,
                           );
                           final isActive = index == activeLine;
-                          final distance = activeLine < 0
-                              ? 1
-                              : (index - activeLine).abs();
-                          final opacity = switch (distance) {
-                            0 => 1.0,
-                            1 => 0.55,
-                            2 => 0.35,
-                            _ => 0.22,
-                          };
+                          final signedDistance =
+                              activeLine < 0 ? (index + 1) : (index - activeLine);
+                          final (opacity, blurSigma) =
+                              resolveV2LyricsDistanceStyle(signedDistance);
 
                           return _V2SyncedLyricLine(
                             key: lineKey,
                             line: line,
                             isActive: isActive,
                             opacity: opacity,
+                            blurSigma: reduceMotion ? 0.0 : blurSigma,
                             wordHighlightEnabled:
                                 widget.controller.isWordHighlightEnabled,
                             activeWordListenable:
@@ -390,6 +455,7 @@ class _V2SyncedLyricLine extends StatelessWidget {
   final LyricsLine line;
   final bool isActive;
   final double opacity;
+  final double blurSigma;
   final bool wordHighlightEnabled;
   final ValueListenable<int> activeWordListenable;
   final ValueListenable<double> wordProgressListenable;
@@ -400,6 +466,7 @@ class _V2SyncedLyricLine extends StatelessWidget {
     required this.line,
     required this.isActive,
     required this.opacity,
+    required this.blurSigma,
     required this.wordHighlightEnabled,
     required this.activeWordListenable,
     required this.wordProgressListenable,
@@ -410,10 +477,10 @@ class _V2SyncedLyricLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = V2ThemeTokens.of(context);
     final baseStyle = tokens.typography.title.copyWith(
-      fontSize: 22.0,
-      height: 28.0 / 22.0,
+      fontSize: _kLyricsLineFontSize,
+      height: _kLyricsLineHeight / _kLyricsLineFontSize,
       fontWeight: FontWeight.w800,
-      letterSpacing: -0.33,
+      letterSpacing: _kLyricsLineLetterSpacing,
       color: tokens.textPrimary,
     );
 
@@ -433,6 +500,7 @@ class _V2SyncedLyricLine extends StatelessWidget {
         builder: (context, _) {
           final activeWord = activeWordListenable.value;
           return Text.rich(
+            softWrap: true,
             TextSpan(
               children: [
                 for (var i = 0; i < words.length; i++) ...[
@@ -454,7 +522,28 @@ class _V2SyncedLyricLine extends StatelessWidget {
         },
       );
     } else {
-      content = BidiText(line.text, style: baseStyle);
+      content = BidiText(
+        line.text,
+        softWrap: true,
+        style: baseStyle,
+      );
+    }
+
+    Widget rendered = Opacity(
+      opacity: opacity,
+      child: SizedBox(
+        width: double.infinity,
+        child: content,
+      ),
+    );
+    if (blurSigma > 0.0) {
+      rendered = ImageFiltered(
+        imageFilter: ImageFilter.blur(
+          sigmaX: blurSigma,
+          sigmaY: blurSigma,
+        ),
+        child: rendered,
+      );
     }
 
     return Semantics(
@@ -464,10 +553,7 @@ class _V2SyncedLyricLine extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Opacity(
-          opacity: opacity,
-          child: content,
-        ),
+        child: rendered,
       ),
     );
   }

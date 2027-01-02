@@ -8,7 +8,7 @@ import '../../features/side_panel/queue_panel_controller.dart';
 import '../../ui/glass/glass_scope.dart';
 import '../../ui/l10n/app_strings.dart';
 import '../components/v2_button.dart';
-import '../components/v2_inputs.dart';
+import '../components/v2_chip_and_tabs.dart';
 import '../components/v2_surface.dart';
 import '../theme/v2_theme_extension.dart';
 import '../tokens/generated/v2_tokens.g.dart';
@@ -169,20 +169,20 @@ class V2SidePanel extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: V2SegmentedControl<ShellSidePanelTab>(
+                child: V2Tabs<ShellSidePanelTab>(
                   key: const Key('v2_side_panel_tabs'),
                   value: activeTab,
                   semanticLabel: context.t('sidePanel.panelLabel'),
-                  options: [
-                    V2SegmentedOption<ShellSidePanelTab>(
+                  items: [
+                    V2TabItem<ShellSidePanelTab>(
                       value: ShellSidePanelTab.queue,
                       label: context.t('queue.title'),
                     ),
-                    V2SegmentedOption<ShellSidePanelTab>(
+                    V2TabItem<ShellSidePanelTab>(
                       value: ShellSidePanelTab.lyrics,
                       label: context.t('lyrics.title'),
                     ),
-                    V2SegmentedOption<ShellSidePanelTab>(
+                    V2TabItem<ShellSidePanelTab>(
                       value: ShellSidePanelTab.eq,
                       label: context.t('sidePanel.eqTab'),
                     ),

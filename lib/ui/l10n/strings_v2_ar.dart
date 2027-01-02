@@ -133,4 +133,9 @@ const Map<String, String> stringsV2Ar = {
   'v2Gallery.entry.shell': 'الهيكل والشاشات',
   'v2Gallery.entry.shellDesc':
       'شريط العنوان والشريط الجانبي وشريط التشغيل واللوحة الجانبية والبحث السريع ومعلومات المقطع والترحيب والرئيسيّة.',
+  'v2Gallery.framePreset': 'مقاس الإطار',
+  'v2Gallery.frame.1440': '1440×900',
+  'v2Gallery.frame.1280': '1280×720',
+  'v2Gallery.frame.1000': '1000×600',
+  'v2Gallery.frame.fill': 'ملء النافذة',
 };

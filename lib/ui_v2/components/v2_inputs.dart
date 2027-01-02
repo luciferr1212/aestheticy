@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../ui/common/shortcut_sensitive_control.dart';
+import '../../ui/glass/glass_scope.dart';
 import '../../ui/settings/app_shortcuts.dart';
 import '../theme/v2_theme_extension.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+import '../tokens/v2_motion.dart';
 import 'v2_button.dart';
 import 'v2_surface.dart';
 
@@ -178,12 +180,23 @@ class _V2TextFieldState extends State<V2TextField> {
           ringColor = tokens.success;
           ringWidth = 1.5;
         case V2FieldValidationState.none:
-          if (_focused) {
-            ringColor = tokens.stateFocusRing;
-            ringWidth = 2.0;
-          }
+          break;
       }
     }
+
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
+    final showNeutralFocus =
+        widget.enabled && _focused && state == V2FieldValidationState.none;
+    final fieldFill = showNeutralFocus
+        ? Color.alphaBlend(tokens.stateHover, tokens.well)
+        : null;
 
     IconData? stateIcon;
     Color? stateIconColor;
@@ -211,65 +224,89 @@ class _V2TextFieldState extends State<V2TextField> {
       kind: V2SurfaceKind.well,
       borderRadius: V2Radius.controlLarge,
       height: widget.height,
+      backgroundColor: fieldFill,
       borderColor: ringColor,
       borderWidth: ringWidth,
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s3),
-      child: Row(
-        children: [
-          if (widget.leading != null) ...[
-            IconTheme(
-              data: IconThemeData(size: 16.0, color: tokens.textSecondary),
-              child: widget.leading!,
-            ),
-            const SizedBox(width: V2Space.s2),
-          ],
-          Expanded(
-            child: MouseRegion(
-              cursor: widget.enabled
-                  ? SystemMouseCursors.text
-                  : SystemMouseCursors.basic,
-              child: TextField(
-                controller: widget.controller,
-                focusNode: _focusNode,
-                enabled: widget.enabled,
-                maxLines: 1,
-                maxLength: widget.maxLength,
-                textAlign: TextAlign.start,
-                style: textStyle,
-                cursorColor: tokens.accent,
-                onChanged: widget.onChanged,
-                onSubmitted: widget.onSubmitted,
-                decoration: InputDecoration(
-                  isDense: true,
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
-                  counterText: '',
-                  hintText: widget.hintText,
-                  hintStyle: hintStyle,
+      padding: EdgeInsets.zero,
+      child: CustomPaint(
+        foregroundPainter: showNeutralFocus
+            ? V2ButtonChromePainter(
+                radius: V2Radius.controlLarge,
+                showFocusInnerShadow: true,
+                focusShadowColor: focusShadowColor,
+                focusInnerBorderColor: focusRimColor,
+              )
+            : null,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s3),
+          child: Row(
+            children: [
+              if (widget.leading != null) ...[
+                IconTheme(
+                  data: IconThemeData(size: 16.0, color: tokens.textSecondary),
+                  child: widget.leading!,
+                ),
+                const SizedBox(width: V2Space.s2),
+              ],
+              Expanded(
+                child: MouseRegion(
+                  cursor: widget.enabled
+                      ? SystemMouseCursors.text
+                      : SystemMouseCursors.basic,
+                  child: TextField(
+                    controller: widget.controller,
+                    focusNode: _focusNode,
+                    enabled: widget.enabled,
+                    maxLines: 1,
+                    maxLength: widget.maxLength,
+                    textAlign: TextAlign.start,
+                    style: textStyle,
+                    cursorColor: tokens.accent,
+                    onChanged: widget.onChanged,
+                    onSubmitted: widget.onSubmitted,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                      counterText: '',
+                      hintText: widget.hintText,
+                      hintStyle: hintStyle,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              if (widget.counterText != null &&
+                  widget.counterText!.isNotEmpty) ...[
+                const SizedBox(width: V2Space.s2),
+                Text(
+                  widget.counterText!,
+                  style: tokens.typography.caption.copyWith(
+                    color: tokens.textTertiary,
+                  ),
+                ),
+              ],
+              if (stateIcon != null) ...[
+                const SizedBox(width: V2Space.s2),
+                Icon(stateIcon, size: 18.0, color: stateIconColor),
+              ],
+            ],
           ),
-          if (widget.counterText != null && widget.counterText!.isNotEmpty) ...[
-            const SizedBox(width: V2Space.s2),
-            Text(
-              widget.counterText!,
-              style: tokens.typography.caption.copyWith(
-                color: tokens.textTertiary,
-              ),
-            ),
-          ],
-          if (stateIcon != null) ...[
-            const SizedBox(width: V2Space.s2),
-            Icon(stateIcon, size: 18.0, color: stateIconColor),
-          ],
-        ],
+        ),
       ),
     );
+
+    if (widget.enabled && !motion.opacityOnly) {
+      fieldSurface = AnimatedScale(
+        scale: _focused ? tokens.focusScale : 1.0,
+        duration: motion.duration,
+        curve: motion.curve,
+        child: fieldSurface,
+      );
+    }
 
     if (!widget.enabled) {
       fieldSurface = Opacity(
@@ -329,6 +366,9 @@ class V2SegmentedOption<T> {
   /// Optional icon for icon-only or icon+label segments.
   final IconData? icon;
 
+  /// Optional pre-formatted count string displayed beside [label].
+  final String? countText;
+
   /// Optional accessibility label (defaults to [label]).
   final String? semanticLabel;
 
@@ -337,11 +377,16 @@ class V2SegmentedOption<T> {
     required this.value,
     this.label,
     this.icon,
+    this.countText,
     this.semanticLabel,
   }) : assert(label != null || icon != null);
 }
 
-/// Recessed-well segmented control supporting keyboard arrow navigation & RTL.
+/// Panel-tab / view-toggle segmented control built from `RightPanel.dc.html` &
+/// `AlbumsList.dc.html`: matte recessed well (`padding: 2px`, `gap: 2px`,
+/// `radius: 10`, no glass, no specular edge) with a raised selected segment
+/// (`height: 28`, `radius: 8`, standard `elevation1` raised shadow) strictly
+/// inset `2 px` from the container edge.
 class V2SegmentedControl<T> extends StatefulWidget
     with ShortcutSensitiveControl {
   /// Ordered segment options.
@@ -369,15 +414,23 @@ class V2SegmentedControl<T> extends StatefulWidget
     this.semanticLabel,
   });
 
+  /// Inner inset between the recessed well and segments (`RightPanel.dc.html`: `2px`).
+  static const double wellInset = 2.0;
+
+  /// Horizontal gap between adjacent segments (`RightPanel.dc.html`: `2px`).
+  static const double segmentGap = 2.0;
+
+  /// Horizontal padding inside labelled segments (`RightPanel.dc.html`: `0 14px`).
+  static const double segmentPaddingH = 14.0;
+
   @override
   State<V2SegmentedControl<T>> createState() => _V2SegmentedControlState<T>();
 }
 
 class _V2SegmentedControlState<T> extends State<V2SegmentedControl<T>> {
   int? _hoveredIndex;
+  int? _pressedIndex;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onChanged != null && widget.options.isNotEmpty;
 
@@ -419,56 +472,68 @@ class _V2SegmentedControlState<T> extends State<V2SegmentedControl<T>> {
   Widget build(BuildContext context) {
     final tokens = V2ThemeTokens.of(context);
     final isEnabled = _isEnabled;
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
 
     Widget well = V2Surface(
       kind: V2SurfaceKind.well,
       borderRadius: V2Radius.controlLarge,
-      padding: const EdgeInsets.all(2.0),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < widget.options.length; i++) ...[
-            if (i > 0) const SizedBox(width: 2.0),
-            _buildSegment(tokens, widget.options[i], i, isEnabled),
-          ],
-        ],
+      backgroundColor: isEnabled && _focused
+          ? Color.alphaBlend(tokens.stateHover, tokens.well)
+          : null,
+      showWellEdgeLight: false,
+      clipContent: false,
+      padding: EdgeInsets.zero,
+      child: CustomPaint(
+        foregroundPainter: isEnabled && _focused
+            ? V2ButtonChromePainter(
+                radius: V2Radius.controlLarge,
+                showFocusInnerShadow: true,
+                focusShadowColor: focusShadowColor,
+                focusInnerBorderColor: focusRimColor,
+              )
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.all(V2SegmentedControl.wellInset),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < widget.options.length; i++) ...[
+                if (i > 0)
+                  const SizedBox(width: V2SegmentedControl.segmentGap),
+                _buildSegment(tokens, widget.options[i], i, isEnabled),
+              ],
+            ],
+          ),
+        ),
       ),
     );
 
-    if (_focused && _showKeyboardRing && isEnabled) {
-      well = CustomPaint(
-        foregroundPainter: V2ButtonChromePainter(
-          radius: V2Radius.controlLarge,
-          showFocusInnerShadow: false,
-          showKeyboardFocusRing: true,
-          focusRingColor: tokens.stateFocusRing,
-          focusGapColor: tokens.ground,
-        ),
+    if (isEnabled && !motion.opacityOnly) {
+      well = AnimatedScale(
+        scale: _focused ? tokens.focusScale : 1.0,
+        duration: motion.duration,
+        curve: motion.curve,
         child: well,
       );
     }
 
-    Widget interactive = Listener(
-      onPointerDown: (_) {
-        _pointerDown = true;
-        if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
+    Widget interactive = Focus(
+      focusNode: widget.focusNode,
+      canRequestFocus: isEnabled,
+      onKeyEvent: _handleKeyEvent,
+      onFocusChange: (hasFocus) {
+        if (_focused != hasFocus) {
+          setState(() => _focused = hasFocus);
+        }
       },
-      onPointerUp: (_) => _pointerDown = false,
-      onPointerCancel: (_) => _pointerDown = false,
-      child: Focus(
-        focusNode: widget.focusNode,
-        canRequestFocus: isEnabled,
-        onKeyEvent: _handleKeyEvent,
-        onFocusChange: (hasFocus) {
-          final isTrad = FocusManager.instance.highlightMode ==
-              FocusHighlightMode.traditional;
-          setState(() {
-            _focused = hasFocus;
-            _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-          });
-        },
-        child: well,
-      ),
+      child: well,
     );
 
     if (!isEnabled) {
@@ -494,12 +559,21 @@ class _V2SegmentedControlState<T> extends State<V2SegmentedControl<T>> {
   ) {
     final isSelected = option.value == widget.value;
     final isHovered = _hoveredIndex == index;
+    final isPressed = _pressedIndex == index;
     final isIconOnly = option.label == null && option.icon != null;
+    final isLight = tokens.brightness == Brightness.light;
     final radius = BorderRadius.circular(V2Radius.control);
 
+    // Light theme has `surface3 == well` (#ECE9E4), so use `surface2` (#FFFFFF)
+    // for the raised selected segment on light wells.
+    final Color selectedBg = isLight ? tokens.surface2 : tokens.surface3;
     final Color bg = isSelected
-        ? tokens.surface3
-        : (isHovered && isEnabled ? tokens.stateHover : Colors.transparent);
+        ? selectedBg
+        : (isPressed && isEnabled
+            ? tokens.statePressed
+            : (isHovered && isEnabled
+                ? tokens.stateHover
+                : Colors.transparent));
     final Color fg = isSelected || (isHovered && isEnabled)
         ? tokens.textPrimary
         : tokens.textSecondary;
@@ -514,11 +588,24 @@ class _V2SegmentedControlState<T> extends State<V2SegmentedControl<T>> {
         if (option.label != null)
           Text(
             option.label!,
+            maxLines: 1,
+            softWrap: false,
             style: tokens.typography.bodyS.copyWith(
               fontWeight: FontWeight.w700,
               color: fg,
             ),
           ),
+        if (option.countText != null && option.countText!.isNotEmpty) ...[
+          const SizedBox(width: 6.0),
+          Text(
+            option.countText!,
+            maxLines: 1,
+            softWrap: false,
+            style: tokens.typography.caption.copyWith(
+              color: isSelected ? tokens.accentText : tokens.textTertiary,
+            ),
+          ),
+        ],
       ],
     );
 
@@ -527,23 +614,16 @@ class _V2SegmentedControlState<T> extends State<V2SegmentedControl<T>> {
       height: V2Layout.controlHeightSm,
       padding: isIconOnly
           ? EdgeInsets.zero
-          : const EdgeInsetsDirectional.symmetric(horizontal: 14.0),
+          : const EdgeInsetsDirectional.symmetric(
+              horizontal: V2SegmentedControl.segmentPaddingH,
+            ),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: bg,
         borderRadius: radius,
         boxShadow: isSelected ? tokens.elevation1.shadows : const [],
       ),
-      child: isSelected
-          ? CustomPaint(
-              foregroundPainter: V2EdgeLightPainter(
-                radius: V2Radius.control,
-                topHighlight: tokens.elevation1.insetTop,
-                bottomShade: tokens.elevation1.insetBottom,
-              ),
-              child: content,
-            )
-          : content,
+      child: content,
     );
 
     return Semantics(
@@ -551,6 +631,7 @@ class _V2SegmentedControlState<T> extends State<V2SegmentedControl<T>> {
       selected: isSelected,
       enabled: isEnabled,
       label: option.semanticLabel ?? option.label,
+      excludeSemantics: option.semanticLabel != null,
       child: MouseRegion(
         cursor: SystemMouseCursors.basic,
         onEnter: isEnabled ? (_) => setState(() => _hoveredIndex = index) : null,
@@ -559,10 +640,29 @@ class _V2SegmentedControlState<T> extends State<V2SegmentedControl<T>> {
                 if (_hoveredIndex == index) {
                   setState(() => _hoveredIndex = null);
                 }
+                if (_pressedIndex == index) {
+                  setState(() => _pressedIndex = null);
+                }
               }
             : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onTapDown:
+              isEnabled ? (_) => setState(() => _pressedIndex = index) : null,
+          onTapUp: isEnabled
+              ? (_) {
+                  if (_pressedIndex == index) {
+                    setState(() => _pressedIndex = null);
+                  }
+                }
+              : null,
+          onTapCancel: isEnabled
+              ? () {
+                  if (_pressedIndex == index) {
+                    setState(() => _pressedIndex = null);
+                  }
+                }
+              : null,
           onTap: isEnabled ? () => widget.onChanged?.call(option.value) : null,
           child: pill,
         ),

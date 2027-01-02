@@ -23,7 +23,7 @@ import '../tokens/generated/v2_tokens.g.dart';
 ///   order `31..16k`).
 /// - Preamp horizontal slider (`-12..+12 dB`, `forceLtr: true`).
 /// - Action buttons: `Reset` (secondary) and `Disable all` (ghost).
-class V2EqPanelTab extends StatelessWidget {
+class V2EqPanelTab extends StatefulWidget {
   /// Equalizer panel controller.
   final EqPanelController controller;
 
@@ -37,6 +37,19 @@ class V2EqPanelTab extends StatelessWidget {
   static const double _presetDropdownWidth = 150.0;
   static const double _bandSliderHeight = 150.0;
   static const int _dbDivisions = 48;
+
+  @override
+  State<V2EqPanelTab> createState() => _V2EqPanelTabState();
+}
+
+class _V2EqPanelTabState extends State<V2EqPanelTab> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   String _formatDb(BuildContext context, double value, {bool withUnit = false}) {
     final rounded = (value * 2.0).round() / 2.0;
@@ -54,6 +67,7 @@ class V2EqPanelTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = V2ThemeTokens.of(context);
+    final controller = widget.controller;
 
     return ListenableBuilder(
       listenable: controller,
@@ -83,20 +97,38 @@ class V2EqPanelTab extends StatelessWidget {
             ),
         ];
 
-        return SingleChildScrollView(
-          key: const Key('v2_eq_panel_body'),
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            V2Space.s2,
-            V2Space.s1,
-            V2Space.s2,
-            V2Space.s4,
+        return ShaderMask(
+          key: const Key('v2_eq_fade_mask'),
+          shaderCallback: (bounds) => LinearGradient(
+            begin: AlignmentDirectional.topCenter,
+            end: AlignmentDirectional.bottomCenter,
+            colors: [
+              tokens.ground.withValues(alpha: 0.0),
+              tokens.ground,
+              tokens.ground,
+              tokens.ground.withValues(alpha: 0.0),
+            ],
+            stops: const [0.0, 0.03, 0.92, 1.0],
+          ).createShader(
+            bounds,
+            textDirection: Directionality.of(context),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Enable row
-              SizedBox(
-                height: _rowHeight,
+          blendMode: BlendMode.dstIn,
+          child: SingleChildScrollView(
+            key: const Key('v2_eq_panel_body'),
+            controller: _scrollController,
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              V2Space.s2,
+              V2Space.s2,
+              V2Space.s2,
+              V2Space.s8,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Enable row
+                SizedBox(
+                  height: V2EqPanelTab._rowHeight,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -124,7 +156,7 @@ class V2EqPanelTab extends StatelessWidget {
 
               // Preset row
               SizedBox(
-                height: _rowHeight,
+                height: V2EqPanelTab._rowHeight,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -141,7 +173,7 @@ class V2EqPanelTab extends StatelessWidget {
                     const SizedBox(width: V2Space.s2),
                     V2Dropdown<String>(
                       key: const Key('v2_eq_preset_dropdown'),
-                      width: _presetDropdownWidth,
+                      width: V2EqPanelTab._presetDropdownWidth,
                       items: presetItems,
                       value: controller.presetId,
                       semanticLabel: context.t('sidePanel.eqPreset'),
@@ -199,9 +231,9 @@ class V2EqPanelTab extends StatelessWidget {
                               value: i < gains.length ? gains[i] : 0.0,
                               min: EqPanelController.minDb,
                               max: EqPanelController.maxDb,
-                              divisions: _dbDivisions,
+                              divisions: V2EqPanelTab._dbDivisions,
                               width: 24.0,
-                              height: _bandSliderHeight,
+                              height: V2EqPanelTab._bandSliderHeight,
                               semanticLabel: EqPanelController.bandLabels[i],
                               onReset: isEnabled
                                   ? () => unawaited(controller.resetBand(i))
@@ -250,7 +282,7 @@ class V2EqPanelTab extends StatelessWidget {
                       value: controller.preampDb,
                       min: EqPanelController.minDb,
                       max: EqPanelController.maxDb,
-                      divisions: _dbDivisions,
+                      divisions: V2EqPanelTab._dbDivisions,
                       forceLtr: true,
                       alwaysShowThumb: true,
                       semanticLabel: context.t('audioPanels.preamp'),
@@ -305,6 +337,7 @@ class V2EqPanelTab extends StatelessWidget {
                 ],
               ),
             ],
+          ),
           ),
         );
       },

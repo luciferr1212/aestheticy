@@ -12,10 +12,12 @@ import '../theme/v2_theme_extension.dart';
 import '../tokens/generated/v2_tokens.g.dart';
 import '../tokens/v2_motion.dart';
 
-/// Non-token sidebar layout constants sourced from `Home.dc.html`,
-/// `SidebarCompact.dc.html`, and `stage6-02`/`stage6-15`.
+/// Non-token sidebar layout constants sourced from `Home.dc.html` (`.nav-sec`
+/// `padding: 20px 12px 8px`), `SidebarCompact.dc.html`, and
+/// `stage6-02`/`stage6-15`.
 const double kV2SidebarHeaderHeight = V2Layout.controlHeightLg;
 const double kV2SidebarHeaderBottomGap = V2Space.s3;
+const double kV2SidebarHeaderBottomGapCompact = V2Space.s2;
 const double kV2SidebarBrandMarkSize = V2Space.s5;
 const double kV2SidebarBrandMarkRadius = V2Radius.xs;
 const double kV2SidebarBrandGap = 10.0;
@@ -25,12 +27,134 @@ const double kV2SidebarIconSize = 18.0;
 const double kV2SidebarCompactDividerWidth = V2Space.s6;
 const double kV2SidebarCompactDividerHeight = 1.0;
 const double kV2SidebarCompactDividerMarginV = 10.0;
-const double kV2SidebarSectionTopPadding = V2Space.s4;
-const double kV2SidebarSectionBottomPadding = 6.0;
-const double kV2SidebarFocusRingWidth = 2.0;
+const double kV2SidebarCompactDividerMarginVShort = 6.0;
+const double kV2SidebarSectionTopPadding = 20.0;
+const double kV2SidebarSectionBottomPadding = 8.0;
+const double kV2SidebarSectionTopPaddingCompact = V2Space.s3;
+const double kV2SidebarSectionBottomPaddingCompact = V2Space.s1;
+const double kV2SidebarCompactMaxHeightThreshold = 600.0;
+const double kV2SidebarBottomFadeHeight = V2Space.s6;
+const double kV2SidebarScrollBottomPadding = V2Space.s6;
 const double kV2SidebarDisabledOpacity = V2ComponentTokens.unavailableOpacity;
 const double kV2SidebarCountHorizontalPadding = 6.0;
 const double kV2SidebarCountVerticalPadding = 2.0;
+
+class _V2SidebarNavEntry {
+  final Key key;
+  final ShellDestination? destination;
+  final IconData icon;
+  final IconData? selectedIcon;
+  final String labelKey;
+  final bool isSoon;
+
+  const _V2SidebarNavEntry({
+    required this.key,
+    required this.destination,
+    required this.icon,
+    this.selectedIcon,
+    required this.labelKey,
+    this.isSoon = false,
+  });
+}
+
+class _V2SidebarNavSection {
+  final String id;
+  final String labelKey;
+  final List<_V2SidebarNavEntry> entries;
+
+  const _V2SidebarNavSection({
+    required this.id,
+    required this.labelKey,
+    required this.entries,
+  });
+}
+
+/// Shared declarative navigation sections used identically by expanded (`240`)
+/// and compact (`72`) sidebar modes so order, grouping, and dividers never
+/// diverge from the legacy sidebar (`lib/ui/shell/sidebar.dart`).
+const List<_V2SidebarNavSection> _kSidebarSections = [
+  _V2SidebarNavSection(
+    id: 'library',
+    labelKey: 'nav.library',
+    entries: [
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_albums'),
+        destination: ShellDestination.albums,
+        icon: Icons.album_outlined,
+        selectedIcon: Icons.album,
+        labelKey: 'nav.albums',
+      ),
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_artists'),
+        destination: ShellDestination.artists,
+        icon: Icons.person_outline,
+        selectedIcon: Icons.person,
+        labelKey: 'nav.artists',
+      ),
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_tracks'),
+        destination: ShellDestination.tracks,
+        icon: Icons.music_note_outlined,
+        selectedIcon: Icons.music_note,
+        labelKey: 'nav.tracks',
+      ),
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_stats'),
+        destination: ShellDestination.stats,
+        icon: Icons.insights_outlined,
+        selectedIcon: Icons.insights,
+        labelKey: 'nav.stats',
+      ),
+    ],
+  ),
+  _V2SidebarNavSection(
+    id: 'yours',
+    labelKey: 'nav.yours',
+    entries: [
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_playlists'),
+        destination: ShellDestination.playlists,
+        icon: Icons.queue_music_outlined,
+        selectedIcon: Icons.queue_music,
+        labelKey: 'nav.playlists',
+      ),
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_favorites'),
+        destination: ShellDestination.favorites,
+        icon: Icons.favorite_border,
+        selectedIcon: Icons.favorite,
+        labelKey: 'nav.favorites',
+      ),
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_recent'),
+        destination: ShellDestination.recentlyPlayed,
+        icon: Icons.history,
+        selectedIcon: Icons.history_toggle_off,
+        labelKey: 'nav.recent',
+      ),
+    ],
+  ),
+  _V2SidebarNavSection(
+    id: 'tools',
+    labelKey: 'nav.tools',
+    entries: [
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_audio_lab'),
+        destination: ShellDestination.audioLab,
+        icon: Icons.science_outlined,
+        selectedIcon: Icons.science,
+        labelKey: 'nav.audioLab',
+      ),
+      _V2SidebarNavEntry(
+        key: Key('v2_sidebar_last_fm'),
+        destination: null,
+        icon: Icons.graphic_eq,
+        labelKey: 'nav.lastFm',
+        isSoon: true,
+      ),
+    ],
+  ),
+];
 
 /// Matte UI v2 navigation sidebar matching the legacy item list, order,
 /// labels, and icons while applying `Home.dc.html` / `SidebarCompact.dc.html`
@@ -105,173 +229,144 @@ class V2Sidebar extends StatelessWidget {
           vertical: V2Layout.sidebarCollapsedPanelPaddingV,
           horizontal: V2Layout.sidebarCollapsedPanelPaddingH,
         ),
-        child: Column(
-          crossAxisAlignment:
-              isCompact ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
-          children: [
-            _V2SidebarHeader(
-              isCompact: isCompact,
-              onToggleCompact: onToggleCompact,
-            ),
-            const SizedBox(height: kV2SidebarHeaderBottomGap),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: isCompact
-                      ? CrossAxisAlignment.center
-                      : CrossAxisAlignment.stretch,
-                  children: [
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_home'),
-                      icon: Icons.home_outlined,
-                      selectedIcon: Icons.home,
-                      label: context.t('nav.home'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.home),
-                      count: itemCounts?[ShellDestination.home],
-                      onTap: () => onSelectDestination(ShellDestination.home),
-                    ),
-                    _V2SidebarSectionBreak(
-                      label: context.t('nav.library'),
-                      isCompact: isCompact,
-                    ),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_albums'),
-                      icon: Icons.album_outlined,
-                      selectedIcon: Icons.album,
-                      label: context.t('nav.albums'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.albums),
-                      count: itemCounts?[ShellDestination.albums],
-                      onTap: () =>
-                          onSelectDestination(ShellDestination.albums),
-                    ),
-                    const SizedBox(height: kV2SidebarItemRowSpacing),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_artists'),
-                      icon: Icons.person_outline,
-                      selectedIcon: Icons.person,
-                      label: context.t('nav.artists'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.artists),
-                      count: itemCounts?[ShellDestination.artists],
-                      onTap: () =>
-                          onSelectDestination(ShellDestination.artists),
-                    ),
-                    const SizedBox(height: kV2SidebarItemRowSpacing),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_tracks'),
-                      icon: Icons.music_note_outlined,
-                      selectedIcon: Icons.music_note,
-                      label: context.t('nav.tracks'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.tracks),
-                      count: itemCounts?[ShellDestination.tracks],
-                      onTap: () =>
-                          onSelectDestination(ShellDestination.tracks),
-                    ),
-                    const SizedBox(height: kV2SidebarItemRowSpacing),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_stats'),
-                      icon: Icons.insights_outlined,
-                      selectedIcon: Icons.insights,
-                      label: context.t('nav.stats'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.stats),
-                      count: itemCounts?[ShellDestination.stats],
-                      onTap: () => onSelectDestination(ShellDestination.stats),
-                    ),
-                    _V2SidebarSectionBreak(
-                      label: context.t('nav.yours'),
-                      isCompact: isCompact,
-                    ),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_playlists'),
-                      icon: Icons.queue_music_outlined,
-                      selectedIcon: Icons.queue_music,
-                      label: context.t('nav.playlists'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.playlists),
-                      count: itemCounts?[ShellDestination.playlists],
-                      onTap: () =>
-                          onSelectDestination(ShellDestination.playlists),
-                    ),
-                    const SizedBox(height: kV2SidebarItemRowSpacing),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_favorites'),
-                      icon: Icons.favorite_border,
-                      selectedIcon: Icons.favorite,
-                      label: context.t('nav.favorites'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.favorites),
-                      count: itemCounts?[ShellDestination.favorites],
-                      onTap: () =>
-                          onSelectDestination(ShellDestination.favorites),
-                    ),
-                    const SizedBox(height: kV2SidebarItemRowSpacing),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_recent'),
-                      icon: Icons.history,
-                      selectedIcon: Icons.history_toggle_off,
-                      label: context.t('nav.recent'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.recentlyPlayed),
-                      count: itemCounts?[ShellDestination.recentlyPlayed],
-                      onTap: () =>
-                          onSelectDestination(ShellDestination.recentlyPlayed),
-                    ),
-                    _V2SidebarSectionBreak(
-                      label: context.t('nav.tools'),
-                      isCompact: isCompact,
-                    ),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_audio_lab'),
-                      icon: Icons.science_outlined,
-                      selectedIcon: Icons.science,
-                      label: context.t('nav.audioLab'),
-                      isCompact: isCompact,
-                      isSelected: _isSelected(ShellDestination.audioLab),
-                      count: itemCounts?[ShellDestination.audioLab],
-                      onTap: () =>
-                          onSelectDestination(ShellDestination.audioLab),
-                    ),
-                    const SizedBox(height: kV2SidebarItemRowSpacing),
-                    _V2SidebarItem(
-                      key: const Key('v2_sidebar_last_fm'),
-                      icon: Icons.graphic_eq,
-                      label: context.t('nav.lastFm'),
-                      isCompact: isCompact,
-                      isSoon: true,
-                      onTap: null,
-                    ),
-                  ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final useCompactSpacing =
+                constraints.maxHeight < kV2SidebarCompactMaxHeightThreshold;
+            final headerBottomGap = useCompactSpacing
+                ? kV2SidebarHeaderBottomGapCompact
+                : kV2SidebarHeaderBottomGap;
+            final sectionTopPadding = useCompactSpacing
+                ? kV2SidebarSectionTopPaddingCompact
+                : kV2SidebarSectionTopPadding;
+            final sectionBottomPadding = useCompactSpacing
+                ? kV2SidebarSectionBottomPaddingCompact
+                : kV2SidebarSectionBottomPadding;
+            final compactDividerMarginV = useCompactSpacing
+                ? kV2SidebarCompactDividerMarginVShort
+                : kV2SidebarCompactDividerMarginV;
+
+            return Column(
+              crossAxisAlignment: isCompact
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.stretch,
+              children: [
+                // Brand + Home stay pinned at the top.
+                _V2SidebarHeader(
+                  isCompact: isCompact,
+                  onToggleCompact: onToggleCompact,
                 ),
-              ),
-            ),
-            const SizedBox(height: V2Space.s2),
-            _V2SidebarItem(
-              key: const Key('v2_sidebar_folders'),
-              icon: Icons.folder_outlined,
-              selectedIcon: Icons.folder,
-              label: context.t('nav.folders'),
-              isCompact: isCompact,
-              isSelected: _isSelected(ShellDestination.folders),
-              count: itemCounts?[ShellDestination.folders],
-              onTap: onOpenFolders ??
-                  () => onSelectDestination(ShellDestination.folders),
-            ),
-            const SizedBox(height: kV2SidebarItemRowSpacing),
-            _V2SidebarItem(
-              key: const Key('v2_sidebar_settings'),
-              icon: Icons.settings_outlined,
-              selectedIcon: Icons.settings,
-              label: context.t('nav.settings'),
-              isCompact: isCompact,
-              isSelected: _isSelected(ShellDestination.settings),
-              count: itemCounts?[ShellDestination.settings],
-              onTap: () => onSelectDestination(ShellDestination.settings),
-            ),
-          ],
+                SizedBox(height: headerBottomGap),
+                _V2SidebarItem(
+                  key: const Key('v2_sidebar_home'),
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home,
+                  label: context.t('nav.home'),
+                  isCompact: isCompact,
+                  isSelected: _isSelected(ShellDestination.home),
+                  count: itemCounts?[ShellDestination.home],
+                  onTap: () => onSelectDestination(ShellDestination.home),
+                ),
+                // Scrollable middle navigation list with subtle bottom fade.
+                Expanded(
+                  child: Stack(
+                    children: [
+                      SingleChildScrollView(
+                        key: const Key('v2_sidebar_scroll'),
+                        padding: const EdgeInsetsDirectional.only(
+                          bottom: kV2SidebarScrollBottomPadding,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: isCompact
+                              ? CrossAxisAlignment.center
+                              : CrossAxisAlignment.stretch,
+                          children: [
+                            for (final section in _kSidebarSections)
+                              _V2SidebarSection(
+                                key: ValueKey('v2_sidebar_section_${section.id}'),
+                                label: context.t(section.labelKey),
+                                isCompact: isCompact,
+                                sectionTopPadding: sectionTopPadding,
+                                sectionBottomPadding: sectionBottomPadding,
+                                compactDividerMarginV: compactDividerMarginV,
+                                items: [
+                                  for (final entry in section.entries)
+                                    _V2SidebarItem(
+                                      key: entry.key,
+                                      icon: entry.icon,
+                                      selectedIcon: entry.selectedIcon,
+                                      label: context.t(entry.labelKey),
+                                      isCompact: isCompact,
+                                      isSelected: entry.destination != null &&
+                                          _isSelected(entry.destination!),
+                                      isSoon: entry.isSoon,
+                                      count: (entry.destination != null &&
+                                              itemCounts != null)
+                                          ? itemCounts![entry.destination!]
+                                          : null,
+                                      onTap: entry.destination != null
+                                          ? () => onSelectDestination(
+                                                entry.destination!,
+                                              )
+                                          : null,
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        left: 0.0,
+                        right: 0.0,
+                        bottom: 0.0,
+                        height: kV2SidebarBottomFadeHeight,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            key: const Key('v2_sidebar_bottom_fade'),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                                colors: [
+                                  tokens.surface1,
+                                  tokens.surface1.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Folders & Settings stay pinned at the bottom (matching legacy
+                // sidebar bottom actions).
+                const SizedBox(height: V2Space.s2),
+                _V2SidebarItem(
+                  key: const Key('v2_sidebar_folders'),
+                  icon: Icons.folder_outlined,
+                  selectedIcon: Icons.folder,
+                  label: context.t('nav.folders'),
+                  isCompact: isCompact,
+                  isSelected: _isSelected(ShellDestination.folders),
+                  count: itemCounts?[ShellDestination.folders],
+                  onTap: onOpenFolders ??
+                      () => onSelectDestination(ShellDestination.folders),
+                ),
+                const SizedBox(height: kV2SidebarItemRowSpacing),
+                _V2SidebarItem(
+                  key: const Key('v2_sidebar_settings'),
+                  icon: Icons.settings_outlined,
+                  selectedIcon: Icons.settings,
+                  label: context.t('nav.settings'),
+                  isCompact: isCompact,
+                  isSelected: _isSelected(ShellDestination.settings),
+                  count: itemCounts?[ShellDestination.settings],
+                  onTap: () => onSelectDestination(ShellDestination.settings),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -359,50 +454,72 @@ class _V2SidebarHeader extends StatelessWidget {
   }
 }
 
-class _V2SidebarSectionBreak extends StatelessWidget {
+class _V2SidebarSection extends StatelessWidget {
   final String label;
   final bool isCompact;
+  final double sectionTopPadding;
+  final double sectionBottomPadding;
+  final double compactDividerMarginV;
+  final List<Widget> items;
 
-  const _V2SidebarSectionBreak({
+  const _V2SidebarSection({
+    super.key,
     required this.label,
     required this.isCompact,
+    required this.sectionTopPadding,
+    required this.sectionBottomPadding,
+    required this.compactDividerMarginV,
+    required this.items,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tokens = V2ThemeTokens.of(context);
+    // A section header/divider is never rendered without its items.
+    if (items.isEmpty) return const SizedBox.shrink();
 
+    final tokens = V2ThemeTokens.of(context);
+    final Widget breakWidget;
     if (isCompact) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: kV2SidebarCompactDividerMarginV,
-        ),
+      breakWidget = Padding(
+        padding: EdgeInsets.symmetric(vertical: compactDividerMarginV),
         child: SizedBox(
           width: kV2SidebarCompactDividerWidth,
           height: kV2SidebarCompactDividerHeight,
           child: ColoredBox(color: tokens.borderDefault),
         ),
       );
+    } else {
+      final displayLabel =
+          tokens.typography.uppercaseOverline ? label.toUpperCase() : label;
+      breakWidget = Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          V2Space.s3,
+          sectionTopPadding,
+          V2Space.s3,
+          sectionBottomPadding,
+        ),
+        child: Text(
+          displayLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: tokens.typography.overline.copyWith(
+            color: tokens.textTertiary,
+          ),
+        ),
+      );
     }
 
-    final displayLabel =
-        tokens.typography.uppercaseOverline ? label.toUpperCase() : label;
-
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        V2Space.s3,
-        kV2SidebarSectionTopPadding,
-        V2Space.s3,
-        kV2SidebarSectionBottomPadding,
-      ),
-      child: Text(
-        displayLabel,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: tokens.typography.overline.copyWith(
-          color: tokens.textTertiary,
-        ),
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          isCompact ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
+      children: [
+        breakWidget,
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: kV2SidebarItemRowSpacing),
+          items[i],
+        ],
+      ],
     );
   }
 }
@@ -437,42 +554,14 @@ class _V2SidebarItemState extends State<_V2SidebarItem> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDownInProgress = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onTap != null && !widget.isSoon;
 
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChange);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance
-        .removeHighlightModeListener(_handleHighlightModeChange);
-    super.dispose();
-  }
-
-  void _handleHighlightModeChange(FocusHighlightMode mode) {
-    if (!_focused) return;
-    final next =
-        mode == FocusHighlightMode.traditional && !_pointerDownInProgress;
-    if (next != _showKeyboardRing) {
-      setState(() => _showKeyboardRing = next);
-    }
-  }
-
   void _handleFocusChange(bool hasFocus) {
     if (!_isEnabled && hasFocus) return;
-    final isTraditional =
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final nextRing = hasFocus && isTraditional && !_pointerDownInProgress;
-    if (_focused != hasFocus || _showKeyboardRing != nextRing) {
+    if (_focused != hasFocus) {
       setState(() {
         _focused = hasFocus;
-        _showKeyboardRing = nextRing;
         if (!hasFocus) {
           _pressed = false;
         }
@@ -490,6 +579,7 @@ class _V2SidebarItemState extends State<_V2SidebarItem> {
     final tokens = V2ThemeTokens.of(context);
     final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
     final radius = BorderRadius.circular(V2Layout.sidebarCollapsedItemRadius);
+    final (focusShadow, focusRim) = resolveV2FocusInnerColors(tokens);
 
     final effectiveIcon = (widget.isSelected && widget.selectedIcon != null)
         ? widget.selectedIcon!
@@ -603,27 +693,36 @@ class _V2SidebarItemState extends State<_V2SidebarItem> {
             ],
           );
 
+    final showFocusInner = _isEnabled && _focused;
+    final topHighlight =
+        (widget.isSelected && tokens.brightness != Brightness.light)
+            ? tokens.borderInsetLight
+            : null;
+
     Widget box = Container(
       width: widget.isCompact ? V2Layout.sidebarCollapsedItemWidth : null,
       height: V2Layout.sidebarCollapsedItemHeight,
-      padding: widget.isCompact
-          ? EdgeInsetsDirectional.zero
-          : const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s3),
       decoration: BoxDecoration(
         color: fillColor,
         borderRadius: radius,
-        border: _showKeyboardRing
-            ? Border.all(
-                color: tokens.stateFocusRing,
-                width: kV2SidebarFocusRingWidth,
-              )
-            : widget.isSelected
-                ? Border(
-                    top: BorderSide(color: tokens.borderInsetLight, width: 1.0),
-                  )
-                : null,
       ),
-      child: content,
+      child: CustomPaint(
+        foregroundPainter: (showFocusInner || topHighlight != null)
+            ? V2ButtonChromePainter(
+                radius: V2Layout.sidebarCollapsedItemRadius,
+                topHighlight: topHighlight,
+                showFocusInnerShadow: showFocusInner,
+                focusShadowColor: focusShadow,
+                focusInnerBorderColor: focusRim,
+              )
+            : null,
+        child: Padding(
+          padding: widget.isCompact
+              ? EdgeInsetsDirectional.zero
+              : const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s3),
+          child: content,
+        ),
+      ),
     );
 
     if (!_isEnabled) {
@@ -672,24 +771,12 @@ class _V2SidebarItemState extends State<_V2SidebarItem> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: _isEnabled
-                ? (_) => setState(() {
-                      _pointerDownInProgress = true;
-                      _pressed = true;
-                    })
-                : null,
-            onTapUp: _isEnabled
-                ? (_) => setState(() {
-                      _pointerDownInProgress = false;
-                      _pressed = false;
-                    })
-                : null,
-            onTapCancel: _isEnabled
-                ? () => setState(() {
-                      _pointerDownInProgress = false;
-                      _pressed = false;
-                    })
-                : null,
+            onTapDown:
+                _isEnabled ? (_) => setState(() => _pressed = true) : null,
+            onTapUp:
+                _isEnabled ? (_) => setState(() => _pressed = false) : null,
+            onTapCancel:
+                _isEnabled ? () => setState(() => _pressed = false) : null,
             onTap: _isEnabled ? _handleActivate : null,
             child: box,
           ),

@@ -223,8 +223,10 @@ class V2EmptyState extends StatelessWidget {
             ),
             SizedBox(height: compact ? V2Space.s4 : 22.0),
             Text(title, textAlign: TextAlign.center, style: titleStyle),
-            SizedBox(height: compact ? V2Space.s1 : V2Space.s2),
-            Text(description, textAlign: TextAlign.center, style: bodyStyle),
+            if (description.isNotEmpty) ...[
+              SizedBox(height: compact ? V2Space.s1 : V2Space.s2),
+              Text(description, textAlign: TextAlign.center, style: bodyStyle),
+            ],
             if (actionLabel != null && onAction != null) ...[
               SizedBox(height: compact ? V2Space.s4 : 22.0),
               V2Button(
@@ -412,8 +414,10 @@ class V2ErrorState extends StatelessWidget {
               ),
               SizedBox(height: _compact ? V2Space.s4 : 22.0),
               Text(title, textAlign: TextAlign.center, style: titleStyle),
-              SizedBox(height: _compact ? V2Space.s1 : V2Space.s2),
-              Text(message, textAlign: TextAlign.center, style: bodyStyle),
+              if (message.isNotEmpty) ...[
+                SizedBox(height: _compact ? V2Space.s1 : V2Space.s2),
+                Text(message, textAlign: TextAlign.center, style: bodyStyle),
+              ],
               if (!_compact && code != null && code!.isNotEmpty) ...[
                 const SizedBox(height: V2Space.s3),
                 Text(

@@ -127,8 +127,6 @@ class _V2PlaylistCardState extends State<V2PlaylistCard> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isInteractive =>
       widget.onTap != null ||
@@ -179,6 +177,9 @@ class _V2PlaylistCardState extends State<V2PlaylistCard> {
       scale = 1.0;
     }
 
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
+
     final Widget coverBox = AspectRatio(
       aspectRatio: isWide ? 16.0 / 9.0 : 1.0,
       child: Container(
@@ -192,10 +193,9 @@ class _V2PlaylistCardState extends State<V2PlaylistCard> {
             radius: V2PlaylistCard._coverRadius,
             borderColor: widget.selected ? tokens.accent : tokens.borderDefault,
             borderWidth: widget.selected ? 2.0 : 1.0,
-            showFocusInnerShadow: false,
-            showKeyboardFocusRing: _focused && _showKeyboardRing,
-            focusRingColor: tokens.stateFocusRing,
-            focusGapColor: tokens.ground,
+            showFocusInnerShadow: _focused,
+            focusShadowColor: focusShadowColor,
+            focusInnerBorderColor: focusRimColor,
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(V2PlaylistCard._coverRadius),
@@ -286,63 +286,52 @@ class _V2PlaylistCardState extends State<V2PlaylistCard> {
       selected: widget.selected,
       label: widget.semanticLabel ?? widget.title,
       excludeSemantics: widget.semanticLabel != null,
-      child: Listener(
-        onPointerDown: (_) {
-          _pointerDown = true;
-          if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: (_) {
+          if (!_hovered) setState(() => _hovered = true);
         },
-        onPointerUp: (_) => _pointerDown = false,
-        onPointerCancel: (_) => _pointerDown = false,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          onEnter: (_) {
-            if (!_hovered) setState(() => _hovered = true);
+        onExit: (_) {
+          if (_hovered) setState(() => _hovered = false);
+        },
+        child: FocusableActionDetector(
+          enabled: _isInteractive,
+          focusNode: widget.focusNode,
+          mouseCursor: SystemMouseCursors.basic,
+          onFocusChange: (hasFocus) {
+            setState(() {
+              _focused = hasFocus;
+              if (!hasFocus) _pressed = false;
+            });
           },
-          onExit: (_) {
-            if (_hovered) setState(() => _hovered = false);
-          },
-          child: FocusableActionDetector(
-            enabled: _isInteractive,
-            focusNode: widget.focusNode,
-            mouseCursor: SystemMouseCursors.basic,
-            onFocusChange: (hasFocus) {
-              final isTrad = FocusManager.instance.highlightMode ==
-                  FocusHighlightMode.traditional;
-              setState(() {
-                _focused = hasFocus;
-                _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-                if (!hasFocus) _pressed = false;
-              });
-            },
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  _activate();
-                  return null;
-                },
-              ),
-              ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-                onInvoke: (_) {
-                  _activate();
-                  return null;
-                },
-              ),
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown:
-                  _isInteractive ? (_) => setState(() => _pressed = true) : null,
-              onTapUp: _isInteractive
-                  ? (_) => setState(() => _pressed = false)
-                  : null,
-              onTapCancel: _isInteractive
-                  ? () => setState(() => _pressed = false)
-                  : null,
-              onTap: widget.onTap,
-              onDoubleTap: widget.onDoubleTap,
-              onSecondaryTap: widget.onSecondaryTap,
-              child: card,
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _activate();
+                return null;
+              },
             ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                _activate();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown:
+                _isInteractive ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: _isInteractive
+                ? (_) => setState(() => _pressed = false)
+                : null,
+            onTapCancel: _isInteractive
+                ? () => setState(() => _pressed = false)
+                : null,
+            onTap: widget.onTap,
+            onDoubleTap: widget.onDoubleTap,
+            onSecondaryTap: widget.onSecondaryTap,
+            child: card,
           ),
         ),
       ),

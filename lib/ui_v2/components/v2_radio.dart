@@ -51,8 +51,6 @@ class _V2RadioState<T> extends State<V2Radio<T>> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onChanged != null;
   bool get _isSelected => widget.value == widget.groupValue;
@@ -74,10 +72,13 @@ class _V2RadioState<T> extends State<V2Radio<T>> {
 
     final isEnabled = _isEnabled;
     final selected = _isSelected;
+    final activeFocusHover = isEnabled && (_hovered || _focused);
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
 
     final Color? fill = selected
-        ? (_hovered && isEnabled ? tokens.accentHover : tokens.accent)
-        : (_hovered && isEnabled ? tokens.stateHover : null);
+        ? (activeFocusHover ? tokens.accentHover : tokens.accent)
+        : (activeFocusHover ? tokens.stateHover : null);
 
     Widget circle = Container(
       width: _circleSize,
@@ -92,9 +93,8 @@ class _V2RadioState<T> extends State<V2Radio<T>> {
           borderColor: selected ? null : tokens.checkboxUncheckedRing,
           borderWidth: selected ? 0.0 : _strokeWidth,
           showFocusInnerShadow: isEnabled && _focused,
-          showKeyboardFocusRing: isEnabled && _focused && _showKeyboardRing,
-          focusRingColor: tokens.stateFocusRing,
-          focusGapColor: tokens.ground,
+          focusShadowColor: focusShadowColor,
+          focusInnerBorderColor: focusRimColor,
         ),
         child: selected
             ? Center(
@@ -112,9 +112,11 @@ class _V2RadioState<T> extends State<V2Radio<T>> {
     );
 
     circle = AnimatedScale(
-      scale: (_pressed && isEnabled && !motion.opacityOnly)
-          ? tokens.pressScale
-          : 1.0,
+      scale: (!isEnabled || motion.opacityOnly)
+          ? 1.0
+          : _pressed
+              ? tokens.pressScale
+              : (_focused ? tokens.focusScale : 1.0),
       duration: motion.duration,
       curve: motion.curve,
       child: circle,
@@ -147,62 +149,50 @@ class _V2RadioState<T> extends State<V2Radio<T>> {
       );
     }
 
-    Widget interactive = Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) {
-        _pointerDown = true;
-        if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
-      },
-      onPointerUp: (_) => _pointerDown = false,
-      onPointerCancel: (_) => _pointerDown = false,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.basic,
-        onEnter: isEnabled
-            ? (_) {
-                if (!_hovered) setState(() => _hovered = true);
-              }
-            : null,
-        onExit: isEnabled
-            ? (_) {
-                if (_hovered) setState(() => _hovered = false);
-              }
-            : null,
-        child: FocusableActionDetector(
-          enabled: isEnabled,
-          focusNode: widget.focusNode,
-          mouseCursor: SystemMouseCursors.basic,
-          onFocusChange: (hasFocus) {
-            final isTrad = FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional;
-            setState(() {
-              _focused = hasFocus;
-              _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-              if (!hasFocus) _pressed = false;
-            });
-          },
-          actions: <Type, Action<Intent>>{
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                _select();
-                return null;
-              },
-            ),
-            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-              onInvoke: (_) {
-                _select();
-                return null;
-              },
-            ),
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: isEnabled ? (_) => setState(() => _pressed = true) : null,
-            onTapUp: isEnabled ? (_) => setState(() => _pressed = false) : null,
-            onTapCancel:
-                isEnabled ? () => setState(() => _pressed = false) : null,
-            onTap: isEnabled ? _select : null,
-            child: content,
+    Widget interactive = MouseRegion(
+      cursor: SystemMouseCursors.basic,
+      onEnter: isEnabled
+          ? (_) {
+              if (!_hovered) setState(() => _hovered = true);
+            }
+          : null,
+      onExit: isEnabled
+          ? (_) {
+              if (_hovered) setState(() => _hovered = false);
+            }
+          : null,
+      child: FocusableActionDetector(
+        enabled: isEnabled,
+        focusNode: widget.focusNode,
+        mouseCursor: SystemMouseCursors.basic,
+        onFocusChange: (hasFocus) {
+          setState(() {
+            _focused = hasFocus;
+            if (!hasFocus) _pressed = false;
+          });
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _select();
+              return null;
+            },
           ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              _select();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: isEnabled ? (_) => setState(() => _pressed = true) : null,
+          onTapUp: isEnabled ? (_) => setState(() => _pressed = false) : null,
+          onTapCancel:
+              isEnabled ? () => setState(() => _pressed = false) : null,
+          onTap: isEnabled ? _select : null,
+          child: content,
         ),
       ),
     );

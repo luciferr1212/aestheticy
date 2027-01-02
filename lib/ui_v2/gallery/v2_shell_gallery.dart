@@ -151,6 +151,7 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
     _playerBarController = PlayerBarController(
       playbackController: _playback,
       isTrackUnavailable: (_) => _galleryTrackMissing,
+      onEnterMiniPlayer: () {},
       onOpenFullScreen: _chrome.toggleFullScreen,
     );
     _gallerySettings = GallerySettingsStore(

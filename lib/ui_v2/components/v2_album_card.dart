@@ -110,8 +110,6 @@ class _V2AlbumCardState extends State<V2AlbumCard> {
   bool _hovered = false;
   bool _pressed = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isInteractive =>
       !widget.unavailable &&
@@ -185,6 +183,8 @@ class _V2AlbumCardState extends State<V2AlbumCard> {
             );
           }
 
+          final (focusShadow, focusRim) = resolveV2FocusInnerColors(tokens);
+
           return Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(V2AlbumCard._coverRadius),
@@ -196,10 +196,9 @@ class _V2AlbumCardState extends State<V2AlbumCard> {
                 borderColor:
                     widget.selected ? tokens.accent : tokens.borderDefault,
                 borderWidth: widget.selected ? 2.0 : 1.0,
-                showFocusInnerShadow: false,
-                showKeyboardFocusRing: _focused && _showKeyboardRing,
-                focusRingColor: tokens.stateFocusRing,
-                focusGapColor: tokens.ground,
+                showFocusInnerShadow: !widget.unavailable && _focused,
+                focusShadowColor: focusShadow,
+                focusInnerBorderColor: focusRim,
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(V2AlbumCard._coverRadius),
@@ -319,67 +318,56 @@ class _V2AlbumCardState extends State<V2AlbumCard> {
       enabled: !widget.unavailable,
       label: widget.semanticLabel ?? widget.title,
       excludeSemantics: widget.semanticLabel != null,
-      child: Listener(
-        onPointerDown: (_) {
-          _pointerDown = true;
-          if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
-        },
-        onPointerUp: (_) => _pointerDown = false,
-        onPointerCancel: (_) => _pointerDown = false,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          onEnter: !widget.unavailable
-              ? (_) {
-                  if (!_hovered) setState(() => _hovered = true);
-                }
-              : null,
-          onExit: !widget.unavailable
-              ? (_) {
-                  if (_hovered) setState(() => _hovered = false);
-                }
-              : null,
-          child: FocusableActionDetector(
-            enabled: _isInteractive,
-            focusNode: widget.focusNode,
-            mouseCursor: SystemMouseCursors.basic,
-            onFocusChange: (hasFocus) {
-              final isTrad = FocusManager.instance.highlightMode ==
-                  FocusHighlightMode.traditional;
-              setState(() {
-                _focused = hasFocus;
-                _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-                if (!hasFocus) _pressed = false;
-              });
-            },
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  _activate();
-                  return null;
-                },
-              ),
-              ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-                onInvoke: (_) {
-                  _activate();
-                  return null;
-                },
-              ),
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown:
-                  _isInteractive ? (_) => setState(() => _pressed = true) : null,
-              onTapUp: _isInteractive
-                  ? (_) => setState(() => _pressed = false)
-                  : null,
-              onTapCancel: _isInteractive
-                  ? () => setState(() => _pressed = false)
-                  : null,
-              onTap: !widget.unavailable ? widget.onTap : null,
-              onDoubleTap: !widget.unavailable ? widget.onDoubleTap : null,
-              onSecondaryTap: widget.onSecondaryTap,
-              child: card,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: !widget.unavailable
+            ? (_) {
+                if (!_hovered) setState(() => _hovered = true);
+              }
+            : null,
+        onExit: !widget.unavailable
+            ? (_) {
+                if (_hovered) setState(() => _hovered = false);
+              }
+            : null,
+        child: FocusableActionDetector(
+          enabled: _isInteractive,
+          focusNode: widget.focusNode,
+          mouseCursor: SystemMouseCursors.basic,
+          onFocusChange: (hasFocus) {
+            setState(() {
+              _focused = hasFocus;
+              if (!hasFocus) _pressed = false;
+            });
+          },
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _activate();
+                return null;
+              },
             ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                _activate();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown:
+                _isInteractive ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: _isInteractive
+                ? (_) => setState(() => _pressed = false)
+                : null,
+            onTapCancel: _isInteractive
+                ? () => setState(() => _pressed = false)
+                : null,
+            onTap: !widget.unavailable ? widget.onTap : null,
+            onDoubleTap: !widget.unavailable ? widget.onDoubleTap : null,
+            onSecondaryTap: widget.onSecondaryTap,
+            child: card,
           ),
         ),
       ),
@@ -476,6 +464,7 @@ class V2AlbumListRow extends StatefulWidget with ShortcutSensitiveControl {
   static const double yearColWidth = 64.0;
   static const double tracksColWidth = 72.0;
   static const double qualityColWidth = 104.0;
+  static const double actionsColWidth = V2Layout.controlHeightMd;
   static const double timeColWidth = 72.0;
 
   @override
@@ -485,8 +474,6 @@ class V2AlbumListRow extends StatefulWidget with ShortcutSensitiveControl {
 class _V2AlbumListRowState extends State<V2AlbumListRow> {
   bool _hovered = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isInteractive =>
       widget.onTap != null || widget.onDoubleTap != null;
@@ -494,6 +481,13 @@ class _V2AlbumListRowState extends State<V2AlbumListRow> {
   @override
   Widget build(BuildContext context) {
     final tokens = V2ThemeTokens.of(context);
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadow, focusRim) = resolveV2FocusInnerColors(tokens);
 
     final Color? bg;
     Color? borderColor;
@@ -512,58 +506,54 @@ class _V2AlbumListRowState extends State<V2AlbumListRow> {
 
     final titleColor =
         widget.isNowPlaying ? tokens.accentText : tokens.textPrimary;
+    final showActionsVisual =
+        (_hovered || _focused) && widget.onMorePressed != null;
 
     return Semantics(
       button: _isInteractive,
       selected: widget.selected,
       label: widget.semanticLabel ?? widget.title,
       excludeSemantics: widget.semanticLabel != null,
-      child: Listener(
-        onPointerDown: (_) {
-          _pointerDown = true;
-          if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: (_) {
+          if (!_hovered) setState(() => _hovered = true);
         },
-        onPointerUp: (_) => _pointerDown = false,
-        onPointerCancel: (_) => _pointerDown = false,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          onEnter: (_) {
-            if (!_hovered) setState(() => _hovered = true);
+        onExit: (_) {
+          if (_hovered) setState(() => _hovered = false);
+        },
+        child: FocusableActionDetector(
+          enabled: _isInteractive,
+          focusNode: widget.focusNode,
+          mouseCursor: SystemMouseCursors.basic,
+          onFocusChange: (hasFocus) {
+            setState(() => _focused = hasFocus);
           },
-          onExit: (_) {
-            if (_hovered) setState(() => _hovered = false);
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                (widget.onDoubleTap ?? widget.onTap)?.call();
+                return null;
+              },
+            ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                (widget.onDoubleTap ?? widget.onTap)?.call();
+                return null;
+              },
+            ),
           },
-          child: FocusableActionDetector(
-            enabled: _isInteractive,
-            focusNode: widget.focusNode,
-            mouseCursor: SystemMouseCursors.basic,
-            onFocusChange: (hasFocus) {
-              final isTrad = FocusManager.instance.highlightMode ==
-                  FocusHighlightMode.traditional;
-              setState(() {
-                _focused = hasFocus;
-                _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-              });
-            },
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  (widget.onDoubleTap ?? widget.onTap)?.call();
-                  return null;
-                },
-              ),
-              ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
-                onInvoke: (_) {
-                  (widget.onDoubleTap ?? widget.onTap)?.call();
-                  return null;
-                },
-              ),
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onTap,
-              onDoubleTap: widget.onDoubleTap,
-              onSecondaryTap: widget.onSecondaryTap,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onDoubleTap: widget.onDoubleTap,
+            onSecondaryTap: widget.onSecondaryTap,
+            child: AnimatedScale(
+              scale: (_focused && !motion.opacityOnly)
+                  ? tokens.focusScale
+                  : 1.0,
+              duration: motion.duration,
+              curve: motion.curve,
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
@@ -577,180 +567,193 @@ class _V2AlbumListRowState extends State<V2AlbumListRow> {
 
                   return Container(
                     height: V2AlbumListRow.rowHeight,
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: V2Space.s3,
-                    ),
                     decoration: BoxDecoration(
                       color: bg,
                       borderRadius: BorderRadius.circular(V2Radius.control),
                     ),
                     child: CustomPaint(
-                      foregroundPainter:
-                          (borderWidth > 0 || (_focused && _showKeyboardRing))
-                              ? V2ButtonChromePainter(
-                                  radius: V2Radius.control,
-                                  borderColor: borderColor,
-                                  borderWidth: borderWidth,
-                                  showFocusInnerShadow: false,
-                                  showKeyboardFocusRing:
-                                      _focused && _showKeyboardRing,
-                                  focusRingColor: tokens.stateFocusRing,
-                                  focusGapColor: tokens.ground,
-                                )
-                              : null,
-                      child: Row(
-                        children: [
-                          V2Artwork(
-                            name: widget.title,
-                            size: V2AlbumListRow.coverSize,
-                            coverKey: widget.coverKey,
-                            imageProvider: widget.imageProvider,
-                            coversDirectory: widget.coversDirectory,
-                            radiusPreset: V2ArtworkRadius.row,
-                            showShadow: false,
-                          ),
-                          SizedBox(width: gap),
-                          Expanded(
-                            flex: 15,
-                            child: showSeparateArtist
-                                ? Row(
-                                    children: [
-                                      Flexible(
-                                        child: BidiText(
+                      foregroundPainter: (borderWidth > 0 || _focused)
+                          ? V2ButtonChromePainter(
+                              radius: V2Radius.control,
+                              borderColor: borderColor,
+                              borderWidth: borderWidth,
+                              showFocusInnerShadow: _focused,
+                              focusShadowColor: focusShadow,
+                              focusInnerBorderColor: focusRim,
+                            )
+                          : null,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: V2Space.s3,
+                        ),
+                        child: Row(
+                          children: [
+                            V2Artwork(
+                              name: widget.title,
+                              size: V2AlbumListRow.coverSize,
+                              coverKey: widget.coverKey,
+                              imageProvider: widget.imageProvider,
+                              coversDirectory: widget.coversDirectory,
+                              radiusPreset: V2ArtworkRadius.row,
+                              showShadow: false,
+                            ),
+                            SizedBox(width: gap),
+                            Expanded(
+                              flex: 15,
+                              child: showSeparateArtist
+                                  ? Row(
+                                      children: [
+                                        Flexible(
+                                          child: BidiText(
+                                            widget.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: tokens.typography.bodyL
+                                                .copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              color: titleColor,
+                                            ),
+                                          ),
+                                        ),
+                                        if (widget.isNowPlaying) ...[
+                                          const SizedBox(width: V2Space.s2),
+                                          _AlbumEqBars(color: tokens.accent),
+                                        ],
+                                      ],
+                                    )
+                                  : Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        BidiText(
                                           widget.title,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: tokens.typography.bodyL
-                                              .copyWith(
+                                          style:
+                                              tokens.typography.bodyL.copyWith(
                                             fontWeight: FontWeight.w600,
                                             color: titleColor,
                                           ),
                                         ),
-                                      ),
-                                      if (widget.isNowPlaying) ...[
-                                        const SizedBox(width: V2Space.s2),
-                                        _AlbumEqBars(color: tokens.accent),
+                                        BidiText(
+                                          widget.artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style:
+                                              tokens.typography.bodyS.copyWith(
+                                            color: tokens.textSecondary,
+                                          ),
+                                        ),
                                       ],
-                                    ],
-                                  )
-                                : Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      BidiText(
-                                        widget.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style:
-                                            tokens.typography.bodyL.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: titleColor,
-                                        ),
-                                      ),
-                                      BidiText(
-                                        widget.artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style:
-                                            tokens.typography.bodyS.copyWith(
-                                          color: tokens.textSecondary,
-                                        ),
-                                      ),
-                                    ],
+                                    ),
+                            ),
+                            if (showSeparateArtist) ...[
+                              SizedBox(width: gap),
+                              Expanded(
+                                flex: 10,
+                                child: BidiText(
+                                  widget.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.typography.body.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: tokens.textSecondary,
                                   ),
-                          ),
-                          if (showSeparateArtist) ...[
-                            SizedBox(width: gap),
-                            Expanded(
-                              flex: 10,
-                              child: BidiText(
-                                widget.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typography.body.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.textSecondary,
                                 ),
                               ),
-                            ),
-                          ],
-                          if (showYear) ...[
-                            SizedBox(width: gap),
-                            SizedBox(
-                              width: V2AlbumListRow.yearColWidth,
-                              child: Text(
-                                widget.yearLabel!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typography.bodyS.copyWith(
-                                  color: tokens.textSecondary,
+                            ],
+                            if (showYear) ...[
+                              SizedBox(width: gap),
+                              SizedBox(
+                                width: V2AlbumListRow.yearColWidth,
+                                child: Text(
+                                  widget.yearLabel!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.typography.bodyS.copyWith(
+                                    color: tokens.textSecondary,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                          if (showTracks) ...[
-                            SizedBox(width: gap),
-                            SizedBox(
-                              width: V2AlbumListRow.tracksColWidth,
-                              child: Text(
-                                widget.tracksLabel!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typography.bodyS.copyWith(
-                                  color: tokens.textSecondary,
+                            ],
+                            if (showTracks) ...[
+                              SizedBox(width: gap),
+                              SizedBox(
+                                width: V2AlbumListRow.tracksColWidth,
+                                child: Text(
+                                  widget.tracksLabel!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.typography.bodyS.copyWith(
+                                    color: tokens.textSecondary,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                          if (showQuality) ...[
-                            SizedBox(width: gap),
-                            SizedBox(
-                              width: V2AlbumListRow.qualityColWidth,
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
+                            ],
+                            if (showQuality) ...[
+                              SizedBox(width: gap),
+                              SizedBox(
+                                width: V2AlbumListRow.qualityColWidth,
+                                child: Align(
                                   alignment: AlignmentDirectional.centerStart,
-                                  child: V2Badge.neutral(
-                                    label: widget.qualityLabel!,
-                                    forceLtr: true,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: V2Badge.neutral(
+                                      label: widget.qualityLabel!,
+                                      forceLtr: true,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
-                          if ((_hovered || _focused) &&
-                              widget.onMorePressed != null) ...[
+                            ],
+                            // Always reserve trailing actions slot so columns
+                            // stay aligned across rest, hover, and selected rows.
                             const SizedBox(width: V2Space.s2),
-                            V2Button.icon(
-                              icon: Icons.more_horiz_rounded,
-                              semanticLabel:
-                                  widget.moreSemanticLabel ?? widget.title,
-                              variant: V2ButtonVariant.ghost,
-                              size: V2ButtonSize.md,
-                              onPressed: widget.onMorePressed,
-                            ),
-                          ],
-                          if (showTime) ...[
-                            SizedBox(width: gap),
                             SizedBox(
-                              width: width >= 520
-                                  ? V2AlbumListRow.timeColWidth
-                                  : 52.0,
-                              child: Text(
-                                widget.durationLabel!,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.end,
-                                style: tokens.typography.bodyS.copyWith(
-                                  color: tokens.textSecondary,
+                              width: V2AlbumListRow.actionsColWidth,
+                              height: V2AlbumListRow.actionsColWidth,
+                              child: widget.onMorePressed != null
+                                  ? IgnorePointer(
+                                      ignoring: !showActionsVisual,
+                                      child: Opacity(
+                                        opacity:
+                                            showActionsVisual ? 1.0 : 0.0,
+                                        child: V2Button.icon(
+                                          icon: Icons.more_horiz_rounded,
+                                          semanticLabel:
+                                              widget.moreSemanticLabel ??
+                                                  widget.title,
+                                          variant: V2ButtonVariant.ghost,
+                                          size: V2ButtonSize.md,
+                                          onPressed: widget.onMorePressed,
+                                        ),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            if (showTime) ...[
+                              SizedBox(width: gap),
+                              SizedBox(
+                                width: width >= 520
+                                    ? V2AlbumListRow.timeColWidth
+                                    : 52.0,
+                                child: Text(
+                                  widget.durationLabel!,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
+                                  style: tokens.typography.bodyS.copyWith(
+                                    color: tokens.textSecondary,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   );

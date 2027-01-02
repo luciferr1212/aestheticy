@@ -102,9 +102,12 @@ class GalleryLyricsRepository extends LyricsRepository {
     source: LyricsSourceOrigin.local,
     hasWordTiming: false,
     lines: [
-      LyricsLine(startMs: 0, text: 'Salt on the window glass'),
-      LyricsLine(startMs: 4000, text: 'The harbour lights go slow'),
-      LyricsLine(startMs: 8000, text: 'Somewhere the tide keeps time'),
+      LyricsLine(startMs: 0, text: 'Midnight rain on the cedar roof'),
+      LyricsLine(startMs: 3000, text: 'Counting hours until the tide turns slow'),
+      LyricsLine(startMs: 6000, text: 'Salt on the window glass'),
+      LyricsLine(startMs: 10000, text: 'The harbour lights go slow'),
+      LyricsLine(startMs: 14000, text: 'Somewhere the tide keeps time'),
+      LyricsLine(startMs: 18000, text: 'Morning waits beyond the ridge'),
     ],
   );
 

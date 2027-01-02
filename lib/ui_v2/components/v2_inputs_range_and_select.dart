@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../ui/common/shortcut_sensitive_control.dart';
+import '../../ui/glass/glass_scope.dart';
 import '../../ui/settings/app_shortcuts.dart';
 import '../theme/v2_theme_extension.dart';
 import '../tokens/generated/v2_tokens.g.dart';
+import '../tokens/v2_motion.dart';
 import 'v2_button.dart';
 import 'v2_surface.dart';
 
@@ -80,8 +82,6 @@ class _V2SliderState extends State<V2Slider> {
   bool _hovered = false;
   bool _dragging = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
 
   bool get _isEnabled => widget.onChanged != null;
 
@@ -164,95 +164,79 @@ class _V2SliderState extends State<V2Slider> {
     Widget slider = LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 200.0;
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) {
-            _pointerDown = true;
-            if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
+        return Focus(
+          focusNode: widget.focusNode,
+          canRequestFocus: isEnabled,
+          onKeyEvent: _handleKeyEvent,
+          onFocusChange: (hasFocus) {
+            if (_focused != hasFocus) {
+              setState(() => _focused = hasFocus);
+            }
           },
-          onPointerUp: (_) => _pointerDown = false,
-          onPointerCancel: (_) => _pointerDown = false,
-          child: Focus(
-            focusNode: widget.focusNode,
-            canRequestFocus: isEnabled,
-            onKeyEvent: _handleKeyEvent,
-            onFocusChange: (hasFocus) {
-              final isTrad = FocusManager.instance.highlightMode ==
-                  FocusHighlightMode.traditional;
-              setState(() {
-                _focused = hasFocus;
-                _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-              });
-            },
-            child: MouseRegion(
-              cursor: SystemMouseCursors.basic,
-              onEnter: isEnabled ? (_) => setState(() => _hovered = true) : null,
-              onExit: isEnabled ? (_) => setState(() => _hovered = false) : null,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragStart: isEnabled
-                    ? (details) {
-                        setState(() => _dragging = true);
-                        final v = _valueFromLocalDx(
-                          details.localPosition.dx,
-                          width,
-                          mirrorRtl,
-                        );
-                        widget.onChangeStart?.call(v);
-                        widget.onChanged?.call(v);
-                      }
-                    : null,
-                onHorizontalDragUpdate: isEnabled
-                    ? (details) {
-                        final v = _valueFromLocalDx(
-                          details.localPosition.dx,
-                          width,
-                          mirrorRtl,
-                        );
-                        widget.onChanged?.call(v);
-                      }
-                    : null,
-                onHorizontalDragEnd: isEnabled
-                    ? (_) {
-                        setState(() => _dragging = false);
-                        widget.onChangeEnd?.call(widget.value);
-                      }
-                    : null,
-                onTapUp: isEnabled
-                    ? (details) {
-                        final v = _valueFromLocalDx(
-                          details.localPosition.dx,
-                          width,
-                          mirrorRtl,
-                        );
-                        widget.onChangeStart?.call(v);
-                        widget.onChanged?.call(v);
-                        widget.onChangeEnd?.call(v);
-                      }
-                    : null,
-                child: SizedBox(
-                  width: width,
-                  height: V2Layout.minHitTarget,
-                  child: CustomPaint(
-                    painter: V2SliderPainter(
-                      fraction: _normalized,
-                      mirrorRtl: mirrorRtl,
-                      trackHeight: trackHeight,
-                      trackColor: widget.useVolumeTrackFill
-                          ? tokens.sliderVolumeTrackFill
-                          : tokens.sliderTrackFill,
-                      activeColor: activeColor,
-                      showThumb: showThumb,
-                      thumbRadius: widget.thumbDiameter * 0.5,
-                      thumbColor: tokens.textPrimary,
-                      thumbShadowColor: tokens.elevation1.shadows.isNotEmpty
-                          ? tokens.elevation1.shadows.first.color
-                          : tokens.borderInsetDark,
-                      showKeyboardFocusRing:
-                          isEnabled && _focused && _showKeyboardRing,
-                      focusRingColor: tokens.stateFocusRing,
-                      focusGapColor: tokens.ground,
-                    ),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.basic,
+            onEnter: isEnabled ? (_) => setState(() => _hovered = true) : null,
+            onExit: isEnabled ? (_) => setState(() => _hovered = false) : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: isEnabled
+                  ? (details) {
+                      setState(() => _dragging = true);
+                      final v = _valueFromLocalDx(
+                        details.localPosition.dx,
+                        width,
+                        mirrorRtl,
+                      );
+                      widget.onChangeStart?.call(v);
+                      widget.onChanged?.call(v);
+                    }
+                  : null,
+              onHorizontalDragUpdate: isEnabled
+                  ? (details) {
+                      final v = _valueFromLocalDx(
+                        details.localPosition.dx,
+                        width,
+                        mirrorRtl,
+                      );
+                      widget.onChanged?.call(v);
+                    }
+                  : null,
+              onHorizontalDragEnd: isEnabled
+                  ? (_) {
+                      setState(() => _dragging = false);
+                      widget.onChangeEnd?.call(widget.value);
+                    }
+                  : null,
+              onTapUp: isEnabled
+                  ? (details) {
+                      final v = _valueFromLocalDx(
+                        details.localPosition.dx,
+                        width,
+                        mirrorRtl,
+                      );
+                      widget.onChangeStart?.call(v);
+                      widget.onChanged?.call(v);
+                      widget.onChangeEnd?.call(v);
+                    }
+                  : null,
+              child: SizedBox(
+                width: width,
+                height: V2Layout.minHitTarget,
+                child: CustomPaint(
+                  painter: V2SliderPainter(
+                    fraction: _normalized,
+                    mirrorRtl: mirrorRtl,
+                    trackHeight: trackHeight,
+                    trackColor: widget.useVolumeTrackFill
+                        ? tokens.sliderVolumeTrackFill
+                        : tokens.sliderTrackFill,
+                    activeColor: activeColor,
+                    showThumb: showThumb,
+                    thumbRadius: widget.thumbDiameter * 0.5,
+                    thumbColor: tokens.textPrimary,
+                    thumbShadowColor: tokens.elevation1.shadows.isNotEmpty
+                        ? tokens.elevation1.shadows.first.color
+                        : tokens.borderInsetDark,
                   ),
                 ),
               ),
@@ -288,7 +272,7 @@ class _V2SliderState extends State<V2Slider> {
   }
 }
 
-/// Static painter for [V2Slider] track, fill, thumb, and Tab focus ring.
+/// Static painter for [V2Slider] track, fill, and thumb (no outer focus halo).
 class V2SliderPainter extends CustomPainter {
   /// Normalized value in `[0.0, 1.0]`.
   final double fraction;
@@ -296,7 +280,7 @@ class V2SliderPainter extends CustomPainter {
   /// Whether progress fills from right to left (RTL non-seek sliders).
   final bool mirrorRtl;
 
-  /// Track thickness (`4` rest, `6` hover/drag).
+  /// Track thickness (`4` rest, `6` hover/drag/focus).
   final double trackHeight;
 
   /// Inactive track colour.
@@ -317,15 +301,6 @@ class V2SliderPainter extends CustomPainter {
   /// Static thumb drop-shadow colour.
   final Color thumbShadowColor;
 
-  /// Whether to paint the Tab keyboard focus ring.
-  final bool showKeyboardFocusRing;
-
-  /// Focus ring accent colour.
-  final Color focusRingColor;
-
-  /// Focus ring ground gap colour.
-  final Color focusGapColor;
-
   /// Creates a [V2SliderPainter].
   const V2SliderPainter({
     required this.fraction,
@@ -337,9 +312,6 @@ class V2SliderPainter extends CustomPainter {
     this.thumbRadius = V2ComponentTokens.sliderHorizontalThumbComponents * 0.5,
     required this.thumbColor,
     required this.thumbShadowColor,
-    required this.showKeyboardFocusRing,
-    required this.focusRingColor,
-    required this.focusGapColor,
   });
 
   @override
@@ -389,27 +361,6 @@ class V2SliderPainter extends CustomPainter {
       );
       canvas.drawCircle(thumbCenter, thumbRadius, Paint()..color = thumbColor);
     }
-
-    if (showKeyboardFocusRing) {
-      final ringRRect = RRect.fromRectAndRadius(
-        Rect.fromLTRB(0.0, centerY - 8.0, size.width, centerY + 8.0),
-        const Radius.circular(V2Radius.control),
-      );
-      canvas.drawRRect(
-        ringRRect.inflate(1.0),
-        Paint()
-          ..color = focusGapColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
-      );
-      canvas.drawRRect(
-        ringRRect.inflate(3.0),
-        Paint()
-          ..color = focusRingColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
-      );
-    }
   }
 
   @override
@@ -421,8 +372,7 @@ class V2SliderPainter extends CustomPainter {
         activeColor != oldDelegate.activeColor ||
         showThumb != oldDelegate.showThumb ||
         thumbRadius != oldDelegate.thumbRadius ||
-        thumbColor != oldDelegate.thumbColor ||
-        showKeyboardFocusRing != oldDelegate.showKeyboardFocusRing;
+        thumbColor != oldDelegate.thumbColor;
   }
 }
 
@@ -488,8 +438,6 @@ class _V2DropdownState<T> extends State<V2Dropdown<T>> {
 
   bool _hovered = false;
   bool _focused = false;
-  bool _pointerDown = false;
-  bool _showKeyboardRing = false;
   int _highlightedIndex = 0;
   double _triggerWidth = V2SystemUi.contextMenuMinWidth;
 
@@ -598,87 +546,99 @@ class _V2DropdownState<T> extends State<V2Dropdown<T>> {
         ? widget.items[selIndex].label
         : (widget.hintText ?? '');
 
+    final reduceMotion = GlassScope.maybeOf(context)?.reduceMotion ?? false;
+    final motion = V2Motion.resolve(
+      reduceMotion: reduceMotion,
+      normalDuration: tokens.durationMicro,
+      normalCurve: tokens.curveStandard,
+    );
+    final (focusShadowColor, focusRimColor) =
+        resolveV2FocusInnerColors(tokens);
+
     Widget trigger = V2Surface(
       kind: V2SurfaceKind.well,
       borderRadius: V2Radius.control,
       width: widget.width,
       height: V2Layout.controlHeightMd,
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s3),
-      child: Row(
-        mainAxisSize: widget.width != null ? MainAxisSize.max : MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              displayText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.typography.body.copyWith(
-                fontWeight: FontWeight.w600,
-                color: selIndex >= 0 ? tokens.textPrimary : tokens.textTertiary,
+      backgroundColor: isEnabled && (_hovered || _focused)
+          ? Color.alphaBlend(tokens.stateHover, tokens.well)
+          : null,
+      padding: EdgeInsets.zero,
+      child: CustomPaint(
+        foregroundPainter: isEnabled && _focused
+            ? V2ButtonChromePainter(
+                radius: V2Radius.control,
+                showFocusInnerShadow: true,
+                focusShadowColor: focusShadowColor,
+                focusInnerBorderColor: focusRimColor,
+              )
+            : null,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: V2Space.s3),
+          child: Row(
+            mainAxisSize:
+                widget.width != null ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  displayText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.typography.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: selIndex >= 0
+                        ? tokens.textPrimary
+                        : tokens.textTertiary,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: V2Space.s2),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 16.0,
+                color: tokens.textSecondary,
+              ),
+            ],
           ),
-          const SizedBox(width: V2Space.s2),
-          Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 16.0,
-            color: tokens.textSecondary,
-          ),
-        ],
+        ),
       ),
     );
 
-    if (isEnabled && (_hovered || _focused)) {
-      trigger = CustomPaint(
-        foregroundPainter: V2ButtonChromePainter(
-          radius: V2Radius.control,
-          showFocusInnerShadow: _focused,
-          showKeyboardFocusRing: _focused && _showKeyboardRing,
-          focusRingColor: tokens.stateFocusRing,
-          focusGapColor: tokens.ground,
-        ),
+    if (isEnabled && !motion.opacityOnly) {
+      trigger = AnimatedScale(
+        scale: _focused ? tokens.focusScale : 1.0,
+        duration: motion.duration,
+        curve: motion.curve,
         child: trigger,
       );
     }
 
-    Widget interactive = Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) {
-        _pointerDown = true;
-        if (_showKeyboardRing) setState(() => _showKeyboardRing = false);
+    Widget interactive = Focus(
+      focusNode: _triggerFocusNode,
+      canRequestFocus: isEnabled,
+      onKeyEvent: _handleTriggerKey,
+      onFocusChange: (hasFocus) {
+        if (_focused != hasFocus) {
+          setState(() => _focused = hasFocus);
+        }
       },
-      onPointerUp: (_) => _pointerDown = false,
-      onPointerCancel: (_) => _pointerDown = false,
-      child: Focus(
-        focusNode: _triggerFocusNode,
-        canRequestFocus: isEnabled,
-        onKeyEvent: _handleTriggerKey,
-        onFocusChange: (hasFocus) {
-          final isTrad = FocusManager.instance.highlightMode ==
-              FocusHighlightMode.traditional;
-          setState(() {
-            _focused = hasFocus;
-            _showKeyboardRing = hasFocus && isTrad && !_pointerDown;
-          });
-        },
-        child: MouseRegion(
-          cursor: SystemMouseCursors.basic,
-          onEnter: isEnabled ? (_) => setState(() => _hovered = true) : null,
-          onExit: isEnabled ? (_) => setState(() => _hovered = false) : null,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: isEnabled
-                ? () {
-                    if (_portalController.isShowing) {
-                      _closeMenu();
-                    } else {
-                      _openMenu();
-                    }
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        onEnter: isEnabled ? (_) => setState(() => _hovered = true) : null,
+        onExit: isEnabled ? (_) => setState(() => _hovered = false) : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: isEnabled
+              ? () {
+                  if (_portalController.isShowing) {
+                    _closeMenu();
+                  } else {
+                    _openMenu();
                   }
-                : null,
-            child: trigger,
-          ),
+                }
+              : null,
+          child: trigger,
         ),
       ),
     );
