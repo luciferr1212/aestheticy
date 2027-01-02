@@ -1,8 +1,12 @@
 import 'package:flutter/widgets.dart';
 
+import '../../features/library/tracks/tracks_models.dart';
 import '../theme/v2_theme_id.dart';
+import 'v2_albums_gallery_preview.dart';
+import 'v2_artists_gallery_preview.dart';
 import 'v2_components_gallery.dart';
 import 'v2_shell_gallery.dart';
+import 'v2_tracks_gallery_preview.dart';
 
 /// Builder signature for a registered UI v2 gallery page.
 typedef V2GalleryBuilder = Widget Function(
@@ -54,6 +58,62 @@ final List<V2GalleryEntry> kV2GalleryEntries = List<V2GalleryEntry>.unmodifiable
     builder: (_, themeId, language) => V2ShellGallery(
       initialTheme: themeId,
       initialLanguage: language,
+    ),
+  ),
+  V2GalleryEntry(
+    id: 'tracks',
+    titleKey: 'v2Gallery.entry.tracks',
+    descriptionKey: 'v2Gallery.entry.tracksDesc',
+    builder: (_, themeId, language) => V2TracksGalleryPreview(
+      mode: TracksScreenMode.libraryTracks,
+      initialTheme: themeId,
+      language: language,
+    ),
+  ),
+  V2GalleryEntry(
+    id: 'favourites',
+    titleKey: 'v2Gallery.entry.favourites',
+    descriptionKey: 'v2Gallery.entry.favouritesDesc',
+    builder: (_, themeId, language) => V2TracksGalleryPreview(
+      mode: TracksScreenMode.favourites,
+      initialTheme: themeId,
+      language: language,
+    ),
+  ),
+  V2GalleryEntry(
+    id: 'albums',
+    titleKey: 'v2Gallery.entry.albums',
+    descriptionKey: 'v2Gallery.entry.albumsDesc',
+    builder: (_, themeId, language) => V2AlbumsGalleryPreview(
+      initialTheme: themeId,
+      language: language,
+    ),
+  ),
+  V2GalleryEntry(
+    id: 'album-detail',
+    titleKey: 'v2Gallery.entry.albumDetail',
+    descriptionKey: 'v2Gallery.entry.albumDetailDesc',
+    builder: (_, themeId, language) => V2AlbumDetailGalleryPreview(
+      initialTheme: themeId,
+      language: language,
+    ),
+  ),
+  V2GalleryEntry(
+    id: 'artists',
+    titleKey: 'v2Gallery.entry.artists',
+    descriptionKey: 'v2Gallery.entry.artistsDesc',
+    builder: (_, themeId, language) => V2ArtistsGalleryPreview(
+      initialTheme: themeId,
+      language: language,
+    ),
+  ),
+  V2GalleryEntry(
+    id: 'artist-detail',
+    titleKey: 'v2Gallery.entry.artistDetail',
+    descriptionKey: 'v2Gallery.entry.artistDetailDesc',
+    builder: (_, themeId, language) => V2ArtistDetailGalleryPreview(
+      initialTheme: themeId,
+      language: language,
     ),
   ),
 ]);

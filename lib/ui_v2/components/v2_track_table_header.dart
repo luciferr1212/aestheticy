@@ -92,6 +92,7 @@ class V2TrackTableHeader extends StatelessWidget {
   final String durationLabel;
 
   /// Optional visibility flags matching `V2TrackRow`.
+  final bool showArtistColumn;
   final bool showAlbum;
   final bool showAdded;
   final bool showQuality;
@@ -117,6 +118,7 @@ class V2TrackTableHeader extends StatelessWidget {
     this.addedLabel = '',
     this.qualityLabel = '',
     required this.durationLabel,
+    this.showArtistColumn = true,
     this.showAlbum = true,
     this.showAdded = true,
     this.showQuality = false,
@@ -141,7 +143,7 @@ class V2TrackTableHeader extends StatelessWidget {
         final idxW = isCompact
             ? V2TrackTableMetrics.compactIndexWidth
             : V2TrackTableMetrics.indexWidth;
-        final showSeparateArtist = w >= 560;
+        final showSeparateArtist = showArtistColumn && w >= 560;
         final effectiveAlbum = showAlbum && w >= 780;
         final effectiveAdded = showAdded && w >= 920;
         final effectiveQuality = showQuality && w >= 1040;

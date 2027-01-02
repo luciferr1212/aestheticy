@@ -51,6 +51,13 @@ class V2TrackRow extends StatefulWidget with ShortcutSensitiveControl {
   /// Optional covers directory override for tests.
   final String? coversDirectory;
 
+  /// Whether to render the ARTIST as a separate column (when width permits).
+  /// When `false`, artist stacks as a sub-line below the title (`AlbumDetail.dc.html`).
+  final bool showArtistColumn;
+
+  /// Row height (defaults to `48.0` for `Tracks.dc.html`; `56.0` on `AlbumDetail.dc.html`).
+  final double rowHeight;
+
   /// Whether to render the ALBUM column (when width permits).
   final bool showAlbum;
 
@@ -81,8 +88,12 @@ class V2TrackRow extends StatefulWidget with ShortcutSensitiveControl {
   /// Optional custom lyrics-timing badge widget (overrides [lyricsTimingLabel]).
   final Widget? lyricsTimingBadge;
 
-  /// Optional trailing action widget(s) (e.g. favourite/more icon buttons).
+  /// Optional trailing action widget(s) shown on hover/focus (e.g. more button).
   final Widget? actions;
+
+  /// Optional always-visible action rendered inside the reserved trailing slot
+  /// before [actions] (e.g. filled favourite heart on `V2FavouritesScreen`).
+  final Widget? persistentAction;
 
   /// Whether this row is selected.
   final bool selected;
@@ -104,6 +115,9 @@ class V2TrackRow extends StatefulWidget with ShortcutSensitiveControl {
 
   /// Secondary-click callback (context menu).
   final VoidCallback? onSecondaryTap;
+
+  /// Optional secondary-click callback with pointer position for anchored menus.
+  final GestureTapDownCallback? onSecondaryTapDown;
 
   /// Optional callback when tapping the hover play icon in the index cell.
   final VoidCallback? onPlayPressed;
@@ -130,6 +144,8 @@ class V2TrackRow extends StatefulWidget with ShortcutSensitiveControl {
     this.coverKey,
     this.imageProvider,
     this.coversDirectory,
+    this.showArtistColumn = true,
+    this.rowHeight = V2TrackTableMetrics.rowHeight,
     this.showAlbum = true,
     this.showAdded = true,
     this.showQuality = false,
@@ -141,6 +157,7 @@ class V2TrackRow extends StatefulWidget with ShortcutSensitiveControl {
     this.lyricsTimingLabel,
     this.lyricsTimingBadge,
     this.actions,
+    this.persistentAction,
     this.selected = false,
     this.isNowPlaying = false,
     this.isPlaying = false,
@@ -148,6 +165,7 @@ class V2TrackRow extends StatefulWidget with ShortcutSensitiveControl {
     this.onTap,
     this.onDoubleTap,
     this.onSecondaryTap,
+    this.onSecondaryTapDown,
     this.onPlayPressed,
     this.semanticLabel,
     this.ratingSemanticLabel,
@@ -257,6 +275,7 @@ class _V2TrackRowState extends State<V2TrackRow> {
             onTap: !unavailable ? widget.onTap : null,
             onDoubleTap: !unavailable ? widget.onDoubleTap : null,
             onSecondaryTap: widget.onSecondaryTap,
+            onSecondaryTapDown: widget.onSecondaryTapDown,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final w = constraints.maxWidth;
@@ -267,7 +286,8 @@ class _V2TrackRowState extends State<V2TrackRow> {
                 final idxW = isCompact
                     ? V2TrackTableMetrics.compactIndexWidth
                     : V2TrackTableMetrics.indexWidth;
-                final showSeparateArtist = w >= 560;
+                final showSeparateArtist =
+                    widget.showArtistColumn && w >= 560;
                 final effectiveAlbum =
                     widget.showAlbum && w >= 780 && widget.album != null;
                 final effectiveAdded =
@@ -299,7 +319,7 @@ class _V2TrackRowState extends State<V2TrackRow> {
                 }
 
                 return Container(
-                  height: V2TrackTableMetrics.rowHeight,
+                  height: widget.rowHeight,
                   decoration: BoxDecoration(
                     color: bg,
                     borderRadius: BorderRadius.circular(V2Radius.control),
@@ -437,18 +457,27 @@ class _V2TrackRowState extends State<V2TrackRow> {
                             SizedBox(width: gap),
                             SizedBox(
                               width: V2TrackTableMetrics.actionsWidth,
-                              child: widget.actions != null
-                                  ? IgnorePointer(
-                                      ignoring: !showActionsVisual,
-                                      child: Opacity(
-                                        opacity:
-                                            showActionsVisual ? 1.0 : 0.0,
-                                        child: Align(
-                                          alignment:
-                                              AlignmentDirectional.centerEnd,
-                                          child: widget.actions!,
-                                        ),
-                                      ),
+                              child: (widget.persistentAction != null ||
+                                      widget.actions != null)
+                                  ? Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      mainAxisSize: MainAxisSize.max,
+                                      children: [
+                                        if (widget.persistentAction != null)
+                                          widget.persistentAction!,
+                                        if (widget.persistentAction != null &&
+                                            widget.actions != null)
+                                          const SizedBox(width: V2Space.s1),
+                                        if (widget.actions != null)
+                                          IgnorePointer(
+                                            ignoring: !showActionsVisual,
+                                            child: Opacity(
+                                              opacity:
+                                                  showActionsVisual ? 1.0 : 0.0,
+                                              child: widget.actions!,
+                                            ),
+                                          ),
+                                      ],
                                     )
                                   : null,
                             ),

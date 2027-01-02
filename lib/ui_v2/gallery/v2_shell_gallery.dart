@@ -6,6 +6,7 @@ import '../../audio/audio_models.dart';
 import '../../audio/fake_audio_engine.dart';
 import '../../audio/playback_controller.dart';
 import '../../audio/playback_queue.dart';
+import '../../features/library/tracks/tracks_models.dart';
 import '../../features/lyrics/lyrics_controller.dart';
 import '../../features/player_bar/player_bar_controller.dart';
 import '../../features/search/quick_search_controller.dart';
@@ -39,8 +40,11 @@ import '../theme/v2_theme_id.dart';
 import '../tokens/generated/v2_tokens.g.dart';
 import '../track_info/v2_track_info_popover.dart';
 import 'gallery_fakes.dart';
+import 'v2_albums_gallery_preview.dart';
+import 'v2_artists_gallery_preview.dart';
 import 'v2_gallery_host.dart';
 import 'v2_home_gallery_preview.dart';
+import 'v2_tracks_gallery_preview.dart';
 import 'v2_welcome_gallery_preview.dart';
 
 /// Preview screen hosted inside [V2ShellGallery] when `ShellDestination.home`
@@ -527,7 +531,56 @@ class _V2ShellGalleryState extends State<V2ShellGallery> {
                       onNavigate: _controller.navigateTo,
                     )
                   : const V2WelcomeGalleryPreview())
-              : V2Surface(
+              : destination == ShellDestination.tracks
+                  ? V2TracksGalleryPreview(
+                      key: const Key('v2_shell_tracks_preview'),
+                      mode: TracksScreenMode.libraryTracks,
+                      language: _language,
+                      playbackController: _playback,
+                    )
+                  : destination == ShellDestination.favorites
+                      ? V2TracksGalleryPreview(
+                          key: const Key('v2_shell_favourites_preview'),
+                          mode: TracksScreenMode.favourites,
+                          language: _language,
+                          playbackController: _playback,
+                        )
+                      : destination == ShellDestination.albums
+                          ? V2AlbumsGalleryPreview(
+                              key: const Key('v2_shell_albums_preview'),
+                              language: _language,
+                              shellController: _controller,
+                              embeddedInShell: true,
+                            )
+                          : destination == ShellDestination.albumDetail
+                              ? V2AlbumDetailGalleryPreview(
+                                  key: const Key(
+                                    'v2_shell_album_detail_preview',
+                                  ),
+                                  language: _language,
+                                  initialAlbum: _controller.selectedAlbum,
+                                  shellController: _controller,
+                                  embeddedInShell: true,
+                                )
+                              : destination == ShellDestination.artists
+                                  ? V2ArtistsGalleryPreview(
+                                      key: const Key('v2_shell_artists_preview'),
+                                      language: _language,
+                                      shellController: _controller,
+                                      embeddedInShell: true,
+                                    )
+                                  : destination == ShellDestination.artistDetail
+                                      ? V2ArtistDetailGalleryPreview(
+                                          key: const Key(
+                                            'v2_shell_artist_detail_preview',
+                                          ),
+                                          language: _language,
+                                          initialArtist:
+                                              _controller.selectedArtist,
+                                          shellController: _controller,
+                                          embeddedInShell: true,
+                                        )
+                                      : V2Surface(
                   kind: V2SurfaceKind.matte,
                   elevation: V2SurfaceElevation.e1,
                   borderRadius: V2Radius.md,
